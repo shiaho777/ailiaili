@@ -777,6 +777,22 @@ class BiliClient(
     suspend fun commentDislike(aid: Long, rpid: Long, dislike: Boolean, type: Int = 1): Result<Unit> =
         commentReact("https://api.bilibili.com/x/v2/reply/hate", aid, rpid, dislike, type)
 
+    suspend fun deleteComment(oid: Long, comment: Comment, type: Int): Result<Unit> =
+        withContext(ioDispatcher) {
+            runCatching {
+                val current = session()
+                require(current.ownsComment(comment)) { "只能删除自己的评论" }
+                require(oid > 0 && comment.rpid > 0 && type > 0) { "参数不完整" }
+                val (code, message) = postRaw(
+                    "https://api.bilibili.com/x/v2/reply/del",
+                    mapOf("oid" to oid.toString(), "type" to type.toString(), "rpid" to comment.rpid.toString()),
+                    REFERER,
+                    current,
+                )
+                if (code != 0) error(commentFriendly(code, message))
+            }
+        }
+
     private suspend fun commentReact(url: String, aid: Long, rpid: Long, on: Boolean, type: Int = 1): Result<Unit> =
         withContext(ioDispatcher) {
             runCatching {
@@ -970,9 +986,10 @@ class BiliClient(
         )
     }
 
-    suspend fun spaceVideos(mid: Long, page: Int, order: String = "pubdate"): Result<ItemPage<VideoItem>> = api {
+    suspend fun spaceVideos(mid: Long, page: Int, order: String = "pubdate", keyword: String = ""): Result<ItemPage<VideoItem>> = api {
         ensureBuvid()
         val referer = "https://space.bilibili.com/$mid/video"
+        val query = keyword.trim()
         val sort = when (order) {
             "click", "stow" -> order
             else -> "pubdate"
@@ -984,7 +1001,7 @@ class BiliClient(
                 "pn" to page.toString(),
                 "ps" to "30",
                 "tid" to "0",
-                "keyword" to "",
+                "keyword" to query,
                 "order" to sort,
                 "platform" to "web",
             ).apply {
@@ -996,25 +1013,24 @@ class BiliClient(
             sign = true,
             referer = referer,
         )
-        val fromSearch = if (signed.code == 0) {
-            signed.data?.obj("list")?.arr("vlist")?.objects().orEmpty().mapNotNull { parseSpaceVideo(it, mid) }
-        } else {
-            emptyList()
-        }
-        if (fromSearch.isNotEmpty()) {
-            val total = signed.data?.obj("page")?.lng("count") ?: 0
-            return@api ItemPage(
-                items = fromSearch,
-                hasMore = if (total > 0) page * 30L < total else fromSearch.size >= 30,
-                total = total,
-            )
+        if (signed.code == 0) {
+            val results = signed.data?.obj("list")?.arr("vlist")
+            val videos = results?.objects().orEmpty().mapNotNull { parseSpaceVideo(it, mid) }
+            val count = signed.data?.obj("page")?.str("count")?.toLongOrNull()
+            if (videos.isNotEmpty()) {
+                return@api ItemPage(videos, if (count != null && count > 0) page * 30L < count else videos.size >= 30, count ?: 0)
+            }
+            val emptyPage = results?.length() == 0 && (count == null || (page - 1) * 30L >= count)
+            if (query.isNotEmpty() && (count == 0L || emptyPage)) {
+                return@api ItemPage(emptyList(), false, count ?: 0)
+            }
         }
         if (sort != "pubdate") error(friendly(signed.code, signed.message ?: "这个排序暂时拿不到"))
         val fallback = get(
             "https://api.bilibili.com/x/series/recArchivesByKeywords",
             mapOf(
                 "mid" to mid.toString(),
-                "keywords" to "",
+                "keywords" to query,
                 "pn" to page.toString(),
                 "ps" to "30",
             ),
@@ -1026,10 +1042,11 @@ class BiliClient(
         }
         val fallbackItems = fallback.data?.arr("archives")?.objects().orEmpty()
             .mapNotNull { parseSpaceVideo(it, mid) }
+        val fallbackTotal = fallback.data?.lng("total") ?: 0
         ItemPage(
             items = fallbackItems,
-            hasMore = fallbackItems.size >= 30,
-            total = fallback.data?.lng("total") ?: 0,
+            hasMore = if (query.isNotEmpty() && fallbackTotal > 0) page * 30L < fallbackTotal else fallbackItems.size >= 30,
+            total = fallbackTotal,
         )
     }
 
@@ -1407,25 +1424,7 @@ class BiliClient(
             referer = "https://www.bilibili.com/account/history",
         ).data ?: error("历史加载失败")
         val raw = data.arr("list")?.objects().orEmpty()
-        val items = raw.mapNotNull { h ->
-            val bvid = h.str("bvid").ifBlank { h.obj("history")?.str("bvid").orEmpty() }
-            if (bvid.isBlank()) return@mapNotNull null
-            val cover = h.str("pic").ifBlank { h.str("cover") }
-            VideoItem(
-                bvid = bvid,
-                aid = h.lng("aid").takeIf { it > 0 } ?: h.obj("history")?.lng("oid") ?: 0,
-                cid = h.cidOrHistory(),
-                title = h.str("title").stripHtml(),
-                cover = app.ailiaili.core.model.normalizeUrl(cover),
-                author = h.str("author_name").ifBlank { h.obj("owner")?.str("name").orEmpty() },
-                ownerMid = h.lng("author_mid").takeIf { it > 0 } ?: h.obj("owner")?.lng("mid") ?: 0,
-                durationText = app.ailiaili.core.model.formatSeconds(h.int("duration")),
-                durationSec = h.int("duration"),
-                viewCount = h.lng("view"),
-                pubdate = h.lng("view_at"),
-            )
-        }
-        HistoryPage(items, raw.size >= 30)
+        HistoryPage(raw.mapNotNull(::parseVideoHistory), raw.size >= 30)
     }
 
     suspend fun deleteHistory(id: Long, live: Boolean = false): Result<Unit> = postOk(
@@ -2332,12 +2331,12 @@ class BiliClient(
             }
         }
 
-    private fun postRaw(url: String, form: Map<String, String>, referer: String): Pair<Int, String?> {
-        val csrf = session().biliJct
+    private fun postRaw(url: String, form: Map<String, String>, referer: String, current: Session = session()): Pair<Int, String?> {
+        val csrf = current.biliJct
         if (csrf.isNullOrBlank()) return -101 to "请先登录"
         val body = form.toMutableMap()
         if (!body.containsKey("csrf")) body["csrf"] = csrf
-        val text = http.post(url, body, defaultHeaders(referer, session().cookieHeader())).bodyText
+        val text = http.post(url, body, defaultHeaders(referer, current.cookieHeader())).bodyText
         val root = runCatching { JSONObject(text) }.getOrElse { return -2 to "响应解析失败" }
         val code = root.optInt("code", -999)
         val msg = root.optString("message").ifBlank { null }

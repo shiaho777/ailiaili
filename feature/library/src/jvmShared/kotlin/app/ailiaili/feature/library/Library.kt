@@ -70,6 +70,8 @@ import app.ailiaili.core.designsystem.VideoGrid
 import app.ailiaili.core.designsystem.appViewModel
 import app.ailiaili.core.model.FavFolder
 import app.ailiaili.core.model.VideoItem
+import app.ailiaili.core.model.formatRelativeTime
+import app.ailiaili.core.model.historyProgress
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import androidx.compose.foundation.layout.PaddingValues
@@ -153,7 +155,7 @@ private fun LibrarySignIn(title: String, subtitle: String, icon: ImageVector, on
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun HistoryRoute(onBack: () -> Unit, onVideo: (VideoItem) -> Unit, onAuthor: (VideoItem) -> Unit, onLogin: () -> Unit) {
     val session by AppGraph.repo.session.collectAsState()
@@ -324,6 +326,7 @@ fun HistoryRoute(onBack: () -> Unit, onVideo: (VideoItem) -> Unit, onAuthor: (Vi
                             },
                         ) {
                             val isPicked = item.stableKey in picked
+                            val progress = item.historyProgress()
                             VideoListRow(
                                 title = item.title,
                                 cover = item.cover,
@@ -331,6 +334,7 @@ fun HistoryRoute(onBack: () -> Unit, onVideo: (VideoItem) -> Unit, onAuthor: (Vi
                                 ownerMid = item.ownerMid,
                                 aid = if (item.isLive) 0 else item.aid,
                                 badge = item.durationText,
+                                coverProgress = progress?.fraction,
                                 selected = editing && isPicked,
                                 coverWidth = 104.dp,
                                 panel = true,
@@ -359,14 +363,21 @@ fun HistoryRoute(onBack: () -> Unit, onVideo: (VideoItem) -> Unit, onAuthor: (Vi
                                     }
                                 },
                                 meta = {
-                                    MetaRow(
-                                        items = listOfNotNull(
-                                            item.author.takeIf { it.isNotBlank() }?.let {
-                                                MetaSpec(Icons.Filled.Person, it, MetricTone.Neutral)
-                                            },
-                                        ),
-                                        maxItems = 1,
-                                    )
+                                    val time = formatRelativeTime(item.pubdate)
+                                    FlowRow(
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                                    ) {
+                                        if (item.author.isNotBlank()) {
+                                            MetaRow(listOf(MetaSpec(Icons.Filled.Person, item.author, MetricTone.Neutral)))
+                                        }
+                                        if (time.isNotBlank()) {
+                                            MetaRow(listOf(MetaSpec(Icons.Filled.Schedule, time, MetricTone.Neutral)))
+                                        }
+                                    }
+                                    progress?.let {
+                                        Text(it.label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    }
                                 },
                             )
                         }

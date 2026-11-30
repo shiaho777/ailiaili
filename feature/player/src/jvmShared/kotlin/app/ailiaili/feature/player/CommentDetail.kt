@@ -47,6 +47,8 @@ import app.ailiaili.core.designsystem.AvatarPreviewDialog
 import app.ailiaili.core.designsystem.smoothWheelScroll
 import app.ailiaili.core.designsystem.RegisterPageRefresh
 import app.ailiaili.core.designsystem.appViewModel
+import app.ailiaili.core.designsystem.rememberCommentDeletion
+import app.ailiaili.core.designsystem.visibleComments
 import app.ailiaili.core.model.Comment
 import app.ailiaili.core.model.VideoItem
 import kotlinx.coroutines.launch
@@ -204,6 +206,15 @@ fun CommentDetailRoute(
     },
 ) {
     RegisterPageRefresh { vm.loadPage(reset = true) }
+    val deletion = rememberCommentDeletion(aid)
+    val deletedIds = deletion?.deletedIds.orEmpty()
+    val rootDeleted = rootRpid in deletedIds
+    LaunchedEffect(deletedIds, rootRpid) {
+        if (rootRpid in deletedIds) onBack()
+        if (vm.replyTarget?.rpid in deletedIds) vm.replyTarget = null
+    }
+    if (rootDeleted) return
+    val visibleReplies = deletion.visibleComments(vm.replies)
     var preview by remember { mutableStateOf<Triple<List<String>, Int, String>?>(null) }
     LaunchedEffect(vm.toast) {
         val message = vm.toast ?: return@LaunchedEffect
@@ -252,6 +263,7 @@ fun CommentDetailRoute(
                                 onExpand = null,
                                 onPreviewImage = { urls, index, name -> preview = Triple(urls, index, name) },
                                 onOpenLink = openLink,
+                                deletion = deletion,
                             )
                         }
                     }
@@ -270,7 +282,7 @@ fun CommentDetailRoute(
                                 modifier = Modifier.widthIn(max = 220.dp).weight(1f, fill = false),
                             )
                             Text(
-                                "${vm.replies.size} 条回复",
+                                "${visibleReplies.size} 条回复",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.padding(horizontal = 8.dp),
@@ -279,7 +291,7 @@ fun CommentDetailRoute(
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                     }
                 }
-                items(vm.replies, key = { it.rpid }) { reply ->
+                items(visibleReplies, key = { it.rpid }) { reply ->
                     AliStagePanel(Modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)) {
                         CommentBlock(
                             comment = reply,
@@ -293,6 +305,7 @@ fun CommentDetailRoute(
                             onPreviewImage = { urls, index, name -> preview = Triple(urls, index, name) },
                             nested = true,
                             onOpenLink = openLink,
+                            deletion = deletion,
                         )
                     }
                 }
@@ -304,7 +317,7 @@ fun CommentDetailRoute(
                             onLoadMore = { vm.loadPage(reset = vm.replies.isEmpty()) },
                         )
                     }
-                    vm.replies.isEmpty() -> item(key = "empty") {
+                    visibleReplies.isEmpty() -> item(key = "empty") {
                         BiliEmptyState("暂无回复", icon = Icons.AutoMirrored.Filled.Comment)
                     }
                 }

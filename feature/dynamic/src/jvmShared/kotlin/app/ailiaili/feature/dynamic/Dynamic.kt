@@ -48,6 +48,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -88,6 +89,7 @@ import app.ailiaili.core.model.FollowUser
 import app.ailiaili.core.model.VideoItem
 import app.ailiaili.core.model.formatCount
 import app.ailiaili.core.model.formatRelativeTime
+import app.ailiaili.core.model.matchesSearch
 import coil3.compose.AsyncImage
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -435,6 +437,8 @@ fun DynamicRoute(
     // 只盯窄屏的话，宽屏关注列表永远只有第一页。
     val userColumn = androidx.compose.foundation.lazy.rememberLazyListState()
     var userQuery by remember { mutableStateOf("") }
+    var feedQuery by rememberSaveable(session.dedeUserId) { mutableStateOf("") }
+    val query = feedQuery.trim()
     LaunchedEffect(session.loggedIn) { vm.onEnter() }
     // 看板每分钟刷新一次；未读角标慢一拍（每 2 分钟），避免多打一次动态接口。
     // 切到别的页面时 DynamicRoute 离开组合，协程自动取消，不会在后台空转。
@@ -601,6 +605,14 @@ fun DynamicRoute(
                     }) { Text("主页") }
                 }
             }
+            BiliSearchField(
+                value = feedQuery,
+                onValueChange = { feedQuery = it },
+                onSearch = null,
+                placeholder = "搜索当前动态",
+                accessibilityLabel = "搜索当前动态",
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+            )
             if (vm.selected == null) {
                 var videoOnly by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
                 AliStageTabs(
@@ -609,21 +621,22 @@ fun DynamicRoute(
                     onSelect = { videoOnly = it == 1 },
                     modifier = Modifier.widthIn(max = 300.dp).fillMaxWidth().padding(horizontal = 12.dp),
                 )
-                val source = remember(vm.entries, videoOnly) {
+                val source = remember(vm.entries, videoOnly, query) {
+                    val matching = if (query.isEmpty()) vm.entries else vm.entries.filter { it.matchesSearch(query) }
                     if (videoOnly) {
-                        vm.entries.filter { it.video != null }
+                        matching.filter { it.video != null }
                             .sortedWith(compareByDescending<app.ailiaili.core.model.DynamicEntry> {
                                 it.video?.pubdate?.takeIf { timestamp -> timestamp > 0 } ?: it.pubTs
                             }.thenBy { it.forwarded })
                             .distinctBy { it.video?.bvid }
                     } else {
-                        vm.entries
+                        matching
                     }
                 }
                 val shownEntries = app.ailiaili.core.designsystem.rememberFilteredEntries(source) { entryAllowed(it) }
-                val feedBlocked = source.isNotEmpty() && shownEntries.isEmpty() && ContentFilter.active
+                val feedBlocked = query.isEmpty() && source.isNotEmpty() && shownEntries.isEmpty() && ContentFilter.active
                 FilterAutoLoad(
-                    shownEmpty = feedBlocked || videoOnly && shownEntries.isEmpty(),
+                    shownEmpty = query.isEmpty() && (feedBlocked || videoOnly && shownEntries.isEmpty()),
                     hasMore = vm.feedHasMore,
                     loading = vm.feedLoading,
                     onLoadMore = vm::loadMore,
@@ -637,7 +650,11 @@ fun DynamicRoute(
                         vm.feedLoading,
                         vm.feedError,
                         shownEntries.isEmpty() && !feedBlocked,
-                        if (videoOnly) "关注的 UP 还没有新视频" else "关注的 UP 还没有新动态",
+                        when {
+                            query.isNotEmpty() -> "当前列表没有匹配的内容"
+                            videoOnly -> "关注的 UP 还没有新视频"
+                            else -> "关注的 UP 还没有新动态"
+                        },
                         vm::refresh,
                     ) {
                         if (feedBlocked) {
@@ -656,7 +673,7 @@ fun DynamicRoute(
                             val gridState = androidx.compose.runtime.key(videoOnly) {
                                 androidx.compose.foundation.lazy.grid.rememberLazyGridState()
                             }
-                            if (vm.feedHasMore) {
+                            if (vm.feedHasMore && query.isEmpty()) {
                                 androidx.compose.runtime.LaunchedEffect(gridState, shownEntries.size) {
                                     androidx.compose.runtime.snapshotFlow {
                                         gridState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
@@ -692,8 +709,11 @@ fun DynamicRoute(
                     }
                 }
             } else {
-            val shown = app.ailiaili.core.designsystem.rememberFilteredVideos(vm.items)
-            val blockedOut = vm.items.isNotEmpty() && shown.isEmpty() && ContentFilter.active
+            val visible = app.ailiaili.core.designsystem.rememberFilteredVideos(vm.items)
+            val shown = remember(visible, query) {
+                if (query.isEmpty()) visible else visible.filter { it.matchesSearch(query) }
+            }
+            val blockedOut = query.isEmpty() && vm.items.isNotEmpty() && shown.isEmpty() && ContentFilter.active
             FilterAutoLoad(
                 shownEmpty = blockedOut,
                 hasMore = vm.hasMore,
@@ -705,7 +725,11 @@ fun DynamicRoute(
                 onRefresh = vm::refresh,
                 modifier = Modifier.fillMaxSize(),
             ) {
-                LoadBox(vm.loading, vm.error, shown.isEmpty() && !blockedOut, "关注的 UP 还没有新动态", vm::refresh) {
+                LoadBox(
+                    vm.loading, vm.error, shown.isEmpty() && !blockedOut,
+                    if (query.isEmpty()) "关注的 UP 还没有新动态" else "当前列表没有匹配的内容",
+                    vm::refresh,
+                ) {
                     if (blockedOut) {
                         BiliEmptyState(
                             title = "这一页都被屏蔽了",
@@ -722,7 +746,7 @@ fun DynamicRoute(
                         shown,
                         onVideo,
                         onAuthor,
-                        onLoadMore = if (vm.hasMore) vm::loadMore else null,
+                        onLoadMore = if (vm.hasMore && query.isEmpty()) vm::loadMore else null,
                         contentPadding = PaddingValues(12.dp, 4.dp, 12.dp, 16.dp + navBottom),
                     )
                 }

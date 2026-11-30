@@ -46,6 +46,28 @@ internal fun parseVideo(e: JSONObject): VideoItem? {
     )
 }
 
+internal fun parseVideoHistory(row: JSONObject): VideoItem? {
+    val history = row.obj("history")
+    val bvid = row.str("bvid").ifBlank { history?.str("bvid").orEmpty() }
+    if (bvid.isBlank()) return null
+    val owner = row.obj("owner")
+    val duration = row.int("duration")
+    return VideoItem(
+        bvid = bvid,
+        aid = row.lng("aid").takeIf { it > 0 } ?: history?.lng("oid") ?: 0,
+        cid = row.cidOrHistory(),
+        title = row.str("title").stripHtml(),
+        cover = normalizeUrl(row.str("pic").ifBlank { row.str("cover") }),
+        author = row.str("author_name").ifBlank { owner?.str("name").orEmpty() },
+        ownerMid = row.lng("author_mid").takeIf { it > 0 } ?: owner?.lng("mid") ?: 0,
+        durationText = formatSeconds(duration),
+        durationSec = duration,
+        viewCount = row.lng("view"),
+        pubdate = row.lng("view_at"),
+        historyProgressSec = row.str("progress").toIntOrNull()?.takeIf { it >= -1 },
+    )
+}
+
 /** 推荐流条目：过滤非视频卡片，并解析「已关注」标记。保留负反馈所需的 goto/id。 */
 internal fun parseRecommend(e: JSONObject): VideoItem? {
     if (e.str("goto").isNotEmpty() && e.str("goto") != "av") return null
@@ -402,6 +424,7 @@ internal fun parseDynamicEntry(e: JSONObject): app.ailiaili.core.model.DynamicEn
             pubTs = pubTs,
             desc = descText.ifBlank { inner.desc },
             forwarded = true,
+            original = inner,
         )
     }
 

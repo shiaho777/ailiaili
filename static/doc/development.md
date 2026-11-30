@@ -21,7 +21,7 @@ Put shared JVM UI and behavior in `jvmShared`. Keep platform implementations in 
 
 - Keep buffer policy in `BufferPolicy`. Desktop maps the policy to VLC's `:network-caching`. Android applies buffer changes when Media3 next prepares media and shares the allocator across configurations.
 - Publish desktop frames from the VLC callback through `FramePump`. The Compose renderer draws published images. Keep images open while the UI can still draw them.
-- Preserve seek confirmation before storing progress or advancing the queue. Desktop confirms within 1.5 seconds of the target, retries once, and can rebuild network media at the target. Treat a premature end as a recovery case.
+- Preserve seek confirmation before storing progress or advancing the queue. Desktop checks that the timestamp is within 1.5 seconds of the target and waits for a fresh frame during active video playback. It can retry or reopen at the target if playback stalls. Treat a premature end as a recovery case.
 - Render Bilibili JSON subtitles and danmaku through the shared Compose overlays. Read their timing from the playback clock. Keep per-frame danmaku movement in drawing so it avoids whole-screen recomposition.
 - Reuse `BiliRepository` in screens and the existing request policies in `BiliClient`. Use request coalescing and short caches for eligible reads. Keep writes out of automatic retry policies and keep playback URLs out of read caches. Keep account-dependent cache entries scoped to the account.
 - Home previews share `PlayerEngine` across platforms. Keep one active preview for the settled page, release it when leaving the feed, and let the full player own platform media controls. Keep playback URLs in the existing repository flow.

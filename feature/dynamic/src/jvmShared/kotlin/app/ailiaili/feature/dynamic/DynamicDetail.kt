@@ -72,6 +72,7 @@ import app.ailiaili.core.designsystem.AvatarPreviewDialog
 import app.ailiaili.core.designsystem.smoothWheelScroll
 import app.ailiaili.core.designsystem.BiliFilterChip
 import app.ailiaili.core.designsystem.BiliSectionTitle
+import app.ailiaili.core.designsystem.CommentDeletion
 import app.ailiaili.core.designsystem.CommentEmoteButton
 import app.ailiaili.core.designsystem.insertAtSelection
 import app.ailiaili.core.designsystem.LinkifiedText
@@ -81,6 +82,8 @@ import app.ailiaili.core.designsystem.MetaSpec
 import app.ailiaili.core.designsystem.MetricTone
 import app.ailiaili.core.designsystem.RegisterPageRefresh
 import app.ailiaili.core.designsystem.appViewModel
+import app.ailiaili.core.designsystem.rememberCommentDeletion
+import app.ailiaili.core.designsystem.visibleComments
 import app.ailiaili.core.model.Comment
 import app.ailiaili.core.model.DynamicEntry
 import app.ailiaili.core.model.VideoItem
@@ -284,6 +287,17 @@ fun DynamicDetailRoute(
 ) {
     val haptic = LocalHapticFeedback.current
     RegisterPageRefresh(vm::reload)
+    val currentPost = vm.entry?.post
+    val deletion = rememberCommentDeletion(currentPost?.oid ?: 0L, currentPost?.commentType ?: 0)
+    val deletedIds = deletion?.deletedIds.orEmpty()
+    LaunchedEffect(deletedIds) {
+        if (vm.replyRoot in deletedIds || vm.replyTarget?.rpid in deletedIds) {
+            vm.replyRoot = 0L
+            vm.replyTarget = null
+        }
+    }
+    val visibleComments = deletion.visibleComments(vm.comments)
+    val visibleTotal = (vm.commentTotal - (vm.comments.size - visibleComments.size)).coerceAtLeast(0)
     var preview by remember { mutableStateOf<Triple<List<String>, Int, String>?>(null) }
     LaunchedEffect(vm.toast) {
         val message = vm.toast ?: return@LaunchedEffect
@@ -427,7 +441,7 @@ fun DynamicDetailRoute(
                     if (canComment) {
                         stickyHeader(key = "comment-head") {
                             Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background)) {
-                                BiliSectionTitle(if (vm.commentTotal > 0) "评论 ${formatCount(vm.commentTotal.toLong())}" else "评论")
+                                BiliSectionTitle(if (visibleTotal > 0) "评论 ${formatCount(visibleTotal.toLong())}" else "评论")
                                 AliStageTabs(
                                     labels = listOf("热门", "最新"),
                                     selected = if (vm.commentMode == 3) 0 else 1,
@@ -471,12 +485,14 @@ fun DynamicDetailRoute(
                                 }
                             }
                         }
-                        items(vm.comments, key = { it.rpid }) { c ->
+                        items(visibleComments, key = { it.rpid }) { c ->
+                            val replies = vm.replyExtra[c.rpid] ?: c.replies
+                            val visibleReplies = deletion.visibleComments(replies)
                             AliStagePanel(Modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)) {
                                 PostCommentBlock(
                                     comment = c,
-                                    replies = vm.replyExtra[c.rpid] ?: c.replies,
-                                    canExpand = c.replyCount > (vm.replyExtra[c.rpid] ?: c.replies).size && c.rpid !in vm.replyDone,
+                                    replies = visibleReplies,
+                                    canExpand = c.replyCount > replies.size && c.rpid !in vm.replyDone,
                                     onExpand = { vm.expandReplies(c) },
                                     onLike = { vm.react(it, like = true) },
                                     onDislike = { vm.react(it, like = false) },
@@ -488,6 +504,7 @@ fun DynamicDetailRoute(
                                     onAuthor = onAuthor,
                                     onVideo = onVideo,
                                     onPreview = { urls, index -> preview = Triple(urls, index, c.name) },
+                                    deletion = deletion,
                                 )
                             }
                         }
@@ -499,7 +516,7 @@ fun DynamicDetailRoute(
                                     onLoadMore = vm::loadMoreComments,
                                 )
                             }
-                            vm.comments.isEmpty() -> item(key = "empty") {
+                            visibleComments.isEmpty() -> item(key = "empty") {
                                 BiliEmptyState("暂无评论", icon = Icons.AutoMirrored.Filled.Comment)
                             }
                         }
@@ -523,9 +540,10 @@ private fun PostCommentBlock(
     onAuthor: (Long) -> Unit,
     onVideo: (VideoItem) -> Unit,
     onPreview: (List<String>, Int) -> Unit,
+    deletion: CommentDeletion?,
 ) {
     Column(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        CommentLine(comment, onAuthor, onVideo, onPreview, compact = false)
+        CommentLine(comment, onAuthor, onVideo, onPreview, compact = false, deletion = deletion)
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
             Row(
                 Modifier.clickable { onLike(comment) },
@@ -570,7 +588,7 @@ private fun PostCommentBlock(
             ) {
                 replies.forEachIndexed { index, reply ->
                     if (index > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
-                    CommentLine(reply, onAuthor, onVideo, onPreview, compact = true)
+                    CommentLine(reply, onAuthor, onVideo, onPreview, compact = true, deletion = deletion)
                 }
                 if (canExpand) {
                     TextButton(onClick = onExpand) { Text("展开更多回复", fontSize = 12.sp) }
@@ -587,6 +605,7 @@ private fun CommentLine(
     onVideo: (VideoItem) -> Unit,
     onPreview: (List<String>, Int) -> Unit,
     compact: Boolean,
+    deletion: CommentDeletion?,
 ) {
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         if (comment.face.isNotBlank()) {
@@ -640,5 +659,6 @@ private fun CommentLine(
                 }
             }
         }
+        deletion?.Button(comment)
     }
 }

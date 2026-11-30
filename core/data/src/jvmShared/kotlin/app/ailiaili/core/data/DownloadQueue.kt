@@ -193,9 +193,7 @@ class DownloadQueue internal constructor(
                             lastUpdateAt = now
                         }
                     }
-                    if (entry != null && networkState.value == DownloadNetwork.Available &&
-                        (row.request.includeDanmaku || row.request.includeSubtitles)
-                    ) {
+                    if (entry != null && networkState.value == DownloadNetwork.Available) {
                         runCatching { saveExtras(row.request, info, entry) }
                     }
                 }

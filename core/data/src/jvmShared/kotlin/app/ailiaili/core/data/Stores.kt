@@ -1,6 +1,9 @@
 package app.ailiaili.core.data
 
 import app.ailiaili.core.model.AppSettings
+import app.ailiaili.core.model.DesktopShortcut
+import app.ailiaili.core.model.HoldPlaybackSpeed
+import app.ailiaili.core.model.normalizeDesktopShortcuts
 import app.ailiaili.core.model.BlockedUp
 import app.ailiaili.core.model.CacheEntry
 import app.ailiaili.core.model.NETWORK_CACHING_DEFAULT_MS
@@ -192,6 +195,13 @@ class SettingsStore(private val file: AppFile) {
 }
 
 internal fun decodeAppSettings(o: JSONObject): AppSettings = AppSettings(
+    desktopShortcuts = o.optJSONObject("desktopShortcuts")?.let { shortcuts ->
+        normalizeDesktopShortcuts(buildMap {
+            DesktopShortcut.entries.forEach { action ->
+                (shortcuts.opt(action.name) as? String)?.let { put(action, it) }
+            }
+        })
+    }.orEmpty(),
     theme = runCatching { ThemeMode.valueOf(o.optString("theme", ThemeMode.System.name)) }.getOrDefault(ThemeMode.System),
     shellLayout = runCatching { ShellLayout.valueOf(o.optString("shellLayout", "Auto")) }.getOrDefault(ShellLayout.Auto),
     startupPage = StartupPage.entries.firstOrNull { it.name == o.optString("startupPage") } ?: StartupPage.Home,
@@ -221,6 +231,7 @@ internal fun decodeAppSettings(o: JSONObject): AppSettings = AppSettings(
     customUserAgent = o.optString("customUserAgent").trim().take(300),
     httpProxy = o.optString("httpProxy").trim().take(200),
     playbackSpeed = o.optDouble("playbackSpeed", 1.0).toFloat().coerceIn(0.25f, 4f),
+    holdPlaybackSpeed = HoldPlaybackSpeed.fromFactor(o.optDouble("holdPlaybackSpeed")),
     autoPlayNext = o.optBoolean("autoPlayNext", true),
     autoPlayRelated = o.optBoolean("autoPlayRelated", false),
     desktopHardwareDecoding = o.optBoolean("desktopHardwareDecoding", true),
@@ -296,6 +307,9 @@ internal fun decodeAppSettings(o: JSONObject): AppSettings = AppSettings(
 )
 
 internal fun encodeAppSettings(next: AppSettings): JSONObject = JSONObject()
+    .put("desktopShortcuts", JSONObject().apply {
+        normalizeDesktopShortcuts(next.desktopShortcuts).forEach { (action, binding) -> put(action.name, binding) }
+    })
     .put("theme", next.theme.name)
     .put("shellLayout", next.shellLayout.name)
     .put("recommendSource", next.recommendSource.name)
@@ -322,6 +336,7 @@ internal fun encodeAppSettings(next: AppSettings): JSONObject = JSONObject()
     .put("customUserAgent", next.customUserAgent)
     .put("httpProxy", next.httpProxy)
     .put("playbackSpeed", next.playbackSpeed.coerceIn(0.25f, 4f).toDouble())
+    .put("holdPlaybackSpeed", next.holdPlaybackSpeed.factor.toDouble())
     .put("autoPlayNext", next.autoPlayNext)
     .put("autoPlayRelated", next.autoPlayRelated)
     .put("desktopHardwareDecoding", next.desktopHardwareDecoding)

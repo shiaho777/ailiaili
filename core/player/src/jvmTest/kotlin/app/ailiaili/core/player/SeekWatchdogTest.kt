@@ -1,6 +1,7 @@
 package app.ailiaili.core.player
 
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
@@ -38,6 +39,34 @@ class SeekWatchdogTest {
         assertFalse(isCrediblePlaybackEnd(18_000, 120_000))
         assertTrue(isCrediblePlaybackEnd(117_000, 120_000))
         assertTrue(isCrediblePlaybackEnd(1_000, 0))
+    }
+
+    @Test
+    fun outOfBoundsSeekStaysInsideThePlayableTimeline() {
+        assertEquals(44_000L, playbackSeekTarget(46_776, 45_000))
+        assertEquals(44_000L, playbackSeekTarget(45_000, 45_000))
+        assertEquals(43_700L, playbackSeekTarget(43_700, 45_000))
+        assertEquals(0L, playbackSeekTarget(-3_000, 45_000))
+        assertEquals(5_000L, playbackSeekTarget(5_000, 0))
+        assertEquals(0L, playbackSeekTarget(2, 1))
+    }
+
+    @Test
+    fun videoSeekWaitsForAFramePublishedAfterTheTimestampArrives() {
+        val landing = SeekLanding(needsVideoFrame = true)
+        assertFalse(landing.confirms(20_000, 15_000, 70, playing = true))
+        assertFalse(landing.missingFrame(70))
+        assertFalse(landing.confirms(15_000, 15_000, 71, playing = true))
+        assertTrue(landing.missingFrame(71))
+        assertFalse(landing.confirms(15_200, 15_000, 71, playing = true))
+        assertTrue(landing.confirms(15_400, 15_000, 72, playing = true))
+        assertFalse(landing.missingFrame(72))
+    }
+
+    @Test
+    fun pausedAndAudioOnlySeekCanConfirmWithoutANewFrame() {
+        assertTrue(SeekLanding(needsVideoFrame = true).confirms(15_000, 15_000, 0, playing = false))
+        assertTrue(SeekLanding(needsVideoFrame = false).confirms(15_000, 15_000, 0, playing = true))
     }
 
 }

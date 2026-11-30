@@ -63,6 +63,7 @@ import app.ailiaili.core.designsystem.BiliBadge
 import app.ailiaili.core.designsystem.BiliBadgeStyle
 import app.ailiaili.core.designsystem.BiliBadgeTone
 import app.ailiaili.core.designsystem.CommentEmoteButton
+import app.ailiaili.core.designsystem.CommentDeletion
 import app.ailiaili.core.designsystem.insertAtSelection
 import app.ailiaili.core.designsystem.MetaRow
 import app.ailiaili.core.designsystem.MetaSpec
@@ -91,6 +92,7 @@ internal fun CommentBlock(
     onOpenLink: ((String, String?) -> Unit)? = null,
     /** 提供后，「查看 N 条回复」进入独立楼中楼详情页。 */
     onOpenDetail: ((Comment) -> Unit)? = null,
+    deletion: CommentDeletion? = null,
 ) {
     val ink = MaterialTheme.colorScheme.onSurface
     val accent = MaterialTheme.colorScheme.primary
@@ -240,6 +242,7 @@ internal fun CommentBlock(
                 ) { onLike(comment) }
                 CommentAction(Icons.Filled.ThumbDown, "", comment.disliked, description = "点踩") { onDislike(comment) }
                 CommentAction(Icons.AutoMirrored.Filled.Reply, "回复", false) { onReply(rootRpid, comment) }
+                deletion?.Button(comment)
             }
             if (!nested && (replies.isNotEmpty() || onExpand != null || (onOpenDetail != null && comment.replyCount > 0))) {
                 Column(
@@ -270,6 +273,7 @@ internal fun CommentBlock(
                                 onPreviewImage = onPreviewImage,
                                 nested = true,
                                 onOpenLink = onOpenLink,
+                                deletion = deletion,
                             )
                         }
                     }

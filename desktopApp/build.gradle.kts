@@ -27,7 +27,7 @@ compose.desktop {
     application {
         mainClass = "app.ailiaili.MainKt"
         nativeDistributions {
-            modules("jdk.unsupported")
+            modules("jdk.unsupported", "jdk.httpserver")
             packageName = "ailiaili"
             packageVersion = providers.gradleProperty("appVersion").get()
             description = "ailiaili"

@@ -36,6 +36,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -86,7 +87,7 @@ fun BiliSearchEntry(
 fun BiliSearchField(
     value: String,
     onValueChange: (String) -> Unit,
-    onSearch: () -> Unit,
+    onSearch: (() -> Unit)?,
     placeholder: String,
     modifier: Modifier = Modifier,
     autoFocus: Boolean = false,
@@ -95,6 +96,7 @@ fun BiliSearchField(
     onPaste: (() -> Unit)? = null,
 ) {
     val haptic = LocalHapticFeedback.current
+    val keyboard = LocalSoftwareKeyboardController.current
     val focus = remember { FocusRequester() }
     val canSubmit = value.isNotBlank()
     var focused by remember { mutableStateOf(false) }
@@ -102,7 +104,7 @@ fun BiliSearchField(
         LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
     }
     val submit = {
-        if (canSubmit) {
+        if (canSubmit && onSearch != null) {
             haptic.performHapticFeedback(HapticFeedbackType.Confirm)
             onSearch()
         }
@@ -115,8 +117,8 @@ fun BiliSearchField(
         singleLine = true,
         textStyle = MaterialTheme.typography.bodyMedium.copy(color = MaterialTheme.colorScheme.onSurface, fontSize = 15.sp),
         cursorBrush = SolidColor(MaterialTheme.colorScheme.onSurface),
-        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-        keyboardActions = KeyboardActions(onSearch = { submit() }),
+        keyboardOptions = KeyboardOptions(imeAction = if (onSearch == null) ImeAction.Done else ImeAction.Search),
+        keyboardActions = KeyboardActions(onDone = { keyboard?.hide() }, onSearch = { submit() }),
         decorationBox = { inner ->
             Row(
                 Modifier
@@ -165,7 +167,7 @@ fun BiliSearchField(
                         focus.requestFocus()
                         onPaste()
                     })
-                } else {
+                } else if (onSearch != null) {
                     Box(
                         Modifier
                             .height(36.dp)

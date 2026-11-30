@@ -39,12 +39,20 @@ import app.ailiaili.core.network.BiliClient
 import app.ailiaili.core.network.CdnPicker
 import app.ailiaili.core.network.CdnStatus
 import app.ailiaili.core.network.RegionFeedDecode
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.withContext
+
+data class DeletedComment(val oid: Long, val type: Int, val rpid: Long)
 
 interface BiliRepository {
     val session: StateFlow<Session>
     val settings: StateFlow<AppSettings>
     val cdnReport: StateFlow<String>
+    val deletedComments: StateFlow<Set<DeletedComment>>
     fun updateSettings(block: (AppSettings) -> AppSettings)
     /** 设置备份：导出完整 JSON（不含登录凭据）；导入校验后整体替换。 */
     fun exportSettingsJson(): String
@@ -87,12 +95,13 @@ interface BiliRepository {
     suspend fun postComment(aid: Long, message: String, root: Long = 0, parent: Long = 0, type: Int = 1): Result<Unit>
     suspend fun commentLike(aid: Long, rpid: Long, like: Boolean, type: Int = 1): Result<Unit>
     suspend fun commentDislike(aid: Long, rpid: Long, dislike: Boolean, type: Int = 1): Result<Unit>
+    suspend fun deleteComment(oid: Long, comment: Comment, type: Int = 1): Result<Unit>
     suspend fun dynamics(offset: String?): Result<DynamicPage>
     suspend fun dynamicFeed(offset: String?): Result<app.ailiaili.core.model.DynamicFeed>
     suspend fun dynamicDetail(id: String): Result<app.ailiaili.core.model.DynamicEntry>
     suspend fun dynamicLike(id: String, like: Boolean): Result<Unit>
     suspend fun space(mid: Long): Result<SpaceInfo>
-    suspend fun spaceVideos(mid: Long, page: Int, order: String = "pubdate"): Result<ItemPage<VideoItem>>
+    suspend fun spaceVideos(mid: Long, page: Int, order: String = "pubdate", keyword: String = ""): Result<ItemPage<VideoItem>>
     suspend fun videoStats(bvid: String): Result<Triple<Long, Long, Long>>
     suspend fun spaceDynamics(mid: Long, offset: String?): Result<SpaceFeed>
     suspend fun spaceCollections(mid: Long, page: Int = 1): Result<ItemPage<SpaceCollection>>
@@ -170,6 +179,8 @@ class BiliRepositoryImpl(
     override val session = sessionStore.session
     override val settings = settingsStore.settings
     override val cdnReport = CdnStatus.report
+    private val commentDeletions = MutableStateFlow<Set<DeletedComment>>(emptySet())
+    override val deletedComments = commentDeletions.asStateFlow()
     override fun updateSettings(block: (AppSettings) -> AppSettings) = settingsStore.update(block)
     override fun exportSettingsJson(): String = settingsStore.exportJson()
     override fun importSettingsJson(text: String): Result<Unit> = settingsStore.importJson(text)
@@ -219,12 +230,18 @@ class BiliRepositoryImpl(
         client.commentLike(aid, rpid, like, type)
     override suspend fun commentDislike(aid: Long, rpid: Long, dislike: Boolean, type: Int) =
         client.commentDislike(aid, rpid, dislike, type)
+
+    override suspend fun deleteComment(oid: Long, comment: Comment, type: Int) = withContext(NonCancellable) {
+        client.deleteComment(oid, comment, type).onSuccess {
+            commentDeletions.update { it + DeletedComment(oid, type, comment.rpid) }
+        }
+    }
     override suspend fun dynamics(offset: String?) = client.dynamics(offset)
     override suspend fun dynamicFeed(offset: String?) = client.dynamicFeed(offset)
     override suspend fun dynamicDetail(id: String) = client.dynamicDetail(id)
     override suspend fun dynamicLike(id: String, like: Boolean) = client.dynamicLike(id, like)
     override suspend fun space(mid: Long) = spaceCache.get(mid) { client.space(mid) }
-    override suspend fun spaceVideos(mid: Long, page: Int, order: String) = client.spaceVideos(mid, page, order)
+    override suspend fun spaceVideos(mid: Long, page: Int, order: String, keyword: String) = client.spaceVideos(mid, page, order, keyword)
     override suspend fun videoStats(bvid: String) = client.videoStats(bvid)
     override suspend fun spaceDynamics(mid: Long, offset: String?) = client.spaceDynamics(mid, offset)
     override suspend fun spaceCollections(mid: Long, page: Int) = client.spaceCollections(mid, page)

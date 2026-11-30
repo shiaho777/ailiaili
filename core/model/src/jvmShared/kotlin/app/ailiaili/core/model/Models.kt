@@ -95,8 +95,11 @@ fun historyDayGroups(items: List<VideoItem>, todayKey: String, yesterdayKey: Str
 fun historySearch(items: List<VideoItem>, keyword: String): List<VideoItem> {
     val q = keyword.trim()
     if (q.isEmpty()) return items
-    return items.filter { it.title.contains(q, ignoreCase = true) || it.author.contains(q, ignoreCase = true) }
+    return items.filter { it.matchesSearch(q) }
 }
+
+fun VideoItem.matchesSearch(query: String): Boolean =
+    title.contains(query, ignoreCase = true) || author.contains(query, ignoreCase = true)
 
 /**
  * A-B 循环回跳判定（纯函数）：两点都已设置、B 在 A 之后至少 1 秒、
@@ -324,9 +327,28 @@ data class VideoItem(
     val feedbackId: String = "",
     /** 关注直播看板的原始直播状态：0 未开播 1 直播中 2 轮播；-1 未知。 */
     val liveStatus: Int = -1,
+    val historyProgressSec: Int? = null,
 ) {
     val isLive: Boolean get() = roomId > 0
     val stableKey: String get() = if (isLive) "live-$roomId" else if (bvid.isNotEmpty()) bvid else "aid-$aid"
+}
+
+data class HistoryProgress(val fraction: Float?, val label: String)
+
+fun VideoItem.historyProgress(): HistoryProgress? {
+    val progress = historyProgressSec ?: return null
+    if (isLive || progress < -1) return null
+    val total = durationSec.takeIf { it > 0 }
+    if (progress == -1) {
+        return HistoryProgress(1f, if (total == null) "已看完" else "已看完 · ${formatClock(total * 1000L)}")
+    }
+    val watched = if (total == null) progress else progress.coerceAtMost(total)
+    val elapsed = formatClock(watched * 1000L)
+    return if (total == null) {
+        HistoryProgress(null, "已看 $elapsed")
+    } else {
+        HistoryProgress(watched.toFloat() / total, "已看 $elapsed / ${formatClock(total * 1000L)}")
+    }
 }
 
 data class VideoPage(
@@ -830,8 +852,17 @@ data class DynamicEntry(
     val video: VideoItem? = null,
     val post: DynamicPost? = null,
     val forwarded: Boolean = false,
+    val original: DynamicEntry? = null,
 ) {
     val isVideo: Boolean get() = video != null
+
+    fun matchesSearch(query: String): Boolean =
+        authorName.contains(query, ignoreCase = true) ||
+            desc.contains(query, ignoreCase = true) ||
+            video?.matchesSearch(query) == true ||
+            post?.title?.contains(query, ignoreCase = true) == true ||
+            post?.text?.contains(query, ignoreCase = true) == true ||
+            original?.matchesSearch(query) == true
 }
 
 data class DynamicFeed(
@@ -920,6 +951,16 @@ data class BlockedUp(
     val name: String = "",
 )
 
+enum class HoldPlaybackSpeed(val factor: Float) {
+    OneAndHalf(1.5f), Double(2f), Triple(3f);
+
+    fun step(direction: Int): HoldPlaybackSpeed = entries[(ordinal + direction.mod(entries.size)) % entries.size]
+
+    companion object {
+        fun fromFactor(factor: Double): HoldPlaybackSpeed = entries.firstOrNull { it.factor.toDouble() == factor } ?: Triple
+    }
+}
+
 data class AppSettings(
     val theme: ThemeMode = ThemeMode.System,
     val shellLayout: ShellLayout = ShellLayout.Auto,
@@ -968,6 +1009,8 @@ data class AppSettings(
     val httpProxy: String = "",
     /** 记忆播放倍速：与音量同规格，换片/重开应用保持上次选择。 */
     val playbackSpeed: Float = 1f,
+    val holdPlaybackSpeed: HoldPlaybackSpeed = HoldPlaybackSpeed.Triple,
+    val desktopShortcuts: Map<DesktopShortcut, String> = emptyMap(),
     /** 多 P 视频播完自动播下一 P（番剧/课程/教程场景）。 */
     val autoPlayNext: Boolean = true,
     val autoPlayRelated: Boolean = false,
@@ -1045,6 +1088,9 @@ data class Session(
     val bNut: String? = null,
 ) {
     val loggedIn: Boolean get() = !sessData.isNullOrBlank()
+
+    fun ownsComment(comment: Comment): Boolean =
+        loggedIn && comment.mid > 0 && comment.mid == dedeUserId?.toLongOrNull()
 
     fun cookieHeader(): String {
         val parts = mutableListOf<String>()

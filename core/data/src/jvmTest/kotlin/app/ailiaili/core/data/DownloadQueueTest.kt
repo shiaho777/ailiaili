@@ -1,6 +1,8 @@
 package app.ailiaili.core.data
 
 import app.ailiaili.core.model.PlayInfo
+import app.ailiaili.core.model.CacheEntry
+import app.ailiaili.core.model.ViewChapter
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -10,6 +12,32 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 
 class DownloadQueueTest {
+    @Test
+    fun savesChaptersWhenNeitherOptionalOverlayWasSelected() = runBlocking {
+        val tmp = Files.createTempDirectory("ailiaili-queued-chapters").toFile()
+        try {
+            val item = DownloadRequest("BV1xx411c7mD", 101, "Part", "", 80)
+            val chapter = ViewChapter(0, 12, "开头")
+            val video = tmp.resolve("part.mp4").apply { writeBytes(byteArrayOf(1)) }
+            val entry = CacheEntry(item.bvid, item.title, "", video.absolutePath, null, item.qn, item.cid)
+            val queue = DownloadQueue(
+                AppFile(tmp.resolve("downloads.json").absolutePath),
+                resolve = { PlayInfo("unused", null, emptyList(), 12_000, emptyList(), 80) },
+                transfer = { _, _, _, _ -> entry },
+                removePartial = {},
+                saveExtras = { request, _, saved ->
+                    assertEquals(item, request)
+                    writeCachedPlayback(saved, CachedPlayback(chapters = listOf(chapter)))
+                },
+            )
+            queue.enqueue(listOf(item))
+            withTimeout(5_000) { queue.completedRevision.first { it == 1 } }
+            assertEquals(listOf(chapter), readCachedPlayback(entry).chapters)
+        } finally {
+            tmp.deleteRecursively()
+        }
+    }
+
     @Test
     fun retryingFailuresLeavesPausedTasksAloneAndWaitsForNetwork() = runBlocking {
         val tmp = Files.createTempDirectory("ailiaili-retry-queue").toFile()

@@ -63,6 +63,7 @@ import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.PictureInPictureAlt
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.material.icons.filled.Replay
@@ -177,7 +178,13 @@ import app.ailiaili.core.designsystem.MetricFlow
 import app.ailiaili.core.designsystem.MetricSpec
 import app.ailiaili.core.designsystem.MetricTone
 import app.ailiaili.core.designsystem.metricToneColor
+import app.ailiaili.core.designsystem.rememberCommentDeletion
+import app.ailiaili.core.designsystem.desktopShortcut
+import app.ailiaili.core.model.DesktopShortcut
+import app.ailiaili.core.model.shortcutBinding
+import app.ailiaili.core.model.shortcutBindingLabel
 import app.ailiaili.core.designsystem.smoothWheelScroll
+import app.ailiaili.core.designsystem.visibleComments
 import app.ailiaili.core.network.CdnPicker
 import app.ailiaili.core.player.BufferMediaKind
 import app.ailiaili.core.player.BufferPolicy
@@ -211,11 +218,13 @@ import app.ailiaili.core.network.LiveDanmaku
 import app.ailiaili.core.model.LiveRoomInfo
 import app.ailiaili.core.player.PlaybackListener
 import app.ailiaili.core.player.PlayerEngine
+import app.ailiaili.core.player.playbackSeekTarget
 import app.ailiaili.core.model.PlayerScale
 import androidx.compose.material.icons.filled.Lock
 import app.ailiaili.core.player.VideoSurface
 import coil3.compose.AsyncImage
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.isAltPressed
 import androidx.compose.ui.input.key.isCtrlPressed
@@ -232,7 +241,12 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
+import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
+
+private data class SeekRequest(val mediaTag: String, val positionMs: Long, val started: TimeSource.Monotonic.ValueTimeMark)
+
+private data class PlaybackRefetch(val bvid: String, val cid: Long, val positionMs: Long, val forceDash: Boolean = false)
 
 private const val ChromeHideDelayMs = 3500L
 private val speeds = listOf(0.25f, 0.5f, 0.75f, 1f, 1.25f, 1.5f, 1.75f, 2f, 2.5f, 3f, 4f)
@@ -272,6 +286,8 @@ fun PlayerRoute(
     onOpenCommentDetail: (aid: Long, comment: Comment) -> Unit = { _, _ -> },
     onOpenDownloads: () -> Unit = {},
     onOpenOriginal: ((Long) -> Unit)? = null,
+    playbackHistory: PlayerHistoryControls? = null,
+    onPlaybackStarted: (PlayedVideo?) -> Unit = {},
 ) {
     val haptic = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
@@ -290,6 +306,8 @@ fun PlayerRoute(
     var error by remember { mutableStateOf<String?>(null) }
     var toast by remember { mutableStateOf<String?>(null) }
     var info by remember { mutableStateOf<PlayInfo?>(null) }
+    var pendingPlaybackVisit by remember { mutableStateOf<PendingPlaybackVisit?>(null) }
+    val recordPlayback by rememberUpdatedState(onPlaybackStarted)
     // 引擎实际起播的媒体身份。进度只写给这套身份，且要 engine.mediaTag 仍一致：
     // 换片瞬间 detail/page 已切新片而引擎还在播旧片，不能拿 detail 当进度归属。
     var startedBvid by remember { mutableStateOf<String?>(null) }
@@ -396,46 +414,71 @@ fun PlayerRoute(
     var favSaved by remember { mutableStateOf(setOf<Long>()) }
     var replyRoot by remember { mutableLongStateOf(0L) }
     var replyTarget by remember { mutableStateOf<Comment?>(null) }
+    val commentDeletion = rememberCommentDeletion(detail?.aid ?: 0L)
+    val deletedCommentIds = commentDeletion?.deletedIds.orEmpty()
+    val remainingComments = remember(comments, deletedCommentIds) { commentDeletion.visibleComments(comments) }
+    val remainingCommentTotal = (commentTotal - (comments.size - remainingComments.size)).coerceAtLeast(0)
+    LaunchedEffect(deletedCommentIds) {
+        if (replyRoot in deletedCommentIds || replyTarget?.rpid in deletedCommentIds) {
+            replyRoot = 0L
+            replyTarget = null
+        }
+    }
     var reacting by remember { mutableStateOf(setOf<Long>()) }
     var playing by remember { mutableStateOf(false) }
     var buffering by remember { mutableStateOf(false) }
     // seek 落点确认期间 VLC 会短暂停住；这段时间不要误判成网络缓冲弹「正在缓冲」。
     var seekGraceUntil by remember { mutableLongStateOf(0L) }
+    var singleStreamSeek by remember { mutableStateOf<SeekRequest?>(null) }
     fun seekTo(ms: Long) {
+        val target = if (isDesktopHost()) playbackSeekTarget(ms, engine.duration) else ms
         seekGraceUntil = epochMs() + 1_800
-        engine.seekTo(ms)
+        if (isDesktopHost() && local == null && liveRoom == null && info?.audioUrl == null && engine.mediaTag.isNotBlank()) {
+            singleStreamSeek = SeekRequest(engine.mediaTag, target, TimeSource.Monotonic.markNow())
+        }
+        engine.seekTo(target)
+    }
+    fun seekByKeyboard(deltaMs: Long) {
+        if (liveRoom != null || engine.mediaTag.isBlank()) return
+        val position = engine.currentPosition
+        val target = playbackSeekTarget(position + deltaMs, engine.duration)
+        if ((deltaMs < 0 && target < position) || (deltaMs > 0 && target > position)) seekTo(target)
     }
     var qualityOpen by remember { mutableStateOf(false) }
     var speedOpen by remember { mutableStateOf(false) }
     var audioOpen by remember { mutableStateOf(false) }
     var speed by remember { mutableFloatStateOf(settings.playbackSpeed.coerceIn(0.25f, 4f)) }
     var speedDraft by remember { mutableFloatStateOf(settings.playbackSpeed.coerceIn(0.25f, 4f)) }
-    var rightHeld by remember { mutableStateOf(false) }
+    var heldSeekKey by remember { mutableStateOf<Key?>(null) }
+    var holdSeekJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
     var rightBoost by remember { mutableStateOf(false) }
-    var temporarySpeedIndex by remember { mutableIntStateOf(2) }
-    val temporarySpeeds = remember { listOf(1.5f, 2f, 3f) }
-    fun adjustTemporarySpeed(direction: Int) {
-        temporarySpeedIndex = (temporarySpeedIndex + direction + temporarySpeeds.size) % temporarySpeeds.size
-        speed = temporarySpeeds[temporarySpeedIndex]
-        hint = "${speedLabel(speed)} 快进中"
-    }
-    LaunchedEffect(rightHeld) {
-        if (!rightHeld) {
-            if (rightBoost) {
-                rightBoost = false
-                speed = baseSpeed
-                hint = null
-            }
-            return@LaunchedEffect
+    fun cancelSeekHold() {
+        holdSeekJob?.cancel()
+        holdSeekJob = null
+        heldSeekKey = null
+        if (rightBoost) {
+            rightBoost = false
+            speed = baseSpeed
+            hint = null
         }
-        delay(450)
-        if (rightHeld && liveRoom == null) {
+    }
+    fun applyHoldSpeed(): Float =
+        AppGraph.repo.settings.value.holdPlaybackSpeed.factor.also { speed = it }
+    fun changeHoldSpeed(direction: Int): String {
+        AppGraph.repo.updateSettings { it.copy(holdPlaybackSpeed = it.holdPlaybackSpeed.step(direction)) }
+        return holdSpeedHint(applyHoldSpeed())
+    }
+    fun beginSeekHold(key: Key) {
+        if (liveRoom != null || heldSeekKey != null || engine.mediaTag.isBlank()) return
+        heldSeekKey = key
+        holdSeekJob = scope.launch {
+            delay(450)
             rightBoost = true
-            speed = temporarySpeeds[temporarySpeedIndex]
-            hint = "3x 快进中，松开恢复"
+            hint = holdSpeedHint(applyHoldSpeed())
         }
     }
     var fullscreen by remember { mutableStateOf(false) }
+    var miniPlayer by remember { mutableStateOf(false) }
     var controlsLocked by remember { mutableStateOf(false) }
     var scaleOpen by remember { mutableStateOf(false) }
     fun unlockControls() {
@@ -502,7 +545,7 @@ fun PlayerRoute(
     var attempt by remember { mutableIntStateOf(0) }
     var liveRetries by remember { mutableIntStateOf(0) }
     var refetchRetries by remember { mutableIntStateOf(0) }
-    var refetchRequest by remember { mutableStateOf<Triple<String, Long, Long>?>(null) }
+    var refetchRequest by remember { mutableStateOf<PlaybackRefetch?>(null) }
     // 当前媒体的番剧集号（PGC 取流用）；换片时随 start 更新。
     var currentEpId by remember { mutableLongStateOf(seedEpId) }
     // 顺序连播队列：列表页带入；curQueueIndex 指向正在播的条目。
@@ -536,7 +579,9 @@ fun PlayerRoute(
     }
     val focus = remember { FocusRequester() }
     var composing by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
+    LaunchedEffect(miniPlayer) {
+        if (!miniPlayer) runCatching { focus.requestFocus() }
+    }
     val reportAid = rememberUpdatedState(detail?.aid ?: seedAid)
     val reportCid = rememberUpdatedState(page?.cid ?: detail?.cid ?: seedCid)
     val reportBvid = rememberUpdatedState(detail?.bvid ?: bvid)
@@ -646,8 +691,21 @@ fun PlayerRoute(
     DisposableEffect(engine) {
         val listener = object : PlaybackListener {
             override fun onError() {
+                if (refetchRequest != null) return
                 playing = false
                 val pos = engine.currentPosition
+                val id = detail?.bvid ?: bvid
+                val cidNow = page?.cid ?: detail?.cid ?: 0L
+                val seek = singleStreamSeek?.takeIf {
+                    it.mediaTag == engine.mediaTag && it.started.elapsedNow() < 15.seconds
+                }
+                if (seek != null && !id.isNullOrBlank() && id == startedBvid && cidNow == startedCid && refetchRetries < 2) {
+                    singleStreamSeek = null
+                    refetchRetries += 1
+                    toast = "单流跳转失败，正在切换音视频线路"
+                    refetchRequest = PlaybackRefetch(id, cidNow, seek.positionMs, forceDash = true)
+                    return
+                }
                 if (runCatching { engine.failOver(pos) }.getOrDefault(false)) return
                 // 直播没有备用线路：断流后重新取流地址（CDN 可能已切换），
                 // 最多自动重连 3 次，仍失败才交给错误页的手动重试。
@@ -660,12 +718,10 @@ fun PlayerRoute(
                 // 点播：playurl 链接有效期短，长暂停/慢速播放后会过期
                 // （PiliPlus #2711 同款）。备用线路用尽后重新取流续播，
                 // 最多 2 次；换片/手动重试会复位计数。
-                val id = detail?.bvid ?: bvid
-                val cidNow = page?.cid ?: detail?.cid ?: 0L
                 if (liveRoom == null && local == null && !id.isNullOrBlank() && cidNow > 0 && refetchRetries < 2) {
                     refetchRetries += 1
                     toast = "播放链接可能已过期，正在重新取流（$refetchRetries/2）"
-                    refetchRequest = Triple(id, cidNow, pos)
+                    refetchRequest = PlaybackRefetch(id, cidNow, pos, forceDash = desktop && info?.audioUrl != null)
                     return
                 }
                 error = "播放失败，线路都不可用"
@@ -715,6 +771,11 @@ fun PlayerRoute(
                 if (isPlaying) {
                     ended = false
                     nextPlayback = null
+                    val visit = pendingPlaybackVisit
+                    if (visit != null && engine.isPlaying && visit.tag == engine.mediaTag) {
+                        pendingPlaybackVisit = null
+                        recordPlayback(visit.video)
+                    }
                 } else {
                     fireHistory(now = true)
                 }
@@ -753,6 +814,7 @@ fun PlayerRoute(
     BackHandler {
         when {
             app.ailiaili.core.data.inPip() -> Unit
+            miniPlayer -> miniPlayer = false
             controlsLocked -> unlockControls()
             commentsFullscreen -> commentsFullscreen = false
             fullscreen -> fullscreen = false
@@ -844,6 +906,7 @@ fun PlayerRoute(
     ) {
         // 换片复位重取流额度；同片重取流（seek>0 的错误恢复）保留计数防死循环。
         if (targetBvid != startedBvid || cid != startedCid) refetchRetries = 0
+        singleStreamSeek = null
         currentEpId = epId
         val mediaKey = Triple(targetBvid, cid, epId)
         if (qualityMedia != mediaKey) {
@@ -948,6 +1011,12 @@ fun PlayerRoute(
                         visitedVideos = visitedVideos + targetBvid
                         startedCid = cid
                         startedTag = engine.mediaTag
+                        detail?.takeIf { it.bvid == targetBvid }?.let { video ->
+                            pendingPlaybackVisit = PendingPlaybackVisit(
+                                startedTag,
+                                PlayedVideo(video.copy(cid = cid, durationSec = durationSec), epId, curQueueIndex),
+                            )
+                        }
                         startedResume = detail?.takeIf { it.bvid == targetBvid && it.title.isNotBlank() }?.let { video ->
                             ResumePlayback(
                                 video = VideoItem(
@@ -993,7 +1062,13 @@ fun PlayerRoute(
     LaunchedEffect(refetchRequest) {
         val req = refetchRequest ?: return@LaunchedEffect
         refetchRequest = null
-        start(req.first, req.second, seek = req.third, durationSec = page?.durationSec ?: detail?.durationSec ?: 0)
+        start(
+            req.bvid,
+            req.cid,
+            seek = req.positionMs,
+            durationSec = page?.durationSec ?: detail?.durationSec ?: 0,
+            forceDash = req.forceDash,
+        )
     }
 
     fun openPart(next: VideoPage) {
@@ -1366,6 +1441,7 @@ fun PlayerRoute(
                     startedBvid = local.bvid
                     startedCid = local.cid
                     startedTag = engine.mediaTag
+                    pendingPlaybackVisit = PendingPlaybackVisit(startedTag)
                     if (startAt > 0) hint = "已回到上次看到的位置"
                     // 播的是合流 MP4：正常播了 5 秒才清原始双流，坏了还能回退。
                     if (local.videoPath.endsWith(".mp4") && local.audioPath == null) {
@@ -1398,6 +1474,7 @@ fun PlayerRoute(
                         )
                         engine.setMediaInfo("直播 · 房间 $liveRoom", "")
                         engine.playLive(got.url)
+                        pendingPlaybackVisit = PendingPlaybackVisit(engine.mediaTag)
                         scope.launch {
                             AppGraph.repo.liveRoomInfo(liveRoom).onSuccess { room ->
                                 liveRoomInfo = room
@@ -1447,8 +1524,9 @@ fun PlayerRoute(
                     }
                     ready.join()
                     val chosen = resolved.pages.firstOrNull { it.page == startPage }
-                        ?: resolved.pages.firstOrNull { it.cid == seedCid && startAtMs != null }
-                    val initial = if (chosen != null) resolved.copy(cid = chosen.cid) else resolved
+                        ?: resolved.pages.firstOrNull { it.cid == seedCid }
+                    val cid = chosen?.cid ?: seedCid.takeIf { it > 0 && resolved.pages.isEmpty() } ?: resolved.cid
+                    val initial = if (cid == resolved.cid) resolved else resolved.copy(cid = cid)
                     applyDetail(initial, seek = startAtMs)
                 }
                 else -> ready.join()
@@ -1663,119 +1741,133 @@ fun PlayerRoute(
         )
     }
 
+    fun togglePlaybackFromKeyboard() {
+        val willPlay = !engine.isPlaying
+        if (willPlay) engine.play() else engine.pause()
+        playFlash = if (willPlay) FlashKind.Play else FlashKind.Pause
+        playFlashTick++
+    }
+
+    fun toggleMiniPlayer() {
+        if (!desktop || fullscreen || listening) return
+        cancelSeekHold()
+        miniPlayer = !miniPlayer
+    }
+
+    fun shortcutHint(action: DesktopShortcut): String {
+        val binding = if (desktop) settings.desktopShortcuts.shortcutBinding(action) else action.defaultBinding
+        return if (binding.isBlank()) "" else "（${shortcutBindingLabel(binding)}）"
+    }
+
+    fun handlePlayerKey(event: KeyEvent): Boolean {
+        if (event.type == KeyEventType.KeyUp && event.key == heldSeekKey) {
+            val shortPress = !rightBoost
+            cancelSeekHold()
+            if (shortPress) seekByKeyboard(keyboardSeekMs)
+            return true
+        }
+        if (event.type != KeyEventType.KeyDown) return false
+        if (controlsLocked) {
+            if (event.key != Key.Escape) return false
+            unlockControls()
+            return true
+        }
+        if (composing && !miniPlayer) return false
+        val bare = !event.isCtrlPressed && !event.isAltPressed && !event.isMetaPressed
+        if (event.key == Key.Escape && bare) {
+            when {
+                miniPlayer -> toggleMiniPlayer()
+                commentsFullscreen -> commentsFullscreen = false
+                fullscreen -> fullscreen = false
+                else -> leavePlayer()
+            }
+            return true
+        }
+        if (event.key == Key.MediaPlayPause && bare) {
+            togglePlaybackFromKeyboard()
+            return true
+        }
+        val bindings = if (desktop) settings.desktopShortcuts else emptyMap()
+        val action = event.desktopShortcut(bindings, ignoreShift = !desktop)
+        when (action) {
+            DesktopShortcut.PlayPause -> if (liveRoom == null) togglePlaybackFromKeyboard()
+            DesktopShortcut.SeekBackward -> seekByKeyboard(-keyboardSeekMs)
+            DesktopShortcut.SeekForward -> beginSeekHold(event.key)
+            DesktopShortcut.VolumeUp -> if (rightBoost) hint = changeHoldSpeed(1) else setVolume(volume + 0.1f)
+            DesktopShortcut.VolumeDown -> if (rightBoost) hint = changeHoldSpeed(-1) else setVolume(volume - 0.1f)
+            DesktopShortcut.Mute -> toggleMute()
+            DesktopShortcut.PreviousVideo, DesktopShortcut.NextVideo -> {
+                if (!desktop || miniPlayer) return false
+                val direction = if (action == DesktopShortcut.PreviousVideo) -1 else 1
+                return playbackHistory?.move?.invoke(direction) == true
+            }
+            DesktopShortcut.Fullscreen -> if (!miniPlayer) fullscreen = !fullscreen else return false
+            DesktopShortcut.MiniPlayer -> if (desktop) toggleMiniPlayer() else return false
+            DesktopShortcut.Danmaku -> toggleDanmaku()
+            DesktopShortcut.ClearScreen -> toggleClearScreen()
+            DesktopShortcut.Subtitle -> {
+                if (subtitleChoices.isEmpty()) {
+                    toast = "这条视频没有字幕"
+                } else {
+                    AppGraph.repo.updateSettings { it.copy(subtitleEnabled = !it.subtitleEnabled) }
+                    toast = if (settings.subtitleEnabled) "字幕已关闭" else "字幕已开启"
+                }
+            }
+            DesktopShortcut.SubtitleEarlier, DesktopShortcut.SubtitleLater -> {
+                val earlier = action == DesktopShortcut.SubtitleEarlier
+                val step = if (earlier) -0.2 else 0.2
+                val next = (((settings.subtitleDelaySec + step) * 10).roundToInt() / 10.0).coerceIn(-5.0, 5.0)
+                AppGraph.repo.updateSettings { it.copy(subtitleDelaySec = next) }
+                toast = "字幕${if (earlier) "提前" else "延后"} 0.2s（${next}s）"
+            }
+            DesktopShortcut.Like -> if (!miniPlayer) toggleLike() else return false
+            DesktopShortcut.OpenSpace -> {
+                if (miniPlayer) return false
+                val mid = detail?.ownerMid?.takeIf { it > 0 } ?: seedOwnerMid
+                if (mid > 0) onSpace(mid) else toast = "没有 UP 主信息"
+            }
+            DesktopShortcut.Refresh, null -> return false
+        }
+        return true
+    }
+
+    if (miniPlayer) {
+        DesktopMiniPlayer(
+            title = title,
+            playing = playing,
+            onTogglePlay = ::togglePlaybackFromKeyboard,
+            onRestore = ::toggleMiniPlayer,
+            onClose = {
+                miniPlayer = false
+                leavePlayer()
+            },
+            onFocusLost = ::cancelSeekHold,
+            onKeyEvent = ::handlePlayerKey,
+        ) {
+            VideoSurface(engine, Modifier.fillMaxSize(), scale = settings.playerScale)
+            if (showPoster) {
+                AsyncImage(cover, null, Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
+            }
+            if (liveRoom == null) {
+                SubtitleOverlay(
+                    engine = engine,
+                    cues = if (local == null) subtitleCues else selectedCachedSubtitle?.cues.orEmpty(),
+                    delaySec = settings.subtitleDelaySec,
+                    visible = settings.subtitleEnabled,
+                    fontSp = settings.subtitleFontSp,
+                    bottomPercent = settings.subtitleBottomPercent,
+                )
+            }
+        }
+        return
+    }
+
     Column(
         Modifier
             .fillMaxSize()
             .focusRequester(focus)
-            .onFocusChanged { state ->
-                // 长按 → 期间 Alt-Tab/点走会丢 KeyUp，rightHeld 不复位就永远
-                // 卡在 3 倍速。焦点一丢立即按「松开」处理。
-                if (!state.hasFocus && rightHeld) rightHeld = false
-            }
-            .onPreviewKeyEvent { event ->
-                if (controlsLocked) {
-                    if (event.key == Key.Escape && event.type == KeyEventType.KeyDown) {
-                        unlockControls()
-                        return@onPreviewKeyEvent true
-                    }
-                    return@onPreviewKeyEvent false
-                }
-                // 裸字母快捷键不吞 Ctrl/Alt/Meta 组合键：Ctrl+C 复制、Ctrl+F 查找等
-                // 必须原样放行给文本框/系统，否则复制失效还会误触字幕/全屏。
-                if (event.isCtrlPressed || event.isAltPressed || event.isMetaPressed) {
-                    return@onPreviewKeyEvent false
-                }
-                if (event.type == KeyEventType.KeyUp && event.key == Key.DirectionRight) {
-                    if (rightHeld) {
-                        rightHeld = false
-                        if (!rightBoost) seekTo(engine.currentPosition + keyboardSeekMs)
-                        return@onPreviewKeyEvent true
-                    }
-                    return@onPreviewKeyEvent false
-                }
-                if (event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
-                if (composing) return@onPreviewKeyEvent false
-                when (event.key) {
-                    Key.Spacebar, Key.MediaPlayPause -> {
-                        if (liveRoom != null && event.key == Key.Spacebar) return@onPreviewKeyEvent true
-                        val willPlay = !engine.isPlaying
-                        if (willPlay) engine.play() else engine.pause()
-                        playFlash = if (willPlay) FlashKind.Play else FlashKind.Pause
-                        playFlashTick++
-                        true
-                    }
-                    Key.DirectionLeft -> {
-                        seekTo((engine.currentPosition - keyboardSeekMs).coerceAtLeast(0))
-                        true
-                    }
-                    Key.DirectionRight -> {
-                        // 首次按下只记时；系统自动重复不再逐次快进，450ms 后由长按逻辑进入 3 倍速。
-                        if (!rightHeld) rightHeld = true
-                        true
-                    }
-                    Key.DirectionUp -> {
-                        if (rightBoost) adjustTemporarySpeed(1) else setVolume(volume + 0.1f)
-                        true
-                    }
-                    Key.DirectionDown -> {
-                        if (rightBoost) adjustTemporarySpeed(-1) else setVolume(volume - 0.1f)
-                        true
-                    }
-                    Key.M -> {
-                        toggleMute()
-                        true
-                    }
-                    Key.F -> {
-                        fullscreen = !fullscreen
-                        true
-                    }
-                    Key.D -> {
-                        toggleDanmaku()
-                        true
-                    }
-                    Key.G -> {
-                        toggleClearScreen()
-                        true
-                    }
-                    Key.C -> {
-                        if (subtitleChoices.isEmpty()) {
-                            toast = "这条视频没有字幕"
-                        } else {
-                            AppGraph.repo.updateSettings { it.copy(subtitleEnabled = !it.subtitleEnabled) }
-                            toast = if (settings.subtitleEnabled) "字幕已关闭" else "字幕已开启"
-                        }
-                        true
-                    }
-                    Key.Z -> {
-                        val next = ((settings.subtitleDelaySec - 0.2) * 10).roundToInt() / 10.0
-                        AppGraph.repo.updateSettings { it.copy(subtitleDelaySec = next.coerceIn(-5.0, 5.0)) }
-                        toast = "字幕提前 0.2s（${next.coerceIn(-5.0, 5.0)}s）"
-                        true
-                    }
-                    Key.X -> {
-                        val next = ((settings.subtitleDelaySec + 0.2) * 10).roundToInt() / 10.0
-                        AppGraph.repo.updateSettings { it.copy(subtitleDelaySec = next.coerceIn(-5.0, 5.0)) }
-                        toast = "字幕延后 0.2s（${next.coerceIn(-5.0, 5.0)}s）"
-                        true
-                    }
-                    Key.L -> {
-                        toggleLike()
-                        true
-                    }
-                    Key.U -> {
-                        val mid = detail?.ownerMid?.takeIf { it > 0 } ?: seedOwnerMid
-                        if (mid > 0) onSpace(mid) else toast = "没有 UP 主信息"
-                        true
-                    }
-                    Key.Escape -> {
-                        if (commentsFullscreen) {
-                            commentsFullscreen = false
-                        } else if (fullscreen) fullscreen = false else leavePlayer()
-                        true
-                    }
-                    else -> false
-                }
-            }
+            .onFocusChanged { state -> if (!state.hasFocus) cancelSeekHold() }
+            .onPreviewKeyEvent(::handlePlayerKey)
             .focusable()
             .background(if (fullscreen) Color.Black else MaterialTheme.colorScheme.background)
             .then(
@@ -1932,9 +2024,7 @@ fun PlayerRoute(
                                                     tapJob?.cancel()
                                                     lastTap = -1L
                                                     holding = true
-                                                    val holdSpeed = temporarySpeeds[temporarySpeedIndex]
-                                                    speed = holdSpeed
-                                                    showHint("${speedLabel(holdSpeed)} 快进中")
+                                                    showHint(holdSpeedHint(applyHoldSpeed()))
                                                 }
                                             }
                                         } else null
@@ -1958,7 +2048,7 @@ fun PlayerRoute(
                                                 if (holding) {
                                                     val step = (dx / 64.dp.toPx()).toInt()
                                                     if (step != holdStep) {
-                                                        adjustTemporarySpeed(if (step > holdStep) 1 else -1)
+                                                        showHint(changeHoldSpeed(if (step > holdStep) 1 else -1))
                                                         holdStep = step
                                                     }
                                                     change.consume()
@@ -2072,7 +2162,7 @@ fun PlayerRoute(
                                                 val change = event.changes.firstOrNull() ?: continue
                                                 val dy = change.scrollDelta.y
                                                 if (dy == 0f || change.isConsumed) continue
-                                                if (rightBoost) adjustTemporarySpeed(if (dy < 0f) 1 else -1)
+                                                if (rightBoost) hint = changeHoldSpeed(if (dy < 0f) 1 else -1)
                                                 else setVolume(volume - dy * 0.05f)
                                                 change.consume()
                                             }
@@ -2330,7 +2420,16 @@ fun PlayerRoute(
                     title = title.takeIf { fullscreen && !compactChrome },
                     onBack = { if (fullscreen) fullscreen = false else leavePlayer() },
                     modifier = if (fullscreen) Modifier.statusBarsPadding() else Modifier,
+                    playbackHistory = playbackHistory,
                     trailing = {
+                        if (desktop && !fullscreen && !listening) {
+                            AliStageIconButton(
+                                Icons.Filled.PictureInPictureAlt,
+                                "置顶小窗播放",
+                                onClick = ::toggleMiniPlayer,
+                                overVideo = true,
+                            )
+                        }
                         if (fullscreen && detail != null && liveRoom == null && local == null) {
                             AliStageIconButton(
                                 Icons.AutoMirrored.Filled.Comment,
@@ -2377,7 +2476,10 @@ fun PlayerRoute(
                             PlayerControlLabel("字幕", { subtitleOpen = true }, active = settings.subtitleEnabled || subtitleOpen)
                             AliStageMenu(expanded = subtitleOpen, onDismissRequest = { subtitleOpen = false }) {
                                 DropdownMenuItem(
-                                    text = { Text(if (settings.subtitleEnabled) "关闭字幕（C）" else "开启字幕（C）") },
+                                    text = {
+                                        val label = if (settings.subtitleEnabled) "关闭字幕" else "开启字幕"
+                                        Text(label + shortcutHint(DesktopShortcut.Subtitle))
+                                    },
                                     onClick = {
                                         subtitleOpen = false
                                         AppGraph.repo.updateSettings { it.copy(subtitleEnabled = !it.subtitleEnabled) }
@@ -2411,14 +2513,14 @@ fun PlayerRoute(
                                 }
                                 HorizontalDivider()
                                 DropdownMenuItem(
-                                    text = { Text("提前 0.2s（Z）") },
+                                    text = { Text("提前 0.2s" + shortcutHint(DesktopShortcut.SubtitleEarlier)) },
                                     onClick = {
                                         val next = ((settings.subtitleDelaySec - 0.2) * 10).roundToInt() / 10.0
                                         AppGraph.repo.updateSettings { it.copy(subtitleDelaySec = next.coerceIn(-5.0, 5.0)) }
                                     },
                                 )
                                 DropdownMenuItem(
-                                    text = { Text("延后 0.2s（X）") },
+                                    text = { Text("延后 0.2s" + shortcutHint(DesktopShortcut.SubtitleLater)) },
                                     onClick = {
                                         val next = ((settings.subtitleDelaySec + 0.2) * 10).roundToInt() / 10.0
                                         AppGraph.repo.updateSettings { it.copy(subtitleDelaySec = next.coerceIn(-5.0, 5.0)) }
@@ -2646,7 +2748,7 @@ fun PlayerRoute(
                     volumeOpen = volumeOpen,
                     muted = volume <= 0f,
                     marks = if (settings.sponsorBlock) activeMarks else emptyList(),
-                    chapters = chapters,
+                    chapters = if (local == null) chapters else cachedPlayback.chapters,
                     chaptersOpen = chaptersOpen,
                     onChaptersOpen = { chaptersOpen = it },
                     shot = shot,
@@ -2698,7 +2800,7 @@ fun PlayerRoute(
                                         text = { Text("锁定播放控件") },
                                         onClick = {
                                             playbackOptionsOpen = false
-                                            rightHeld = false
+                                            cancelSeekHold()
                                             controlsLocked = true
                                         },
                                     )
@@ -3007,7 +3109,10 @@ fun PlayerRoute(
             Column(modifier.imePadding()) {
                 if (liveRoom == null && local == null && !commentsFullscreen) {
                     BiliContentTabs(
-                        labels = listOf("简介", if (commentTotal > 0) "评论 ${formatCount(commentTotal.toLong())}" else "评论"),
+                        labels = listOf(
+                            "简介",
+                            if (remainingCommentTotal > 0) "评论 ${formatCount(remainingCommentTotal.toLong())}" else "评论",
+                        ),
                         selected = if (showingSeason) -1 else if (shown == "comments") 1 else 0,
                         onSelect = { panel = if (it == 0) "intro" else "comments" },
                         actionLabel = if (episodes.size > 1) "合集" else null,
@@ -3444,9 +3549,9 @@ fun PlayerRoute(
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.SemiBold,
                             )
-                            if (commentTotal > 0) {
+                            if (remainingCommentTotal > 0) {
                                 BiliBadge(
-                                    text = formatCount(commentTotal.toLong()).ifBlank { "$commentTotal" },
+                                    text = formatCount(remainingCommentTotal.toLong()).ifBlank { "$remainingCommentTotal" },
                                     tone = BiliBadgeTone.Neutral,
                                     style = BiliBadgeStyle.Soft,
                                 )
@@ -3578,8 +3683,8 @@ fun PlayerRoute(
                         }
                         // 只看 UP：本地过滤已加载页（接口 up 标记）；整页没有 UP 评论时
                         // 给提示，「更多评论」仍可继续翻页找。
-                        val visibleComments = if (onlyUpComments) comments.filter { it.up } else comments
-                        if (onlyUpComments && comments.isNotEmpty() && visibleComments.isEmpty()) {
+                        val visibleComments = if (onlyUpComments) remainingComments.filter { it.up } else remainingComments
+                        if (onlyUpComments && remainingComments.isNotEmpty() && visibleComments.isEmpty()) {
                             Text(
                                 "这一页还没有 UP 主的评论，点「更多评论」继续找",
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -3594,10 +3699,12 @@ fun PlayerRoute(
                                     color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
                                 )
                             }
-                            val shown = replyExtra[c.rpid] ?: c.replies
+                            val replies = replyExtra[c.rpid] ?: c.replies
+                            val shown = commentDeletion.visibleComments(replies)
+                            val replyCount = (c.replyCount - (replies.size - shown.size)).coerceAtLeast(0)
                             key(c.rpid) {
                             CommentBlock(
-                                comment = c,
+                                comment = c.copy(replyCount = replyCount),
                                 replies = shown,
                                 rootRpid = c.rpid,
                                 onSpace = onSpace,
@@ -3621,11 +3728,12 @@ fun PlayerRoute(
                                         openUrl(url)
                                     }
                                 },
+                                deletion = commentDeletion,
                                 onOpenDetail = { target ->
                                     val aid = detail?.aid ?: seedAid
                                     if (aid > 0) onOpenCommentDetail(aid, target)
                                 },
-                                onExpand = if (c.replyCount > shown.size && c.rpid !in replyDone) {
+                                onExpand = if (replyCount > shown.size && c.rpid !in replyDone) {
                                     {
                                         val aid = detail?.aid ?: 0L
                                         val rootId = c.rpid
@@ -4170,6 +4278,8 @@ private fun LiveChatList(messages: List<LiveDanmaku>) {
         }
     }
 }
+
+private fun holdSpeedHint(speed: Float): String = "${speedLabel(speed)} 快进中，松开恢复"
 
 private fun speedLabel(value: Float): String {
     val hundredths = (value * 100).roundToInt()

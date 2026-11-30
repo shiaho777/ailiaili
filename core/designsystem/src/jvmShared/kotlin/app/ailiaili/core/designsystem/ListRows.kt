@@ -12,9 +12,11 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -59,6 +61,7 @@ fun VideoListRow(
     leading: (@Composable () -> Unit)? = null,
     meta: (@Composable () -> Unit)? = null,
     panel: Boolean = false,
+    coverProgress: Float? = null,
     trailing: (@Composable RowScope.() -> Unit)? = null,
 ) {
     val interaction = remember { MutableInteractionSource() }
@@ -124,9 +127,20 @@ fun VideoListRow(
                 if (badge.isNotBlank()) {
                     BiliBadge(
                         text = badge,
-                        modifier = Modifier.align(Alignment.BottomEnd).padding(5.dp),
+                        modifier = Modifier.align(Alignment.BottomEnd)
+                            .padding(end = 5.dp, bottom = if (coverProgress == null) 5.dp else 7.dp),
                         tone = BiliBadgeTone.Dark,
                         style = BiliBadgeStyle.Solid,
+                    )
+                }
+                if (coverProgress != null) {
+                    LinearProgressIndicator(
+                        progress = { coverProgress },
+                        modifier = Modifier.align(Alignment.BottomCenter)
+                            .fillMaxWidth().padding(start = 2.dp, end = 2.dp, bottom = 2.dp).height(3.dp),
+                        trackColor = Color.Black.copy(alpha = 0.55f),
+                        gapSize = 0.dp,
+                        drawStopIndicator = {},
                     )
                 }
             }

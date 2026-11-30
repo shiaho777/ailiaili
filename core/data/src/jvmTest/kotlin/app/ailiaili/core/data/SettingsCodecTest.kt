@@ -4,6 +4,9 @@ import app.ailiaili.core.model.AppSettings
 import app.ailiaili.core.model.BlockedUp
 import app.ailiaili.core.model.CdnMode
 import app.ailiaili.core.model.ContentKind
+import app.ailiaili.core.model.DesktopShortcut
+import app.ailiaili.core.model.HoldPlaybackSpeed
+import app.ailiaili.core.model.shortcutBinding
 import app.ailiaili.core.model.RecommendSource
 import app.ailiaili.core.model.ShellLayout
 import app.ailiaili.core.model.StartupPage
@@ -34,6 +37,42 @@ class SettingsCodecTest {
         val out = decodeAppSettings(JSONObject())
         assertEquals(0.8f, out.playerVolume)
         assertEquals(ContentKind.Video, out.lastSearchKind)
+        assertEquals("F5", out.desktopShortcuts.shortcutBinding(DesktopShortcut.Refresh))
+    }
+
+    @Test
+    fun roundTripsRemappedAndClearedShortcuts() {
+        val overrides = mapOf(DesktopShortcut.PlayPause to "Ctrl+Shift+J", DesktopShortcut.Refresh to "")
+        val decoded = decodeAppSettings(encodeAppSettings(AppSettings(desktopShortcuts = overrides)))
+        assertEquals(overrides, decoded.desktopShortcuts)
+        assertEquals("", decoded.desktopShortcuts.shortcutBinding(DesktopShortcut.Refresh))
+    }
+
+    @Test
+    fun previousAndNextDefaultsPreserveExistingAltArrowBindings() {
+        val oldSettings = JSONObject("""{"desktopShortcuts":{"PlayPause":"Alt+Left"}}""")
+        val bindings = decodeAppSettings(oldSettings).desktopShortcuts
+        assertEquals("Alt+Left", bindings.shortcutBinding(DesktopShortcut.PlayPause))
+        assertEquals("", bindings.shortcutBinding(DesktopShortcut.PreviousVideo))
+        assertEquals("Alt+Right", bindings.shortcutBinding(DesktopShortcut.NextVideo))
+    }
+
+    @Test
+    fun remembersTheHoldSpeedSeparatelyFromNormalPlaybackSpeed() {
+        val src = AppSettings(playbackSpeed = 1.25f, holdPlaybackSpeed = HoldPlaybackSpeed.Triple.step(1))
+        val saved = decodeAppSettings(encodeAppSettings(src))
+        assertEquals(1.25f, saved.playbackSpeed)
+        assertEquals(HoldPlaybackSpeed.OneAndHalf, saved.holdPlaybackSpeed)
+        assertEquals(HoldPlaybackSpeed.Double, saved.holdPlaybackSpeed.step(1))
+        assertEquals(HoldPlaybackSpeed.Triple, saved.holdPlaybackSpeed.step(-1))
+        assertEquals(HoldPlaybackSpeed.Triple, decodeAppSettings(JSONObject()).holdPlaybackSpeed)
+        assertEquals(HoldPlaybackSpeed.Triple, decodeAppSettings(JSONObject().put("holdPlaybackSpeed", 2.5)).holdPlaybackSpeed)
+    }
+
+    @Test
+    fun resolvesConflictsFromImportedSettingsWithoutBreakingValidSwaps() {
+        val out = decodeAppSettings(JSONObject("""{"desktopShortcuts":{"PlayPause":"F","Fullscreen":"Space","Refresh":"P","Mute":"Ctrl+C","Like":"Alt+F4","Unknown":"J"}}"""))
+        assertEquals(mapOf(DesktopShortcut.PlayPause to "F", DesktopShortcut.Fullscreen to "Space"), out.desktopShortcuts)
     }
 
     @Test

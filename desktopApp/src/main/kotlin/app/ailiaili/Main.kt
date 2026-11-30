@@ -71,8 +71,11 @@ fun main() {
         val trayOk = remember { SystemTray.isSupported() }
         val trayState = rememberTrayState()
         var visible by remember { mutableStateOf(true) }
+        var miniPlayerActive by remember { mutableStateOf(false) }
+        val mainWindowVisible = visible && !miniPlayerActive
         fun showMain() {
             visible = true
+            DesktopHost.restoreMiniPlayer?.invoke()
         }
         fun hideMain() {
             // 不弹「仍在后台运行」气泡：收进托盘是用户主动操作，无需系统通知打扰。
@@ -80,6 +83,7 @@ fun main() {
         }
         DesktopHost.showWindow = { showMain() }
         DesktopHost.hideWindow = { hideMain() }
+        DesktopHost.setMiniPlayerActive = { miniPlayerActive = it }
         // 开播提醒走托盘气泡；无托盘的环境（部分 Linux）静默跳过。
         if (trayOk) {
             app.ailiaili.core.data.DesktopNotify.send = { title, message ->
@@ -112,7 +116,7 @@ fun main() {
                 if (closeToTray && trayOk) hideMain() else exitApplication()
             },
             state = state,
-            visible = visible,
+            visible = mainWindowVisible,
             title = "ailiaili",
             icon = icon,
         ) {
@@ -140,9 +144,19 @@ fun main() {
             DesktopHost.fullscreen = { on ->
                 state.placement = if (on) WindowPlacement.Fullscreen else WindowPlacement.Floating
             }
-            LaunchedEffect(visible) {
-                if (visible) {
-                    window.extendedState = Frame.NORMAL
+            DesktopHost.windowWorkArea = {
+                val graphics = window.graphicsConfiguration
+                val bounds = graphics.bounds
+                val insets = Toolkit.getDefaultToolkit().getScreenInsets(graphics)
+                Rectangle(
+                    bounds.x + insets.left, bounds.y + insets.top,
+                    bounds.width - insets.left - insets.right, bounds.height - insets.top - insets.bottom,
+                )
+            }
+            LaunchedEffect(mainWindowVisible) {
+                if (mainWindowVisible) {
+                    val state = window.extendedState
+                    if (state and Frame.ICONIFIED != 0) window.extendedState = state and Frame.ICONIFIED.inv()
                     window.toFront()
                     window.requestFocus()
                 }

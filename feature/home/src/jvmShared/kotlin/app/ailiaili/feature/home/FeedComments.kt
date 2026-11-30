@@ -44,6 +44,9 @@ import androidx.compose.ui.unit.dp
 import app.ailiaili.core.data.AppGraph
 import app.ailiaili.core.designsystem.AliStageIconButton
 import app.ailiaili.core.designsystem.BiliFilterChip
+import app.ailiaili.core.designsystem.CommentDeletion
+import app.ailiaili.core.designsystem.rememberCommentDeletion
+import app.ailiaili.core.designsystem.visibleComments
 import app.ailiaili.core.model.Comment
 import app.ailiaili.core.model.VideoItem
 import app.ailiaili.core.model.cdnThumb
@@ -69,6 +72,9 @@ internal fun FeedComments(item: VideoItem, onClose: () -> Unit, onCommentDetail:
     var loading by remember(item.stableKey) { mutableStateOf(true) }
     var more by remember(item.stableKey) { mutableStateOf(false) }
     var error by remember(item.stableKey) { mutableStateOf<String?>(null) }
+    val deletion = rememberCommentDeletion(aid)
+    val visibleComments = deletion.visibleComments(comments)
+    val visibleTotal = (total - (comments.size - visibleComments.size)).coerceAtLeast(0)
     LaunchedEffect(item.stableKey, order, requestedPage, retry) {
         loading = true
         error = null
@@ -96,7 +102,7 @@ internal fun FeedComments(item: VideoItem, onClose: () -> Unit, onCommentDetail:
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    if (total > 0) "${formatCount(total.toLong())} 条评论" else "评论",
+                    if (visibleTotal > 0) "${formatCount(visibleTotal.toLong())} 条评论" else "评论",
                     Modifier.weight(1f), style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.Bold,
                 )
@@ -120,7 +126,7 @@ internal fun FeedComments(item: VideoItem, onClose: () -> Unit, onCommentDetail:
                 }
             }
             HorizontalDivider()
-            if (comments.isEmpty()) {
+            if (visibleComments.isEmpty() && (loading || error != null || !more)) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     when {
                         loading -> CircularProgressIndicator(Modifier.size(28.dp))
@@ -130,8 +136,8 @@ internal fun FeedComments(item: VideoItem, onClose: () -> Unit, onCommentDetail:
                 }
             } else {
                 LazyColumn(Modifier.fillMaxSize()) {
-                    items(comments, key = { it.rpid }) { comment ->
-                        FeedCommentRow(comment) { onCommentDetail(aid, comment.rpid) }
+                    items(visibleComments, key = { it.rpid }) { comment ->
+                        FeedCommentRow(comment, deletion) { onCommentDetail(aid, comment.rpid) }
                     }
                     item {
                         Box(Modifier.fillMaxWidth().padding(8.dp), contentAlignment = Alignment.Center) {
@@ -149,7 +155,7 @@ internal fun FeedComments(item: VideoItem, onClose: () -> Unit, onCommentDetail:
 }
 
 @Composable
-private fun FeedCommentRow(comment: Comment, onDetail: () -> Unit) {
+private fun FeedCommentRow(comment: Comment, deletion: CommentDeletion?, onDetail: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     Row(
         Modifier.fillMaxWidth().clickable(role = Role.Button, onClickLabel = "查看评论详情", onClick = onDetail)
@@ -179,6 +185,7 @@ private fun FeedCommentRow(comment: Comment, onDetail: () -> Unit) {
                 Text(details.joinToString(" · "), color = colors.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
             }
         }
+        deletion?.Button(comment)
     }
     HorizontalDivider(Modifier.padding(start = 60.dp))
 }

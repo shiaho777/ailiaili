@@ -1,6 +1,7 @@
 package app.ailiaili.core.data
 
 import java.awt.Desktop
+import java.awt.Rectangle
 import java.awt.Toolkit
 import java.awt.datatransfer.StringSelection
 import java.io.File
@@ -14,6 +15,9 @@ object DesktopHost {
     var fullscreen: ((Boolean) -> Unit)? = null
     var showWindow: (() -> Unit)? = null
     var hideWindow: (() -> Unit)? = null
+    var setMiniPlayerActive: ((Boolean) -> Unit)? = null
+    var restoreMiniPlayer: (() -> Unit)? = null
+    var windowWorkArea: (() -> Rectangle)? = null
 }
 
 actual fun hostKind(): HostKind = HostKind.Desktop

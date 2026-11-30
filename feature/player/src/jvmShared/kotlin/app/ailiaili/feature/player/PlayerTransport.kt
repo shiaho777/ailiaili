@@ -136,6 +136,7 @@ internal fun PlayerTopControls(
     title: String?,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
+    playbackHistory: PlayerHistoryControls? = null,
     trailing: @Composable RowScope.() -> Unit,
     content: @Composable RowScope.() -> Unit,
 ) {
@@ -146,6 +147,9 @@ internal fun PlayerTopControls(
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             AliStageIconButton(Icons.AutoMirrored.Filled.ArrowBack, "返回", onBack, overVideo = true)
+            if (playbackHistory != null) {
+                PlayerHistoryButtons(playbackHistory, overVideo = true)
+            }
             if (title != null) {
                 Text(
                     title,

@@ -122,6 +122,7 @@ fun SettingsRoute(
     onOpenDisclaimer: () -> Unit = {},
 ) {
     val settings by AppGraph.repo.settings.collectAsState()
+    val tabs = if (isDesktopHost()) settingsTabs + "快捷键" else settingsTabs
     val session by AppGraph.repo.session.collectAsState()
     val scope = rememberCoroutineScope()
     val platformContext = coil3.compose.LocalPlatformContext.current
@@ -365,23 +366,6 @@ fun SettingsRoute(
                         }
                     }
                 }
-                if (isDesktopHost()) {
-                    SettingsSectionHeading(SettingsSection.Shortcuts, jumpTo, reached)
-                    SettingsCard {
-                        BiliSettingsLabel(
-                            "播放与音量",
-                            supporting = "空格 播放或暂停 · ← / → 快退或快进 · ↑ / ↓ 调音量 · M 静音或恢复音量",
-                        )
-                        BiliSettingsLabel(
-                            "画面与弹幕",
-                            supporting = "F 全屏 · Esc 退出 · G 清屏 · D 开关弹幕 · C 开关字幕",
-                        )
-                        BiliSettingsLabel(
-                            "搜索与互动",
-                            supporting = "Ctrl / ⌘ + K 打开搜索 · L 点赞 · U 打开 UP 主页",
-                        )
-                    }
-                }
                 SettingsSectionHeading(SettingsSection.Quality, jumpTo, reached)
                 SettingsCard {
                     BiliSettingsLabel("默认画面比例", modifier = anchor(SettingsItem.Aspect), supporting = "可在播放器更多选项中随时调整。")
@@ -394,7 +378,7 @@ fun SettingsRoute(
                             )
                         }
                     }
-                    BiliSettingsLabel("快进和快退步长", modifier = anchor(SettingsItem.Seek), supporting = "适用于桌面左右方向键与手机两侧双击。")
+                    BiliSettingsLabel("快进和快退步长", modifier = anchor(SettingsItem.Seek), supporting = "适用于桌面快进和快退快捷键与手机两侧双击。")
                     RowChips {
                         listOf(0, 3, 5, 10, 15, 30, 60).forEach { seconds ->
                             BiliFilterChip(
@@ -933,6 +917,12 @@ fun SettingsRoute(
                     BiliSettingsNote("短视频由播放器直接合流，不另存一份缓存。要腾出空间，清上面的封面，或打开已下载的视频删掉离线文件。")
                 }
             }
+            4 -> {
+                SettingsSectionHeading(SettingsSection.Shortcuts, jumpTo, reached)
+                ShortcutSettings(settings.desktopShortcuts) { bindings ->
+                    AppGraph.repo.updateSettings { it.copy(desktopShortcuts = bindings) }
+                }
+            }
             else -> AboutSettings(
                 autoCheckUpdate = settings.autoCheckUpdate,
                 onAutoCheckUpdateChange = { enabled ->
@@ -961,7 +951,7 @@ fun SettingsRoute(
                 }
             }
             AliStageTabs(
-                labels = settingsTabs,
+                labels = tabs,
                 selected = tab,
                 onSelect = { tab = it },
                 modifier = Modifier.align(Alignment.TopCenter).widthIn(max = 640.dp).fillMaxWidth()

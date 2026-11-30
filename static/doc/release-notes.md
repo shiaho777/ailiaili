@@ -4,6 +4,20 @@ Use these notes to prepare [GitHub Releases](https://github.com/shiaho777/ailiai
 
 ## Unreleased branch changes
 
+- Keep arrow-key seeks inside the playable range and recover desktop video when the seek lands before the picture resumes.
+- Recover stalled desktop audio by reselecting the current track and, if needed, reopening the stream at the current position.
+- Use desktop mouse side buttons to revisit pages and navigation tabs. Going back from a detail page returns to its parent first.
+- Navigate backward and forward through the current app session’s videos, live streams, and downloads from the player.
+- Reuse a bounded temporary desktop playback cache when seeking backward through previously loaded on-demand streams.
+- Save available video chapters with downloads and reuse the same chapter controls during offline playback.
+- Remember the last selected hold-to-boost rate across videos and app restarts, separately from regular playback speed.
+- Open desktop playback in a draggable, resizable always-on-top window and restore the main player without restarting playback.
+- Rebind, clear, or reset desktop player and page refresh shortcuts in Settings. Detect conflicts before saving a binding.
+- Show watched progress and elapsed time on video history cards when available, and show viewing time in video and live history.
+- Search uploads from a creator’s profile, or filter loaded posts, collections, series, and collection videos by keyword.
+- Retry a failed desktop single-stream seek with separate audio and video streams at the requested position.
+- Search loaded activity by title, text, or author, including the original content of reposts. Delete your own video and activity comments and replies after confirmation.
+
 - Add temporary clear-screen mode and restore the last audible volume when unmuting. Filter download tasks by status, retry failed tasks in bulk, and jump from Settings search to individual controls.
 - Keep Android downloads waiting when the device loses its default network, and resume queued tasks after connectivity returns.
 - Show matching recent and trending queries as you type, allow deleting a single recent query, and preview the destination of pasted links. Give titles in Continue Watching more room on narrow screens by placing the play button over the cover.

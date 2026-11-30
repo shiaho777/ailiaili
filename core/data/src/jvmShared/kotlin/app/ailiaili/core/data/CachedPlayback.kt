@@ -5,6 +5,7 @@ import app.ailiaili.core.model.Danmaku
 import app.ailiaili.core.model.PlayInfo
 import app.ailiaili.core.model.SubtitleCue
 import app.ailiaili.core.model.SubtitleTrack
+import app.ailiaili.core.model.ViewChapter
 import app.ailiaili.core.network.JSONArray
 import app.ailiaili.core.network.JSONObject
 import kotlinx.coroutines.async
@@ -16,6 +17,7 @@ data class CachedSubtitle(val track: SubtitleTrack, val cues: List<SubtitleCue>)
 data class CachedPlayback(
     val danmaku: List<Danmaku> = emptyList(),
     val subtitles: List<CachedSubtitle> = emptyList(),
+    val chapters: List<ViewChapter> = emptyList(),
 )
 
 fun readCachedPlayback(entry: CacheEntry): CachedPlayback = runCatching {
@@ -39,11 +41,17 @@ fun readCachedPlayback(entry: CacheEntry): CachedPlayback = runCatching {
             SubtitleTrack(row.optLong("id"), lan, row.optString("label", lan), "", row.optBoolean("ai")), cues,
         )
     }.distinctBy { it.track.lan }
-    CachedPlayback(comments, subtitles)
+    val chapters = json.optJSONArray("chapters").objects().mapNotNull { row ->
+        val from = row.optInt("from", -1)
+        val to = row.optInt("to", 0)
+        val title = row.optString("title").takeIf { it.isNotBlank() } ?: return@mapNotNull null
+        if (from < 0 || to < 0) null else ViewChapter(from, to, title)
+    }.distinct().sortedBy { it.fromSec }
+    CachedPlayback(comments, subtitles, chapters)
 }.getOrDefault(CachedPlayback())
 
 internal fun writeCachedPlayback(entry: CacheEntry, assets: CachedPlayback) {
-    if (assets.danmaku.isEmpty() && assets.subtitles.isEmpty()) return
+    if (assets.danmaku.isEmpty() && assets.subtitles.isEmpty() && assets.chapters.isEmpty()) return
     if (!AppFile(entry.videoPath).isFile()) return
     val file = cachedPlaybackFile(entry) ?: return
     val comments = JSONArray()
@@ -60,7 +68,11 @@ internal fun writeCachedPlayback(entry: CacheEntry, assets: CachedPlayback) {
         subtitles.put(JSONObject().put("id", track.id).put("lan", track.lan).put("label", track.label)
             .put("ai", track.ai).put("cues", cues))
     }
-    file.writeTextAtomic(JSONObject().put("danmaku", comments).put("subtitles", subtitles).toString())
+    val chapters = JSONArray()
+    assets.chapters.forEach {
+        chapters.put(JSONObject().put("from", it.fromSec).put("to", it.toSec).put("title", it.title))
+    }
+    file.writeTextAtomic(JSONObject().put("danmaku", comments).put("subtitles", subtitles).put("chapters", chapters).toString())
 }
 
 internal suspend fun cachePlaybackExtras(
@@ -70,6 +82,12 @@ internal suspend fun cachePlaybackExtras(
     entry: CacheEntry,
     networkAvailable: () -> Boolean,
 ) = coroutineScope {
+    val chapters = async {
+        if (!networkAvailable()) return@async emptyList()
+        withTimeoutOrNull(5_000) {
+            repo.chapters(request.bvid, request.cid).getOrDefault(emptyList())
+        }.orEmpty()
+    }
     val danmaku = async {
         val saved = mutableListOf<Danmaku>()
         if (request.includeDanmaku) withTimeoutOrNull(25_000) {
@@ -93,7 +111,7 @@ internal suspend fun cachePlaybackExtras(
         }
         saved
     }
-    writeCachedPlayback(entry, CachedPlayback(danmaku.await(), subtitles.await()))
+    writeCachedPlayback(entry, CachedPlayback(danmaku.await(), subtitles.await(), chapters.await()))
 }
 
 private fun cachedPlaybackFile(entry: CacheEntry): AppFile? =

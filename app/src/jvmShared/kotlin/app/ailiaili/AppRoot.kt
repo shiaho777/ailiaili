@@ -62,12 +62,14 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.isAltPressed
 import androidx.compose.ui.input.key.isCtrlPressed
 import androidx.compose.ui.input.key.isMetaPressed
 import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -103,6 +105,8 @@ import androidx.lifecycle.ViewModel
 import app.ailiaili.core.data.AppGraph
 import app.ailiaili.core.data.exitApp
 import app.ailiaili.core.data.isDesktopHost
+import app.ailiaili.core.designsystem.desktopShortcut
+import app.ailiaili.core.model.DesktopShortcut
 import app.ailiaili.core.model.DISCLAIMER_VERSION
 import app.ailiaili.core.model.StartupPage
 import app.ailiaili.core.model.CacheEntry
@@ -123,6 +127,9 @@ import app.ailiaili.feature.login.LoginRoute
 import app.ailiaili.feature.messages.ChatRoute
 import app.ailiaili.feature.messages.MessagesRoute
 import app.ailiaili.feature.mine.MineRoute
+import app.ailiaili.feature.player.PlayedVideo
+import app.ailiaili.feature.player.PlayerHistoryButtons
+import app.ailiaili.feature.player.PlayerHistoryControls
 import app.ailiaili.feature.player.PlayerRoute
 import app.ailiaili.feature.region.RegionPickerRoute
 import app.ailiaili.feature.region.RegionRoute
@@ -182,9 +189,35 @@ sealed interface Dest {
     data class CommentDetail(val aid: Long, val rpid: Long) : Dest
 }
 
+private fun Dest.Play.played(played: PlayedVideo): Dest.Play {
+    val video = played.video
+    return Dest.Play(
+        bvid = video.bvid,
+        cid = video.cid,
+        aid = video.aid,
+        title = video.title,
+        cover = video.pic,
+        author = video.owner,
+        ownerMid = video.ownerMid,
+        durationSec = video.durationSec,
+        viewCount = video.viewCount,
+        likeCount = video.likeCount,
+        danmakuCount = video.danmakuCount,
+        coinCount = video.coinCount,
+        favoriteCount = video.favoriteCount,
+        ownerFace = video.ownerFace,
+        pubdate = video.pubdate,
+        epId = played.episodeId,
+        queue = queue,
+        queueIndex = played.queueIndex,
+    )
+}
+
 enum class NavKind { Push, Pop, Tab }
 
 class ShellViewModel(private val saved: SavedStateHandle, startup: StartupPage = StartupPage.Home) : ViewModel() {
+    private val playbackHistory = PlaybackHistory()
+    private val pageHistory = if (isDesktopHost()) PageHistory() else null
     var stack by mutableStateOf(saved.get<String>(KEY)?.let(::decodeStack) ?: listOf(when (startup) {
         StartupPage.Home -> Dest.Home
         StartupPage.Regions -> Dest.Regions
@@ -198,22 +231,51 @@ class ShellViewModel(private val saved: SavedStateHandle, startup: StartupPage =
     val current: Dest get() = stack.last()
 
     fun tab(dest: Dest) {
-        kind = NavKind.Tab
-        stack = listOf(dest)
-        persist()
+        enterPage(listOf(dest), NavKind.Tab)
     }
 
     fun push(dest: Dest) {
-        kind = NavKind.Push
-        stack = stack + dest
-        persist()
+        enterPage(stack + dest, NavKind.Push)
     }
 
     fun pop() {
         if (stack.size <= 1) return
-        kind = NavKind.Pop
-        stack = stack.dropLast(1)
+        showPage(pageHistory?.close(stack) ?: stack.dropLast(1), NavKind.Pop)
+    }
+
+    internal fun movePage(direction: Int): Boolean {
+        val history = pageHistory ?: return false
+        val target = (if (direction < 0) history.back(stack) else history.forward(stack)) ?: return false
+        showPage(target, if (direction < 0) NavKind.Pop else NavKind.Push)
+        return true
+    }
+
+    private fun enterPage(target: List<Dest>, kind: NavKind) {
+        if (target == stack) return
+        pageHistory?.enter(stack)
+        showPage(target, kind)
+    }
+
+    private fun showPage(target: List<Dest>, kind: NavKind) {
+        this.kind = kind
+        stack = target
         persist()
+    }
+
+    internal fun recordPlayback(route: Dest, played: Dest) {
+        if (stack.lastOrNull { it.isPlayerLayer() } === route) playbackHistory.record(route, played)
+    }
+
+    internal fun canMovePlayback(route: Dest, direction: Int): Boolean =
+        current === route && route.isPlayerLayer() && playbackHistory.canMove(route, direction)
+
+    internal fun movePlayback(route: Dest, direction: Int): Boolean {
+        if (!canMovePlayback(route, direction)) return false
+        val target = playbackHistory.move(route, direction) ?: return false
+        kind = NavKind.Tab
+        stack = stack.dropLastWhile { it.isPlayerLayer() } + target
+        persist()
+        return true
     }
 
     private fun persist() {
@@ -558,6 +620,12 @@ private fun AppShell(openDownloads: Boolean, onDownloadsOpened: () -> Unit) {
                                     onPop = vm::pop,
                                     onRereadDisclaimer = { rereadDisclaimer = true },
                                     onOpenDynamic = { vm.tab(Dest.Dynamic) },
+                                    playbackHistory = if (playerVisible && overlay === dest) PlayerHistoryControls(
+                                        canGoBack = vm.canMovePlayback(dest, -1),
+                                        canGoForward = vm.canMovePlayback(dest, 1),
+                                        move = { vm.movePlayback(dest, it) },
+                                    ) else null,
+                                    onPlaybackStarted = { vm.recordPlayback(dest, it) },
                                 )
                             }
                         }
@@ -583,6 +651,9 @@ private fun AppShell(openDownloads: Boolean, onDownloadsOpened: () -> Unit) {
         if (!playerAlive) runCatching { shellFocus.requestFocus() }
     }
     val quickToast = QuickActions.toast
+    fun isRefreshShortcut(event: KeyEvent): Boolean =
+        event.type == KeyEventType.KeyDown &&
+            event.desktopShortcut(if (isDesktopHost()) settings.desktopShortcuts else emptyMap()) == DesktopShortcut.Refresh
     LaunchedEffect(quickToast) {
         if (quickToast != null) {
             delay(1800)
@@ -596,6 +667,12 @@ private fun AppShell(openDownloads: Boolean, onDownloadsOpened: () -> Unit) {
         Box(
             Modifier
                 .fillMaxSize()
+                .pageMouseButtons { direction ->
+                    if (!disclaimerOpen) {
+                        if (direction < 0 && stageVisible && !playerAlive) immersiveHome = false
+                        else vm.movePage(direction)
+                    }
+                }
                 .onPreviewKeyEvent { event ->
                     if (
                         !playerVisible && base !is Dest.Search && !rereadDisclaimer &&
@@ -607,15 +684,9 @@ private fun AppShell(openDownloads: Boolean, onDownloadsOpened: () -> Unit) {
                         vm.push(Dest.Search(""))
                         return@onPreviewKeyEvent true
                     }
-                    // 只认裸 F5：Ctrl/Shift/Alt/Meta+F5 是系统/浏览器组合键，
-                    // 吞掉会破坏强制刷新等既有语义。
                     val bare = !event.isCtrlPressed && !event.isShiftPressed &&
                         !event.isAltPressed && !event.isMetaPressed
-                    if (!bare || event.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
-                    if (event.key == Key.F5) {
-                        PageRefresh.refreshCurrent()
-                        return@onPreviewKeyEvent true
-                    }
+                    if (!bare || event.type != KeyEventType.KeyDown || isRefreshShortcut(event)) return@onPreviewKeyEvent false
                     if (!stageVisible || playerAlive || disclaimerOpen) return@onPreviewKeyEvent false
                     when (event.key) {
                         Key.Escape -> {
@@ -626,6 +697,11 @@ private fun AppShell(openDownloads: Boolean, onDownloadsOpened: () -> Unit) {
                         Key.DirectionDown, Key.PageDown -> feedPaging?.invoke(1) == true
                         else -> false
                     }
+                }
+                .onKeyEvent { event ->
+                    if (disclaimerOpen || !isRefreshShortcut(event)) return@onKeyEvent false
+                    PageRefresh.refreshCurrent()
+                    true
                 }
                 .focusRequester(shellFocus)
                 .focusable(),
@@ -720,6 +796,8 @@ private fun Route(
     homeImmersive: Boolean = true,
     onHomeImmersive: (Boolean) -> Unit = {},
     homeActive: Boolean = false,
+    playbackHistory: PlayerHistoryControls? = null,
+    onPlaybackStarted: (Dest) -> Unit = {},
 ) {
     /** 列表「播放全部」：整列表作为连播队列，从第一条起播。 */
     fun openPlayAll(items: List<VideoItem>) {
@@ -945,6 +1023,8 @@ private fun Route(
             onTag = { onPush(Dest.Search(it)) },
             onOpenCommentDetail = { aid, comment -> onPush(Dest.CommentDetail(aid, comment.rpid)) },
             onOpenDownloads = { onPush(Dest.Downloads) },
+            playbackHistory = playbackHistory,
+            onPlaybackStarted = { played -> played?.let { onPlaybackStarted(dest.played(it)) } },
         )
         is Dest.Live -> PlayerRoute(
             bvid = null,
@@ -953,6 +1033,8 @@ private fun Route(
             local = null,
             onBack = onPop,
             onSpace = { onPush(Dest.Space(it)) },
+            playbackHistory = playbackHistory,
+            onPlaybackStarted = { onPlaybackStarted(dest) },
         )
         is Dest.Local -> {
             val lookup by produceState<Result<CacheEntry>?>(null, dest) {
@@ -973,6 +1055,8 @@ private fun Route(
                     local = entry,
                     onBack = onPop,
                     onSpace = { onPush(Dest.Space(it)) },
+                    playbackHistory = playbackHistory,
+                    onPlaybackStarted = { onPlaybackStarted(dest.copy(cid = entry.cid)) },
                     onOpenOriginal = { position ->
                         onPush(
                             Dest.Play(
@@ -987,7 +1071,9 @@ private fun Route(
                 )
             } else {
                 AliStageBody {
-                    AliStagePageHeader("离线播放", onBack = onPop)
+                    AliStagePageHeader("离线播放", onBack = onPop, actions = {
+                        if (playbackHistory != null) PlayerHistoryButtons(playbackHistory)
+                    })
                     if (lookup == null) {
                         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                             BiliLoadingState(label = "正在打开缓存…")

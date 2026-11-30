@@ -35,9 +35,9 @@ import kotlinx.coroutines.delay
 internal enum class SettingsSection(val tab: Int, val title: String, val terms: String) {
     Interaction(0, "交互", "滚轮 速度 鼠标"),
     Content(0, "内容", "启动页 启动页面 首页 推荐 收藏显示"),
-    Appearance(0, "外观", "字体 MiSans 主题色 深色 导航 标签 动效 快捷键"),
+    Appearance(0, "外观", "字体 MiSans 主题色 深色 导航 标签 动效"),
     Sponsor(1, "赞助片段", "SponsorBlock 跳过 广告"),
-    Shortcuts(1, "电脑快捷键", "键盘 空格 全屏"),
+    Shortcuts(4, "电脑快捷键", "键盘 自定义 改绑 空格 全屏 小窗 刷新 F5"),
     Quality(1, "画质与线路", "1080P 4K 代理 CDN 倍速 连播 快进 快退 快进步长 快进和快退步长 跳转 默认画面比例 裁切 拉伸"),
     Buffer(1, "缓冲", "带宽 网络 内存 缓存"),
     Subtitle(1, "字幕", "CC 字号 延迟"),
