@@ -2,6 +2,7 @@ package app.ailiaili.core.network
 
 import app.ailiaili.core.model.Comment
 import app.ailiaili.core.model.CommentEmote
+import app.ailiaili.core.model.CommentPage
 import app.ailiaili.core.model.CommentPicture
 import app.ailiaili.core.model.Episode
 import app.ailiaili.core.model.PlayInfo
@@ -172,13 +173,16 @@ internal fun parseDetail(bvid: String, d: JSONObject): VideoDetail {
             for (ep in section.arr("episodes")?.objects().orEmpty()) {
                 val bv = ep.str("bvid")
                 if (bv.isBlank()) continue
+                val cover = ep.str("arc_cover")
+                    .ifBlank { ep.str("cover") }
+                    .ifBlank { ep.obj("arc")?.str("pic").orEmpty() }
                 index++
                 add(
                     Episode(
                         bvid = bv,
                         cid = ep.lng("cid"),
                         title = ep.str("title"),
-                        cover = normalizeUrl(ep.str("arc_cover").ifBlank { ep.str("cover") }),
+                        cover = normalizeUrl(cover),
                         section = sectionTitle,
                         index = index,
                     ),
@@ -210,6 +214,36 @@ internal fun parseDetail(bvid: String, d: JSONObject): VideoDetail {
         coined = d.int("coin") == 1,
         replyCount = stat?.lng("reply") ?: 0,
     )
+}
+
+internal const val COMMENT_PAGE_SIZE = 20
+
+internal fun parseCommentPage(data: JSONObject, requestedCursor: Int): CommentPage {
+    val cursor = data.obj("cursor")
+    val upperMid = data.obj("upper")?.lng("mid") ?: 0
+    val roots = data.arr("replies")?.objects().orEmpty()
+    val top = if (requestedCursor == 0) data.obj("top") else null
+    val pinned = top?.obj("upper") ?: top?.obj("admin")
+    val items = buildList {
+        if (pinned != null) add(parseComment(pinned, upperMid).copy(pinned = true))
+        roots.mapTo(this) { parseComment(it, upperMid) }
+    }
+    val next = cursor?.takeUnless { it.optBoolean("is_end") }?.int("next")
+        ?.takeIf { it > 0 && it != requestedCursor && roots.isNotEmpty() }
+    return CommentPage(items.distinctBy { it.rpid }, cursor?.int("all_count") ?: 0, next)
+}
+
+internal fun parseCommentReplyPage(data: JSONObject, requestedPage: Int): CommentPage {
+    val metadata = data.obj("page")
+    val page = metadata?.optInt("num", requestedPage) ?: requestedPage
+    val size = metadata?.int("size")?.takeIf { it > 0 } ?: COMMENT_PAGE_SIZE
+    val total = metadata?.optInt("count", -1) ?: -1
+    val upperMid = data.obj("upper")?.lng("mid") ?: 0
+    val replies = data.arr("replies")?.objects().orEmpty()
+    val hasRemaining = if (total >= 0) page.toLong() * size < total else replies.size >= size
+    val next = (page + 1).takeIf { page == requestedPage && replies.isNotEmpty() && hasRemaining }
+    val items = replies.map { parseComment(it, upperMid, withReplies = false) }.distinctBy { it.rpid }
+    return CommentPage(items, total.coerceAtLeast(0), next)
 }
 
 internal fun parseComment(e: JSONObject, upperMid: Long = 0, withReplies: Boolean = true): Comment {

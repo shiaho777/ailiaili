@@ -687,40 +687,25 @@ class BiliClient(
      * 评论。mode 3 热门，2 时间，与网页一致。
      * 置顶在 data.top，不在 replies 里；首页会把它插到最前。
      */
-    suspend fun comments(aid: Long, page: Int, mode: Int = 3, type: Int = 1): Result<CommentPage> = api {
+    suspend fun comments(aid: Long, cursor: Int, mode: Int = 3, type: Int = 1): Result<CommentPage> = api {
         val resp = get(
             "https://api.bilibili.com/x/v2/reply/main",
             mapOf(
                 "oid" to aid.toString(),
                 "type" to type.toString(),
                 "mode" to mode.toString(),
-                "pn" to page.toString(),
-                "ps" to "20",
+                "next" to cursor.toString(),
+                "ps" to COMMENT_PAGE_SIZE.toString(),
             ),
             transportRetry = false,
         )
         val data = resp.data
         if (resp.code != 0 || data == null) error(friendly(resp.code, resp.message ?: "评论加载失败"))
-        val total = data.obj("cursor")?.int("all_count") ?: 0
-        val upperMid = data.obj("upper")?.lng("mid") ?: 0
-        val items = mutableListOf<Comment>()
-        if (page <= 1) {
-            val top = data.obj("top")
-            val pinned = top?.obj("upper") ?: top?.obj("admin")
-            if (pinned != null) items += parseComment(pinned, upperMid).copy(pinned = true)
-        }
-        val roots = data.arr("replies")?.objects().orEmpty()
-        items += roots.map { parseComment(it, upperMid) }
-        CommentPage(
-            items = items.distinctBy { it.rpid },
-            total = total,
-            page = page,
-            hasMore = roots.size >= 20 && (total <= 0 || page * 20 < total),
-        )
+        parseCommentPage(data, cursor)
     }
 
     /** 某条评论下的楼中楼。首页只内联前几条。 */
-    suspend fun replies(aid: Long, root: Long, page: Int, type: Int = 1): Result<List<Comment>> = api {
+    suspend fun replies(aid: Long, root: Long, page: Int, type: Int = 1): Result<CommentPage> = api {
         val resp = get(
             "https://api.bilibili.com/x/v2/reply/reply",
             mapOf(
@@ -728,13 +713,12 @@ class BiliClient(
                 "type" to type.toString(),
                 "root" to root.toString(),
                 "pn" to page.toString(),
-                "ps" to "20",
+                "ps" to COMMENT_PAGE_SIZE.toString(),
             ),
         )
         val data = resp.data
         if (resp.code != 0 || data == null) error(friendly(resp.code, resp.message ?: "回复加载失败"))
-        val upperMid = data.obj("upper")?.lng("mid") ?: 0
-        data.arr("replies")?.objects().orEmpty().map { parseComment(it, upperMid, withReplies = false) }
+        parseCommentReplyPage(data, page)
     }
 
     /** 正在看的人数。失败时播放页不展示。 */

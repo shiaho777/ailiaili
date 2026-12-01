@@ -18,6 +18,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
@@ -38,10 +39,14 @@ import java.awt.GraphicsEnvironment
 import java.awt.event.WindowAdapter
 import java.awt.event.WindowEvent
 
+internal actual fun revealDesktopPlayer() {
+    DesktopHost.setMiniPlayerActive?.invoke(false)
+}
+
 @Composable
 internal actual fun DesktopMiniPlayer(
     title: String,
-    playing: Boolean,
+    playingState: State<Boolean>,
     onTogglePlay: () -> Unit,
     onRestore: () -> Unit,
     onClose: () -> Unit,
@@ -107,6 +112,7 @@ internal actual fun DesktopMiniPlayer(
                         )
                     }
                 }
+                val playing = playingState.value
                 AliStageIconButton(
                     if (playing) Icons.Filled.Pause else Icons.Filled.PlayArrow,
                     if (playing) "暂停" else "播放",

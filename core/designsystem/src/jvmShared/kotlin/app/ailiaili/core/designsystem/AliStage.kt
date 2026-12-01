@@ -341,6 +341,7 @@ fun AliStageSeekBar(
     enabled: Boolean = true,
     buffered: Float? = null,
     onMedia: Boolean = true,
+    interactionSource: MutableInteractionSource = remember { MutableInteractionSource() },
 ) {
     val colors = MaterialTheme.colorScheme
     val inactive = if (onMedia) AliColors.StageMuted.copy(alpha = .32f) else colors.outlineVariant
@@ -357,6 +358,7 @@ fun AliStageSeekBar(
         onValueChangeFinished = onValueChangeFinished,
         modifier = modifier,
         enabled = enabled,
+        interactionSource = interactionSource,
         thumb = { Spacer(Modifier.size(20.dp, 10.dp)) },
         track = {
             Box(Modifier.fillMaxWidth().height(14.dp).drawWithCache {

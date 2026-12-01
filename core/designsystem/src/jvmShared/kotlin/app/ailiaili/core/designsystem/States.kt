@@ -8,7 +8,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -21,15 +23,26 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.LayoutBoundsHolder
+import androidx.compose.ui.layout.onVisibilityChanged
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.flow.first
 
 @Composable
 fun BiliLoadingState(
@@ -127,6 +140,7 @@ fun BiliPaginationFooter(
     error: String?,
     onLoadMore: () -> Unit,
     modifier: Modifier = Modifier,
+    retryLabel: String = "重试加载更多",
 ) {
     Column(
         modifier.fillMaxWidth().padding(vertical = 8.dp).semantics { liveRegion = LiveRegionMode.Polite },
@@ -148,9 +162,36 @@ fun BiliPaginationFooter(
                     style = MaterialTheme.typography.bodySmall,
                     textAlign = TextAlign.Center,
                 )
-                TextButton(onClick = onLoadMore) { Text("重试加载更多") }
+                TextButton(onClick = onLoadMore) { Text(retryLabel) }
             }
             else -> TextButton(onClick = onLoadMore) { Text("加载更多") }
+        }
+    }
+}
+
+@Composable
+fun BiliAutoPaginationFooter(
+    viewport: LayoutBoundsHolder,
+    nextPage: Int?,
+    loading: Boolean,
+    error: String?,
+    onLoadMore: (Int) -> Unit,
+    onRetry: () -> Unit,
+) {
+    if (loading || error != null) {
+        BiliPaginationFooter(loading, error, onRetry, retryLabel = "重试")
+    } else if (nextPage != null) {
+        key(nextPage) {
+            var visible by remember { mutableStateOf(false) }
+            val loadMore by rememberUpdatedState(onLoadMore)
+            Spacer(
+                Modifier.fillMaxWidth().height(1.dp)
+                    .onVisibilityChanged(minFractionVisible = 0f, viewportBounds = viewport) { visible = it },
+            )
+            LaunchedEffect(viewport) {
+                snapshotFlow { visible }.first { it }
+                loadMore(nextPage)
+            }
         }
     }
 }

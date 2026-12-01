@@ -45,8 +45,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Comment
-import androidx.compose.material.icons.automirrored.filled.VolumeOff
-import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.CenterFocusStrong
 import androidx.compose.material.icons.filled.ClosedCaption
@@ -84,7 +82,8 @@ import androidx.compose.material3.FilledTonalButton
 import app.ailiaili.core.designsystem.AliColors
 import app.ailiaili.core.designsystem.AliStageIconButton
 import app.ailiaili.core.designsystem.AliStagePanel
-import app.ailiaili.core.designsystem.AliStageSeekBar
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import app.ailiaili.core.designsystem.AliMaterial
 import app.ailiaili.core.designsystem.BiliFilterChip
 import app.ailiaili.core.designsystem.LocalAliReducedMotion
@@ -132,6 +131,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.LayoutBoundsHolder
+import androidx.compose.ui.layout.layoutBounds
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.AnnotatedString
@@ -151,6 +153,7 @@ import app.ailiaili.core.data.openUrl
 import app.ailiaili.core.data.setFullscreen
 import app.ailiaili.core.designsystem.BiliActionItem
 import app.ailiaili.core.designsystem.BiliAssistChip
+import app.ailiaili.core.designsystem.BiliAutoPaginationFooter
 import app.ailiaili.core.designsystem.BiliEmptyState
 import app.ailiaili.core.designsystem.LinkifiedText
 import app.ailiaili.core.designsystem.BiliErrorState
@@ -236,6 +239,7 @@ import kotlinx.coroutines.CoroutineScope
 
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -308,6 +312,12 @@ fun PlayerRoute(
     var info by remember { mutableStateOf<PlayInfo?>(null) }
     var pendingPlaybackVisit by remember { mutableStateOf<PendingPlaybackVisit?>(null) }
     val recordPlayback by rememberUpdatedState(onPlaybackStarted)
+    fun recordStartedPlayback() {
+        val visit = pendingPlaybackVisit ?: return
+        if (!engine.isPlaying || visit.tag != engine.mediaTag) return
+        pendingPlaybackVisit = null
+        recordPlayback(visit.video)
+    }
     // 引擎实际起播的媒体身份。进度只写给这套身份，且要 engine.mediaTag 仍一致：
     // 换片瞬间 detail/page 已切新片而引擎还在播旧片，不能拿 detail 当进度归属。
     var startedBvid by remember { mutableStateOf<String?>(null) }
@@ -324,18 +334,17 @@ fun PlayerRoute(
     var commentImagePreview by remember { mutableStateOf<Triple<List<String>, Int, String>?>(null) }
     var danmaku by remember { mutableStateOf<List<Danmaku>>(emptyList()) }
     var comments by remember { mutableStateOf<List<Comment>>(emptyList()) }
-    var commentPage by remember { mutableIntStateOf(1) }
-    var commentsMore by remember { mutableStateOf(false) }
+    var nextCommentCursor by remember { mutableStateOf<Int?>(null) }
+    var commentRequestId by remember { mutableIntStateOf(0) }
+    var failedCommentCursor by remember { mutableIntStateOf(0) }
     var commentTotal by remember { mutableIntStateOf(0) }
     var commentMode by remember { mutableIntStateOf(3) }
     // 只看 UP 主：本地过滤已加载评论（接口 up 标记），不改变排序与分页。
     var onlyUpComments by remember { mutableStateOf(false) }
     var commentLoading by remember { mutableStateOf(false) }
     var commentError by remember { mutableStateOf<String?>(null) }
-    var commentCooldownUntil by remember { mutableLongStateOf(0L) }
     var replyExtra by remember { mutableStateOf<Map<Long, List<Comment>>>(emptyMap()) }
-    var replyPage by remember { mutableStateOf<Map<Long, Int>>(emptyMap()) }
-    var replyDone by remember { mutableStateOf(setOf<Long>()) }
+    var nextReplyPages by remember { mutableStateOf<Map<Long, Int?>>(emptyMap()) }
     var related by remember { mutableStateOf<List<VideoItem>>(emptyList()) }
     var tags by remember { mutableStateOf<List<String>>(emptyList()) }
     var onlineText by remember { mutableStateOf<String?>(null) }
@@ -353,22 +362,41 @@ fun PlayerRoute(
     val gestureSeekSeconds = settings.seekStepSeconds.takeIf { it > 0 } ?: 10
     val reducedMotion = LocalAliReducedMotion.current
     val clipboard = LocalClipboardManager.current
-    var volume by remember { mutableFloatStateOf(settings.playerVolume.coerceIn(0f, 1f)) }
-    fun setVolume(next: Float) {
-        val v = next.coerceIn(0f, 1f)
-        volume = v
-        engine.volume = v
-        AppGraph.repo.updateSettings {
-            it.copy(playerVolume = v, lastAudiblePlayerVolume = if (v > 0f) v else it.lastAudiblePlayerVolume)
-        }
+    val volumePercent = playerVolumePercent(settings.playerVolume)
+    val volumeInteraction = remember { MutableInteractionSource() }
+    val volumeDragging by volumeInteraction.collectIsDraggedAsState()
+    val volumeWheel = remember { PlayerVolumeWheel() }
+    var volumeFeedbackTick by remember { mutableIntStateOf(0) }
+    fun setVolume(percent: Int, showFeedback: Boolean = false) {
+        val clamped = percent.coerceIn(0, 100)
+        AppGraph.repo.setPlayerVolume(clamped)
+        val gain = clamped / 100f
+        if (engine.volume != gain) engine.volume = gain
+        if (showFeedback) volumeFeedbackTick++
+    }
+    fun stepVolume(notches: Int) {
+        val current = playerVolumePercent(AppGraph.repo.settings.value.playerVolume)
+        setVolume(current + notches.coerceIn(-20, 20) * PlayerVolumeStep, showFeedback = true)
     }
     fun toggleMute() {
-        val muted = volume > 0f
-        setVolume(if (muted) 0f else AppGraph.repo.settings.value.lastAudiblePlayerVolume)
-        hint = if (muted) "已静音" else "音量 ${(volume * 100).roundToInt()}%"
+        val volume = AppGraph.repo.settings.value
+        val next = if (playerVolumePercent(volume.playerVolume) > 0) 0 else {
+            playerVolumePercent(volume.lastAudiblePlayerVolume).takeIf { it > 0 } ?: 80
+        }
+        setVolume(next, showFeedback = true)
     }
-    LaunchedEffect(Unit) { engine.volume = volume }
-    var volumeOpen by remember { mutableStateOf(false) }
+    LaunchedEffect(engine, volumePercent) {
+        val gain = playerVolumePercent(AppGraph.repo.settings.value.playerVolume) / 100f
+        if (engine.volume != gain) engine.volume = gain
+    }
+    LaunchedEffect(volumeFeedbackTick) {
+        if (volumeFeedbackTick != 0) {
+            delay(1_100)
+            volumeFeedbackTick = 0
+        }
+    }
+    DisposableEffect(Unit) { onDispose { AppGraph.settings.flushPlayerVolume() } }
+    var volumeMenuOpen by remember { mutableStateOf(false) }
     var areaOpen by remember { mutableStateOf(false) }
     var areaDraft by remember { mutableFloatStateOf(25f) }
     var undoAt by remember { mutableLongStateOf(-1L) }
@@ -425,7 +453,8 @@ fun PlayerRoute(
         }
     }
     var reacting by remember { mutableStateOf(setOf<Long>()) }
-    var playing by remember { mutableStateOf(false) }
+    val playingState = remember { mutableStateOf(false) }
+    var playing by playingState
     var buffering by remember { mutableStateOf(false) }
     // seek 落点确认期间 VLC 会短暂停住；这段时间不要误判成网络缓冲弹「正在缓冲」。
     var seekGraceUntil by remember { mutableLongStateOf(0L) }
@@ -690,10 +719,18 @@ fun PlayerRoute(
 
     DisposableEffect(engine) {
         val listener = object : PlaybackListener {
+            private var recovering = false
+            private var retryAfterRecovery = false
+
             override fun onError() {
                 if (refetchRequest != null) return
+                if (recovering) {
+                    retryAfterRecovery = true
+                    return
+                }
                 playing = false
                 val pos = engine.currentPosition
+                val tag = engine.mediaTag
                 val id = detail?.bvid ?: bvid
                 val cidNow = page?.cid ?: detail?.cid ?: 0L
                 val seek = singleStreamSeek?.takeIf {
@@ -706,25 +743,34 @@ fun PlayerRoute(
                     refetchRequest = PlaybackRefetch(id, cidNow, seek.positionMs, forceDash = true)
                     return
                 }
-                if (runCatching { engine.failOver(pos) }.getOrDefault(false)) return
-                // 直播没有备用线路：断流后重新取流地址（CDN 可能已切换），
-                // 最多自动重连 3 次，仍失败才交给错误页的手动重试。
-                if (liveRoom != null && liveRetries < 3) {
-                    liveRetries += 1
-                    toast = "直播断流，正在重连（$liveRetries/3）"
-                    attempt += 1
-                    return
+                recovering = true
+                scope.launch {
+                    val switched = runCatching { engine.failOver(pos) }.getOrDefault(false)
+                    ensureActive()
+                    recovering = false
+                    val retry = retryAfterRecovery
+                    retryAfterRecovery = false
+                    if (tag != engine.mediaTag || id != (detail?.bvid ?: bvid) ||
+                        cidNow != (page?.cid ?: detail?.cid ?: 0L)
+                    ) return@launch
+                    if (switched) {
+                        if (retry && !engine.isPlaying) onError()
+                        return@launch
+                    }
+                    if (liveRoom != null && liveRetries < 3) {
+                        liveRetries += 1
+                        toast = "直播断流，正在重连（$liveRetries/3）"
+                        attempt += 1
+                        return@launch
+                    }
+                    if (liveRoom == null && local == null && !id.isNullOrBlank() && cidNow > 0 && refetchRetries < 2) {
+                        refetchRetries += 1
+                        toast = "播放链接可能已过期，正在重新取流（$refetchRetries/2）"
+                        refetchRequest = PlaybackRefetch(id, cidNow, pos, forceDash = desktop && info?.audioUrl != null)
+                        return@launch
+                    }
+                    error = "播放失败，线路都不可用"
                 }
-                // 点播：playurl 链接有效期短，长暂停/慢速播放后会过期
-                // （PiliPlus #2711 同款）。备用线路用尽后重新取流续播，
-                // 最多 2 次；换片/手动重试会复位计数。
-                if (liveRoom == null && local == null && !id.isNullOrBlank() && cidNow > 0 && refetchRetries < 2) {
-                    refetchRetries += 1
-                    toast = "播放链接可能已过期，正在重新取流（$refetchRetries/2）"
-                    refetchRequest = PlaybackRefetch(id, cidNow, pos, forceDash = desktop && info?.audioUrl != null)
-                    return
-                }
-                error = "播放失败，线路都不可用"
             }
 
             override fun onEnded(endedNow: Boolean) {
@@ -771,11 +817,7 @@ fun PlayerRoute(
                 if (isPlaying) {
                     ended = false
                     nextPlayback = null
-                    val visit = pendingPlaybackVisit
-                    if (visit != null && engine.isPlaying && visit.tag == engine.mediaTag) {
-                        pendingPlaybackVisit = null
-                        recordPlayback(visit.video)
-                    }
+                    recordStartedPlayback()
                 } else {
                     fireHistory(now = true)
                 }
@@ -1004,7 +1046,9 @@ fun PlayerRoute(
                     "$targetBvid cid=$cid 请求画质=${settings.defaultQn} 实际=${got.actualQn} " +
                         "编码=${got.videoCodecs.ifBlank { "?" }} 音质=${got.audioQn} " +
                         "起播=${startAt}ms 听视频=$audioOnly"
-                runCatching { engine.play(got, startAt, audioOnly = audioOnly) }
+                val started = runCatching { engine.play(got, startAt, audioOnly = audioOnly) }
+                ensureActive()
+                started
                     .onSuccess {
                         if (targetBvid != startedBvid || cid != startedCid) AppGraph.playbackMemory.begin(targetBvid, cid)
                         startedBvid = targetBvid
@@ -1029,6 +1073,7 @@ fun PlayerRoute(
                                 durationMs = durationMs,
                             )
                         }
+                        recordStartedPlayback()
                         listenSwitching = false
                     }
                     .onFailure {
@@ -1078,39 +1123,38 @@ fun PlayerRoute(
         start(current.bvid, next.cid, durationSec = next.durationSec.takeIf { it > 0 } ?: current.durationSec)
     }
 
-    fun loadComments(aid: Long, pageNum: Int, mode: Int, append: Boolean) {
+    fun loadComments(aid: Long, mode: Int, cursor: Int = 0) {
         if (aid <= 0) return
         // 风控重试要等 30 秒，期间可能已换视频：结果落地前必须核对 aid，
         // 否则旧片评论覆盖新片评论区。
         if (detail?.aid != aid) return
+        val requestId = ++commentRequestId
+        if (cursor == 0) nextCommentCursor = null
         commentLoading = true
         commentError = null
         scope.launch {
-            AppGraph.repo.comments(aid, pageNum, mode).onSuccess { got ->
-                if (detail?.aid != aid) return@onSuccess
-                comments = if (append) (comments + got.items).distinctBy { it.rpid } else got.items
-                commentPage = got.page
-                commentsMore = got.hasMore
-                if (got.total > 0) commentTotal = got.total
+            AppGraph.repo.comments(aid, cursor, mode).onSuccess { got ->
+                if (detail?.aid != aid || requestId != commentRequestId) return@onSuccess
+                val loaded = if (cursor == 0) got else got.appendTo(comments)
+                comments = loaded.items
+                nextCommentCursor = loaded.next
+                if (loaded.total > 0) commentTotal = loaded.total
                 commentError = null
-                commentCooldownUntil = 0L
             }.onFailure { failure ->
-                if (detail?.aid != aid) return@onFailure
+                if (detail?.aid != aid || requestId != commentRequestId) return@onFailure
                 val message = failure.message ?: "评论加载失败"
+                failedCommentCursor = cursor
                 commentError = message
                 val risk = message.contains("风控") || message.contains("-412") || message.contains("频繁")
-                if (risk && commentCooldownUntil == 0L) {
-                    commentCooldownUntil = epochMs() + 30_000
+                if (risk) {
                     commentError = "$message（30 秒后自动重试）"
                     scope.launch {
                         delay(30_000)
-                        if (detail?.aid != aid) return@launch
-                        commentCooldownUntil = 0L
-                        loadComments(aid, pageNum, mode, append)
+                        if (detail?.aid == aid && requestId == commentRequestId) loadComments(aid, mode, cursor)
                     }
                 }
             }
-            if (detail?.aid == aid) commentLoading = false
+            if (detail?.aid == aid && requestId == commentRequestId) commentLoading = false
         }
     }
 
@@ -1122,8 +1166,7 @@ fun PlayerRoute(
         descOpen = false
         descReady = d.desc.isNotBlank()
         replyExtra = emptyMap()
-        replyPage = emptyMap()
-        replyDone = emptySet()
+        nextReplyPages = emptyMap()
         replyTarget = null
         replyRoot = 0L
         liked = false
@@ -1140,7 +1183,7 @@ fun PlayerRoute(
         val cid = page?.cid ?: d.cid
         if (cid > 0) start(d.bvid, cid, seek = seek, durationSec = page?.durationSec?.takeIf { it > 0 } ?: d.durationSec, epId = epId)
         else error = "没有可播放的分P"
-        if (d.aid > 0) loadComments(d.aid, 1, commentMode, append = false)
+        if (d.aid > 0) loadComments(d.aid, commentMode)
         scope.launch {
             AppGraph.repo.description(d.bvid)
                 .onSuccess { text ->
@@ -1442,6 +1485,7 @@ fun PlayerRoute(
                     startedCid = local.cid
                     startedTag = engine.mediaTag
                     pendingPlaybackVisit = PendingPlaybackVisit(startedTag)
+                    recordStartedPlayback()
                     if (startAt > 0) hint = "已回到上次看到的位置"
                     // 播的是合流 MP4：正常播了 5 秒才清原始双流，坏了还能回退。
                     if (local.videoPath.endsWith(".mp4") && local.audioPath == null) {
@@ -1475,6 +1519,7 @@ fun PlayerRoute(
                         engine.setMediaInfo("直播 · 房间 $liveRoom", "")
                         engine.playLive(got.url)
                         pendingPlaybackVisit = PendingPlaybackVisit(engine.mediaTag)
+                        recordStartedPlayback()
                         scope.launch {
                             AppGraph.repo.liveRoomInfo(liveRoom).onSuccess { room ->
                                 liveRoomInfo = room
@@ -1579,9 +1624,10 @@ fun PlayerRoute(
         }
     }
 
-    val usingControls = scrubbing || qualityOpen || speedOpen || audioOpen || volumeOpen || areaOpen ||
+    val menusOpen = qualityOpen || speedOpen || audioOpen || volumeMenuOpen || areaOpen ||
         dmBarOpen || subtitleOpen || sleepOpen || abOpen || chaptersOpen || playbackOptionsOpen ||
         playbackInfoOpen || scaleOpen || danmakuTimingOpen || cacheOpen || queuePanelOpen
+    val usingControls = scrubbing || volumeDragging || menusOpen
     LaunchedEffect(chrome, playing, controlsLocked, usingControls, pointerOverChrome) {
         if (chrome && playing && !controlsLocked && !usingControls && !pointerOverChrome) {
             var wait = ChromeHideDelayMs
@@ -1748,10 +1794,19 @@ fun PlayerRoute(
         playFlashTick++
     }
 
-    fun toggleMiniPlayer() {
-        if (!desktop || fullscreen || listening) return
+    fun restoreMiniPlayer() {
+        revealDesktopPlayer()
         cancelSeekHold()
-        miniPlayer = !miniPlayer
+        miniPlayer = false
+    }
+
+    fun toggleMiniPlayer() {
+        if (miniPlayer) {
+            restoreMiniPlayer()
+        } else if (desktop && !fullscreen && !listening) {
+            cancelSeekHold()
+            miniPlayer = true
+        }
     }
 
     fun shortcutHint(action: DesktopShortcut): String {
@@ -1793,8 +1848,8 @@ fun PlayerRoute(
             DesktopShortcut.PlayPause -> if (liveRoom == null) togglePlaybackFromKeyboard()
             DesktopShortcut.SeekBackward -> seekByKeyboard(-keyboardSeekMs)
             DesktopShortcut.SeekForward -> beginSeekHold(event.key)
-            DesktopShortcut.VolumeUp -> if (rightBoost) hint = changeHoldSpeed(1) else setVolume(volume + 0.1f)
-            DesktopShortcut.VolumeDown -> if (rightBoost) hint = changeHoldSpeed(-1) else setVolume(volume - 0.1f)
+            DesktopShortcut.VolumeUp -> if (rightBoost) hint = changeHoldSpeed(1) else stepVolume(1)
+            DesktopShortcut.VolumeDown -> if (rightBoost) hint = changeHoldSpeed(-1) else stepVolume(-1)
             DesktopShortcut.Mute -> toggleMute()
             DesktopShortcut.PreviousVideo, DesktopShortcut.NextVideo -> {
                 if (!desktop || miniPlayer) return false
@@ -1834,11 +1889,11 @@ fun PlayerRoute(
     if (miniPlayer) {
         DesktopMiniPlayer(
             title = title,
-            playing = playing,
+            playingState = playingState,
             onTogglePlay = ::togglePlaybackFromKeyboard,
-            onRestore = ::toggleMiniPlayer,
+            onRestore = ::restoreMiniPlayer,
             onClose = {
-                miniPlayer = false
+                restoreMiniPlayer()
                 leavePlayer()
             },
             onFocusLost = ::cancelSeekHold,
@@ -1888,8 +1943,9 @@ fun PlayerRoute(
                 minOf(maxWidth / stageRatio, (form.height * .56f).coerceIn(172.dp, 450.dp))
             }
             val inlineTimeline = !compactChrome && liveRoom == null
+            val inlineVolume = desktop && !compactChrome
             val transportClearance = if (inlineTimeline || liveRoom != null) InlineTransportClearance else StackedTransportClearance
-            val expandedControls = dmBarOpen || volumeOpen
+            val expandedControls = dmBarOpen
             val chromeInset = minOf(transportClearance + (if (expandedControls) 52.dp else 0.dp), stageHeight / 2)
             val transportInsets = if (fullscreen) Modifier.navigationBarsPadding() else Modifier
             val topShade = minOf(92.dp, stageHeight * .43f)
@@ -1897,12 +1953,42 @@ fun PlayerRoute(
                 transportClearance + (if (expandedControls) 76.dp else 26.dp),
                 stageHeight * (if (expandedControls) .70f else .57f),
             )
+            LaunchedEffect(inlineVolume, showChrome) {
+                if (inlineVolume || !showChrome) volumeMenuOpen = false
+            }
+            val onVolumeWheel by rememberUpdatedState<(Float) -> Boolean> { delta ->
+                if (menusOpen || controlsLocked || inPip) {
+                    volumeWheel.reset()
+                    false
+                } else {
+                    val steps = volumeWheel.scroll(-delta, rightBoost)
+                    if (steps != 0) {
+                        if (rightBoost) hint = changeHoldSpeed(if (steps > 0) 1 else -1)
+                        else stepVolume(steps)
+                    }
+                    true
+                }
+            }
             Box(
                 Modifier
                     .fillMaxWidth()
                     .height(stageHeight)
                     .clipToBounds()
                     .background(AliColors.StageMedia)
+                    .then(
+                        if (!desktop) Modifier else Modifier.pointerInput(Unit) {
+                            awaitPointerEventScope {
+                                while (true) {
+                                    val event = awaitPointerEvent(PointerEventPass.Initial)
+                                    if (event.type == PointerEventType.Exit) volumeWheel.reset()
+                                    if (event.type != PointerEventType.Scroll) continue
+                                    val change = event.changes.firstOrNull() ?: continue
+                                    val dy = change.scrollDelta.y
+                                    if (!change.isConsumed && dy != 0f && onVolumeWheel(dy)) change.consume()
+                                }
+                            }
+                        },
+                    )
                     .then(
                         if (!desktop || controlsLocked || inPip) Modifier
                         else Modifier.pointerInput(transportClearance) {
@@ -2015,7 +2101,7 @@ fun PlayerRoute(
                                         var seekDrag = 0f
                                         var startPos = engine.currentPosition
                                         var pendingSeek = startPos
-                                        val startVolume = volume
+                                        val startVolume = playerVolumePercent(AppGraph.repo.settings.value.playerVolume)
                                         val startBrightness = windowBrightness()
                                         val hold = if (!desktop && liveRoom == null) {
                                             scope.launch {
@@ -2085,8 +2171,8 @@ fun PlayerRoute(
                                                         showHint("亮度 ${(next * 100).toInt()}")
                                                     }
                                                     PlayerSurfaceDrag.Volume -> {
-                                                        setVolume(startVolume - dy / size.height.coerceAtLeast(1))
-                                                        showHint("音量 ${(volume * 100).toInt()}")
+                                                        val delta = (dy * 100 / size.height.coerceAtLeast(1)).roundToInt()
+                                                        setVolume(startVolume - delta, showFeedback = true)
                                                     }
                                                 }
                                             }
@@ -2151,27 +2237,6 @@ fun PlayerRoute(
                                     clearGestureHint()
                                 }
                             }
-                        )
-                        .then(
-                            if (desktop) {
-                                Modifier.pointerInput(volume) {
-                                    awaitPointerEventScope {
-                                        while (true) {
-                                            val event = awaitPointerEvent()
-                                            if (event.type == PointerEventType.Scroll) {
-                                                val change = event.changes.firstOrNull() ?: continue
-                                                val dy = change.scrollDelta.y
-                                                if (dy == 0f || change.isConsumed) continue
-                                                if (rightBoost) hint = changeHoldSpeed(if (dy < 0f) 1 else -1)
-                                                else setVolume(volume - dy * 0.05f)
-                                                change.consume()
-                                            }
-                                        }
-                                    }
-                                }
-                            } else {
-                                Modifier
-                            },
                         ),
                 )
             }
@@ -2295,6 +2360,12 @@ fun PlayerRoute(
                     }
                 }
             }
+            PlayerVolumeFeedback(
+                percent = volumePercent,
+                visible = volumeFeedbackTick != 0,
+                reducedMotion = reducedMotion,
+                modifier = Modifier.align(Alignment.TopCenter).padding(top = 56.dp),
+            )
             if (ended && liveRoom == null && local == null && info != null) {
                 Column(
                     Modifier
@@ -2635,7 +2706,7 @@ fun PlayerRoute(
                         PlayerControlLabel("发弹幕", onClick = {
                             dmBarOpen = !dmBarOpen
                             if (dmBarOpen) {
-                                volumeOpen = false
+                                volumeMenuOpen = false
                                 chrome = true
                             }
                         }, active = dmBarOpen)
@@ -2741,12 +2812,21 @@ fun PlayerRoute(
                         playFlash = if (willPlay) FlashKind.Play else FlashKind.Pause
                         playFlashTick++
                     },
-                    onVolume = {
-                        volumeOpen = !volumeOpen
-                        if (volumeOpen && dmBarOpen) dmBarOpen = false
+                    volumeControl = {
+                        PlayerVolumeControl(
+                            percent = volumePercent,
+                            inline = inlineVolume,
+                            menuOpen = volumeMenuOpen,
+                            onMenuOpen = { open ->
+                                volumeMenuOpen = open
+                                if (open) dmBarOpen = false
+                            },
+                            onMute = ::toggleMute,
+                            onVolumeChange = { setVolume(it) },
+                            sliderInteraction = volumeInteraction,
+                            reducedMotion = reducedMotion,
+                        )
                     },
-                    volumeOpen = volumeOpen,
-                    muted = volume <= 0f,
                     marks = if (settings.sponsorBlock) activeMarks else emptyList(),
                     chapters = if (local == null) chapters else cachedPlayback.chapters,
                     chaptersOpen = chaptersOpen,
@@ -2872,9 +2952,16 @@ fun PlayerRoute(
                                                 audioOpen = false
                                                 val pos = engine.currentPosition
                                                 val next = inf.copy(audioUrl = quality.url, audioQn = quality.id)
-                                                info = next
-                                                engine.play(next, pos, audioOnly = listening)
-                                                toast = "音质已切换为 ${quality.label}"
+                                                scope.launch {
+                                                    val switched = runCatching { engine.play(next, pos, audioOnly = listening) }
+                                                    ensureActive()
+                                                    switched.onSuccess {
+                                                        info = next
+                                                        toast = "音质已切换为 ${quality.label}"
+                                                    }.onFailure {
+                                                        toast = it.message ?: "切换音质失败"
+                                                    }
+                                                }
                                             },
                                         )
                                     }
@@ -2957,39 +3044,6 @@ fun PlayerRoute(
                     modifier = transportInsets,
                 )
             }
-            if (showChrome && volumeOpen) {
-                Row(
-                    Modifier
-                        .align(Alignment.BottomCenter)
-                        .then(transportInsets)
-                        .padding(start = 16.dp, end = 16.dp, bottom = transportClearance)
-                        .widthIn(max = 320.dp)
-                        .fillMaxWidth()
-                        .aliMaterial(AliMaterial.Playback, MaterialTheme.shapes.large, opacity = .84f)
-                        .padding(start = 4.dp, end = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    AliStageIconButton(
-                        if (volume <= 0f) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp,
-                        if (volume <= 0f) "解除静音" else "静音",
-                        onClick = ::toggleMute,
-                        overVideo = true,
-                    )
-                    AliStageSeekBar(
-                        value = volume,
-                        onValueChange = { setVolume(it) },
-                        onValueChangeFinished = {},
-                        modifier = Modifier.weight(1f).height(44.dp),
-                    )
-                    Text(
-                        "${(volume * 100).roundToInt()}%",
-                        color = AliColors.StageInk,
-                        style = MaterialTheme.typography.labelMedium.copy(shadow = PlayerCaptionShadow, fontFeatureSettings = "tnum"),
-                        modifier = Modifier.width(46.dp),
-                    )
-                }
-            }
-            // 弹幕发送条：浮在控制栏上方，与音量滑条同一套浮层约定。
             if (showChrome && dmBarOpen && liveRoom == null && local == null) {
                 val playbackAccent = aliPlaybackAccent()
                 Row(
@@ -3098,6 +3152,7 @@ fun PlayerRoute(
 
         @Composable
         fun Details(modifier: Modifier) {
+            val viewport = remember { LayoutBoundsHolder() }
             val episodes = detail?.episodes.orEmpty()
             val showingSeason = panel == "season" && episodes.size > 1
             val shown = when {
@@ -3123,6 +3178,7 @@ fun PlayerRoute(
                 }
                 Column(
                     Modifier.fillMaxWidth().weight(1f)
+                        .layoutBounds(viewport)
                         .smoothWheelScroll(scroll, LocalWheelSpeed.current)
                         .verticalScroll(scroll).padding(horizontal = 14.dp, vertical = 12.dp),
                     verticalArrangement = Arrangement.spacedBy(11.dp),
@@ -3387,7 +3443,7 @@ fun PlayerRoute(
                     }
                     liveRoom != null -> {
                         BiliSectionTitle("直播弹幕")
-                        LiveChatList(liveChat)
+                        LiveChatList(liveChat, onSpace)
                         if (AppGraph.repo.session.collectAsState().value.loggedIn) {
                             Row(
                                 Modifier.fillMaxWidth().padding(top = 8.dp),
@@ -3533,9 +3589,8 @@ fun PlayerRoute(
                             if (mode != commentMode) {
                                 commentMode = mode
                                 replyExtra = emptyMap()
-                                replyPage = emptyMap()
-                                replyDone = emptySet()
-                                detail?.aid?.let { loadComments(it, 1, mode, append = false) }
+                                nextReplyPages = emptyMap()
+                                detail?.aid?.let { loadComments(it, mode) }
                             }
                         }
                         Row(
@@ -3600,7 +3655,7 @@ fun PlayerRoute(
                                         replyRoot = 0L
                                         haptic.performHapticFeedback(HapticFeedbackType.Confirm)
                                         toast = if (root > 0) "已回复" else "已发送"
-                                        loadComments(aid, 1, commentMode, append = false)
+                                        loadComments(aid, commentMode)
                                     }.onFailure { toast = it.message ?: "发送失败" }
                                     sending = false
                                 }
@@ -3646,7 +3701,7 @@ fun PlayerRoute(
                         if (commentErr != null && comments.isEmpty()) {
                             BiliErrorState(
                                 message = commentErr,
-                                onRetry = { detail?.aid?.let { loadComments(it, 1, commentMode, append = false) } },
+                                onRetry = { detail?.aid?.let { loadComments(it, commentMode, failedCommentCursor) } },
                                 modifier = Modifier.fillMaxWidth(),
                             )
                         } else if (commentLoading && comments.isEmpty()) {
@@ -3661,32 +3716,11 @@ fun PlayerRoute(
                                 icon = Icons.AutoMirrored.Filled.Comment,
                                 modifier = Modifier.fillMaxWidth(),
                             )
-                        } else if (commentErr != null) {
-                            Row(
-                                Modifier
-                                    .fillMaxWidth()
-                                    .clip(MaterialTheme.shapes.medium)
-                                    .background(MaterialTheme.colorScheme.errorContainer)
-                                    .padding(start = 12.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Text(
-                                    commentErr,
-                                    modifier = Modifier.weight(1f),
-                                    color = MaterialTheme.colorScheme.onErrorContainer,
-                                    fontSize = 13.sp,
-                                )
-                                TextButton(onClick = {
-                                    detail?.aid?.let { loadComments(it, 1, commentMode, append = false) }
-                                }) { Text("重试") }
-                            }
                         }
-                        // 只看 UP：本地过滤已加载页（接口 up 标记）；整页没有 UP 评论时
-                        // 给提示，「更多评论」仍可继续翻页找。
                         val visibleComments = if (onlyUpComments) remainingComments.filter { it.up } else remainingComments
                         if (onlyUpComments && remainingComments.isNotEmpty() && visibleComments.isEmpty()) {
                             Text(
-                                "这一页还没有 UP 主的评论，点「更多评论」继续找",
+                                "已加载的评论中暂无 UP 主评论",
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 fontSize = 13.sp,
                                 modifier = Modifier.padding(vertical = 8.dp),
@@ -3702,6 +3736,11 @@ fun PlayerRoute(
                             val replies = replyExtra[c.rpid] ?: c.replies
                             val shown = commentDeletion.visibleComments(replies)
                             val replyCount = (c.replyCount - (replies.size - shown.size)).coerceAtLeast(0)
+                            val canExpandReplies = if (c.rpid in nextReplyPages) {
+                                nextReplyPages[c.rpid] != null
+                            } else {
+                                replyCount > shown.size
+                            }
                             key(c.rpid) {
                             CommentBlock(
                                 comment = c.copy(replyCount = replyCount),
@@ -3733,21 +3772,26 @@ fun PlayerRoute(
                                     val aid = detail?.aid ?: seedAid
                                     if (aid > 0) onOpenCommentDetail(aid, target)
                                 },
-                                onExpand = if (replyCount > shown.size && c.rpid !in replyDone) {
-                                    {
+                                onExpand = if (canExpandReplies) {
+                                    expand@{
                                         val aid = detail?.aid ?: 0L
                                         val rootId = c.rpid
+                                        val requestedPage = nextReplyPages.getOrDefault(rootId, 1) ?: return@expand
+                                        val requestId = commentRequestId
                                         if (aid > 0) scope.launch {
-                                            val next = (replyPage[rootId] ?: 0) + 1
-                                            AppGraph.repo.replies(aid, rootId, next).onSuccess { got ->
+                                            AppGraph.repo.replies(aid, rootId, requestedPage).onSuccess { got ->
+                                                if (detail?.aid != aid || commentRequestId != requestId) return@onSuccess
+                                                if (nextReplyPages.getOrDefault(rootId, 1) != requestedPage) return@onSuccess
                                                 val base = replyExtra[rootId] ?: comments.firstOrNull { it.rpid == rootId }?.replies.orEmpty()
-                                                val merged = (base + got).distinctBy { it.rpid }
-                                                replyExtra = replyExtra + (rootId to merged)
-                                                replyPage = replyPage + (rootId to next)
-                                                if (got.isEmpty() || merged.size >= c.replyCount) {
-                                                    replyDone = replyDone + rootId
-                                                }
-                                            }.onFailure { commentError = it.message ?: "回复加载失败" }
+                                                val loaded = got.appendTo(base)
+                                                replyExtra = replyExtra + (rootId to loaded.items)
+                                                val followingPage = if (requestedPage == 1) got.next else loaded.next
+                                                nextReplyPages = nextReplyPages + (rootId to followingPage)
+                                            }.onFailure {
+                                                if (detail?.aid != aid || commentRequestId != requestId) return@onFailure
+                                                failedCommentCursor = 0
+                                                commentError = it.message ?: "回复加载失败"
+                                            }
                                         }
                                     }
                                 } else {
@@ -3756,26 +3800,20 @@ fun PlayerRoute(
                             )
                             }
                         }
-                        if (commentsMore) {
-                            FilledTonalButton(
-                                onClick = {
-                                    val aid = detail?.aid ?: return@FilledTonalButton
-                                    loadComments(aid, commentPage + 1, commentMode, append = true)
+                        if (comments.isNotEmpty()) {
+                            BiliAutoPaginationFooter(
+                                viewport = viewport,
+                                nextPage = nextCommentCursor,
+                                loading = commentLoading,
+                                error = commentErr,
+                                onLoadMore = { cursor ->
+                                    val aid = detail?.aid
+                                    if (aid != null && !commentLoading && commentError == null && nextCommentCursor == cursor) {
+                                        loadComments(aid, commentMode, cursor)
+                                    }
                                 },
-                                enabled = !commentLoading,
-                                modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
-                            ) {
-                                if (commentLoading) {
-                                    CircularProgressIndicator(
-                                        modifier = Modifier.size(16.dp),
-                                        strokeWidth = 2.dp,
-                                    )
-                                    Spacer(Modifier.width(8.dp))
-                                    Text("加载中…")
-                                } else {
-                                    Text("更多评论")
-                                }
-                            }
+                                onRetry = { detail?.aid?.let { loadComments(it, commentMode, failedCommentCursor) } },
+                            )
                         }
                     }
                     shown == "season" -> {
@@ -4221,7 +4259,7 @@ private fun clock(ms: Long): String {
 }
 
 @Composable
-private fun LiveChatList(messages: List<LiveDanmaku>) {
+internal fun LiveChatList(messages: List<LiveDanmaku>, onSpace: (Long) -> Unit) {
     Column(
         Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(7.dp),
@@ -4261,11 +4299,18 @@ private fun LiveChatList(messages: List<LiveDanmaku>) {
                     )
                 }
                 if (message.user.isNotBlank()) {
+                    val hasProfile = message.uid > 0
                     Text(
                         message.user,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = if (hasProfile) {
+                            Modifier.clickable(role = Role.Button, onClickLabel = "查看用户主页") { onSpace(message.uid) }
+                        } else {
+                            Modifier
+                        },
+                        color = if (hasProfile) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                         style = MaterialTheme.typography.labelMedium,
                         maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
                 Text(

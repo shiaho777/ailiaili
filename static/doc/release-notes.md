@@ -4,6 +4,14 @@ Use these notes to prepare [GitHub Releases](https://github.com/shiaho777/ailiai
 
 ## Unreleased branch changes
 
+- Show each video's cover in the player's collection list.
+- Keep desktop controls responsive when seeking or changing speed during buffering.
+- Smooth the desktop playback speed transition to reduce audio dropouts when holding or releasing the fast-forward key.
+- Open a user's profile from their name in the live chat list.
+- Reveal the player volume slider on hover on desktop, and provide a separate expand button on touch and in narrow layouts. Use 5% steps for wheel and keyboard adjustments, and restore the selected volume when the desktop audio output is recreated.
+- Load the next page of comments and replies automatically when you scroll to the bottom.
+- Keep the desktop mini-player's play/pause icon and label in sync with playback.
+- Restore the desktop player from its mini-player button or Escape even while the main window is hidden.
 - Keep arrow-key seeks inside the playable range and recover desktop video when the seek lands before the picture resumes.
 - Recover stalled desktop audio by reselecting the current track and, if needed, reopening the stream at the current position.
 - Use desktop mouse side buttons to revisit pages and navigation tabs. Going back from a detail page returns to its parent first.

@@ -19,8 +19,14 @@ import app.ailiaili.core.model.ShellLayout
 import app.ailiaili.core.model.StartupPage
 import app.ailiaili.core.model.SponsorCategories
 import app.ailiaili.core.model.ThemeMode
+import app.ailiaili.core.model.ioDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
 import app.ailiaili.core.network.HttpEngine
 import app.ailiaili.core.network.JSONArray
 import app.ailiaili.core.network.JSONObject
@@ -156,6 +162,10 @@ class SettingsStore(private val file: AppFile) {
     private val _settings = MutableStateFlow(AppSettings())
     val settings: StateFlow<AppSettings> = _settings
     val current: AppSettings get() = _settings.value
+    private val stateLock = Any()
+    private val diskLock = Any()
+    private val saveScope = CoroutineScope(SupervisorJob() + ioDispatcher)
+    private var volumeSave: Job? = null
 
     fun load() {
         _settings.value = runCatching {
@@ -165,12 +175,43 @@ class SettingsStore(private val file: AppFile) {
     }
 
     fun update(block: (AppSettings) -> AppSettings) {
-        val next = block(current).let { it.copy(playerVolume = it.playerVolume.coerceIn(0f, 1f)) }
-        _settings.value = next
-        runCatching {
-            file.parentFile?.mkdirs()
-            file.writeTextAtomic(encodeAppSettings(next).toString(2))
+        synchronized(stateLock) {
+            val next = block(current)
+            _settings.value = next.copy(playerVolume = next.playerVolume.coerceIn(0f, 1f))
+            volumeSave?.cancel()
         }
+        runCatching { persist() }
+    }
+
+    fun setPlayerVolume(percent: Int) {
+        val volume = percent.coerceIn(0, 100) / 100f
+        synchronized(stateLock) {
+            val settings = current
+            if (settings.playerVolume == volume) return
+            _settings.value = settings.copy(
+                playerVolume = volume,
+                lastAudiblePlayerVolume = if (volume > 0f) volume else {
+                    settings.playerVolume.takeIf { it > 0f } ?: settings.lastAudiblePlayerVolume
+                },
+            )
+            volumeSave?.cancel()
+            volumeSave = saveScope.launch {
+                delay(180)
+                runCatching { persist() }
+            }
+        }
+    }
+
+    fun flushPlayerVolume() {
+        val pending = synchronized(stateLock) {
+            volumeSave?.takeIf { it.isActive }?.also { it.cancel() }
+        }
+        if (pending != null) runCatching { persist() }
+    }
+
+    private fun persist() = synchronized(diskLock) {
+        file.parentFile?.mkdirs()
+        file.writeTextAtomic(encodeAppSettings(current).toString(2))
     }
 
     /** 设置备份导出：带格式标记的完整 JSON（不含登录凭据）。 */
@@ -188,9 +229,11 @@ class SettingsStore(private val file: AppFile) {
         require(root.optInt("ailiailiSettingsBackup", 0) == 1) { "不是 ailiaili 的设置备份文件" }
         val settingsObj = root.optJSONObject("settings") ?: error("备份里没有设置内容")
         val next = decodeAppSettings(settingsObj)
-        _settings.value = next
-        file.parentFile?.mkdirs()
-        file.writeTextAtomic(encodeAppSettings(next).toString(2))
+        synchronized(stateLock) {
+            _settings.value = next
+            volumeSave?.cancel()
+        }
+        persist()
     }
 }
 

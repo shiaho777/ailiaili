@@ -588,9 +588,13 @@ data class Comment(
 data class CommentPage(
     val items: List<Comment>,
     val total: Int,
-    val page: Int,
-    val hasMore: Boolean,
-)
+    val next: Int?,
+) {
+    fun appendTo(existing: List<Comment>): CommentPage {
+        val merged = (existing + items).distinctBy { it.rpid }
+        return copy(items = merged, next = next?.takeIf { merged.size > existing.size })
+    }
+}
 
 data class UserState(
     val loggedIn: Boolean,

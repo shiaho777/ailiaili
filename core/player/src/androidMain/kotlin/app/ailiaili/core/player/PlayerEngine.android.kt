@@ -191,7 +191,7 @@ actual class PlayerEngine actual constructor(private val preview: Boolean) {
         player.pause()
     }
 
-    actual fun play(info: PlayInfo, positionMs: Long, audioOnly: Boolean) {
+    actual suspend fun play(info: PlayInfo, positionMs: Long, audioOnly: Boolean) {
         backups = info.backupUrls
         val audio = info.audioUrl
         audioUrl = audio
@@ -211,7 +211,7 @@ actual class PlayerEngine actual constructor(private val preview: Boolean) {
         attach(video, positionMs)
     }
 
-    actual fun failOver(positionMs: Long): Boolean {
+    actual suspend fun failOver(positionMs: Long): Boolean {
         val next = backups.firstOrNull() ?: return false
         backups = backups.drop(1)
         videoUrl = next
@@ -219,7 +219,7 @@ actual class PlayerEngine actual constructor(private val preview: Boolean) {
         return true
     }
 
-    actual fun playLive(url: String) {
+    actual suspend fun playLive(url: String) {
         live = true
         loadedTag = url
         applyBufferPolicy()
@@ -247,7 +247,7 @@ actual class PlayerEngine actual constructor(private val preview: Boolean) {
         startMediaSession()
     }
 
-    actual fun playFiles(videoPath: String, audioPath: String?, positionMs: Long) {
+    actual suspend fun playFiles(videoPath: String, audioPath: String?, positionMs: Long) {
         loadedTag = videoPath
         live = false
         applyBufferPolicy()

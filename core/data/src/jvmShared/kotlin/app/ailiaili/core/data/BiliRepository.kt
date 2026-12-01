@@ -54,6 +54,7 @@ interface BiliRepository {
     val cdnReport: StateFlow<String>
     val deletedComments: StateFlow<Set<DeletedComment>>
     fun updateSettings(block: (AppSettings) -> AppSettings)
+    fun setPlayerVolume(percent: Int)
     /** 设置备份：导出完整 JSON（不含登录凭据）；导入校验后整体替换。 */
     fun exportSettingsJson(): String
     fun importSettingsJson(text: String): Result<Unit>
@@ -89,8 +90,8 @@ interface BiliRepository {
     suspend fun subtitleCues(url: String): Result<List<app.ailiaili.core.model.SubtitleCue>>
     suspend fun videoShot(bvid: String, cid: Long): Result<VideoShot?>
     suspend fun heartbeat(bvid: String, cid: Long, progressSec: Long): Result<Unit>
-    suspend fun comments(aid: Long, page: Int, mode: Int = 3, type: Int = 1): Result<CommentPage>
-    suspend fun replies(aid: Long, root: Long, page: Int, type: Int = 1): Result<List<Comment>>
+    suspend fun comments(aid: Long, cursor: Int, mode: Int = 3, type: Int = 1): Result<CommentPage>
+    suspend fun replies(aid: Long, root: Long, page: Int, type: Int = 1): Result<CommentPage>
     suspend fun online(bvid: String, cid: Long): Result<String>
     suspend fun postComment(aid: Long, message: String, root: Long = 0, parent: Long = 0, type: Int = 1): Result<Unit>
     suspend fun commentLike(aid: Long, rpid: Long, like: Boolean, type: Int = 1): Result<Unit>
@@ -182,6 +183,7 @@ class BiliRepositoryImpl(
     private val commentDeletions = MutableStateFlow<Set<DeletedComment>>(emptySet())
     override val deletedComments = commentDeletions.asStateFlow()
     override fun updateSettings(block: (AppSettings) -> AppSettings) = settingsStore.update(block)
+    override fun setPlayerVolume(percent: Int) = settingsStore.setPlayerVolume(percent)
     override fun exportSettingsJson(): String = settingsStore.exportJson()
     override fun importSettingsJson(text: String): Result<Unit> = settingsStore.importJson(text)
     override fun invalidateCdn() = CdnPicker.invalidate()
@@ -221,7 +223,7 @@ class BiliRepositoryImpl(
     override suspend fun subtitleCues(url: String) = client.subtitleCues(url)
     override suspend fun videoShot(bvid: String, cid: Long) = client.videoShot(bvid, cid)
     override suspend fun heartbeat(bvid: String, cid: Long, progressSec: Long) = client.heartbeat(bvid, cid, progressSec)
-    override suspend fun comments(aid: Long, page: Int, mode: Int, type: Int) = client.comments(aid, page, mode, type)
+    override suspend fun comments(aid: Long, cursor: Int, mode: Int, type: Int) = client.comments(aid, cursor, mode, type)
     override suspend fun replies(aid: Long, root: Long, page: Int, type: Int) = client.replies(aid, root, page, type)
     override suspend fun online(bvid: String, cid: Long) = client.online(bvid, cid)
     override suspend fun postComment(aid: Long, message: String, root: Long, parent: Long, type: Int) =

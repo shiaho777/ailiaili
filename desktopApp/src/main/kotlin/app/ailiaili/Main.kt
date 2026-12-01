@@ -83,7 +83,10 @@ fun main() {
         }
         DesktopHost.showWindow = { showMain() }
         DesktopHost.hideWindow = { hideMain() }
-        DesktopHost.setMiniPlayerActive = { miniPlayerActive = it }
+        DesktopHost.setMiniPlayerActive = { active ->
+            if (miniPlayerActive && !active) visible = true
+            miniPlayerActive = active
+        }
         // 开播提醒走托盘气泡；无托盘的环境（部分 Linux）静默跳过。
         if (trayOk) {
             app.ailiaili.core.data.DesktopNotify.send = { title, message ->

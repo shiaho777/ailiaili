@@ -24,7 +24,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import app.ailiaili.core.designsystem.AliStageSheet
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -37,12 +36,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.LayoutBoundsHolder
+import androidx.compose.ui.layout.layoutBounds
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.ailiaili.core.data.AppGraph
 import app.ailiaili.core.designsystem.AliStageIconButton
+import app.ailiaili.core.designsystem.BiliAutoPaginationFooter
 import app.ailiaili.core.designsystem.BiliFilterChip
 import app.ailiaili.core.designsystem.CommentDeletion
 import app.ailiaili.core.designsystem.rememberCommentDeletion
@@ -67,26 +69,27 @@ internal fun FeedComments(item: VideoItem, onClose: () -> Unit, onCommentDetail:
     var total by remember(item.stableKey) { mutableIntStateOf(0) }
     var comments by remember(item.stableKey) { mutableStateOf<List<Comment>>(emptyList()) }
     var aid by remember(item.stableKey) { mutableLongStateOf(item.aid) }
-    var requestedPage by remember(item.stableKey) { mutableIntStateOf(1) }
+    var requestedCursor by remember(item.stableKey) { mutableIntStateOf(0) }
     var retry by remember(item.stableKey) { mutableIntStateOf(0) }
     var loading by remember(item.stableKey) { mutableStateOf(true) }
-    var more by remember(item.stableKey) { mutableStateOf(false) }
+    var nextCursor by remember(item.stableKey) { mutableStateOf<Int?>(null) }
     var error by remember(item.stableKey) { mutableStateOf<String?>(null) }
     val deletion = rememberCommentDeletion(aid)
     val visibleComments = deletion.visibleComments(comments)
     val visibleTotal = (total - (comments.size - visibleComments.size)).coerceAtLeast(0)
-    LaunchedEffect(item.stableKey, order, requestedPage, retry) {
+    LaunchedEffect(item.stableKey, order, requestedCursor, retry) {
         loading = true
         error = null
         try {
             val repository = AppGraph.repo
             if (aid <= 0) aid = repository.video(item.bvid).getOrThrow().aid
             check(aid > 0)
-            val page = repository.comments(aid, requestedPage, order.mode).getOrThrow()
+            val page = repository.comments(aid, requestedCursor, order.mode).getOrThrow()
             ensureActive()
-            comments = (comments + page.items).distinctBy { it.rpid }
-            more = page.hasMore
-            if (page.total > 0) total = page.total
+            val loaded = if (requestedCursor == 0) page else page.appendTo(comments)
+            comments = loaded.items
+            nextCursor = loaded.next
+            if (loaded.total > 0) total = loaded.total
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (failure: Exception) {
@@ -96,6 +99,7 @@ internal fun FeedComments(item: VideoItem, onClose: () -> Unit, onCommentDetail:
         }
     }
     AliStageSheet(onDismissRequest = onClose) {
+        val viewport = remember { LayoutBoundsHolder() }
         Column(Modifier.fillMaxWidth().heightIn(max = 660.dp).fillMaxHeight(.68f)) {
             Row(
                 Modifier.fillMaxWidth().padding(start = 18.dp, end = 6.dp),
@@ -116,17 +120,17 @@ internal fun FeedComments(item: VideoItem, onClose: () -> Unit, onCommentDetail:
                     BiliFilterChip(selected = next == order, onClick = {
                         if (next != order) {
                             comments = emptyList()
-                            more = false
+                            nextCursor = null
                             error = null
                             loading = true
-                            requestedPage = 1
+                            requestedCursor = 0
                             order = next
                         }
                     }, label = { Text(next.label) })
                 }
             }
             HorizontalDivider()
-            if (visibleComments.isEmpty() && (loading || error != null || !more)) {
+            if (visibleComments.isEmpty() && (loading || error != null || nextCursor == null)) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     when {
                         loading -> CircularProgressIndicator(Modifier.size(28.dp))
@@ -135,17 +139,25 @@ internal fun FeedComments(item: VideoItem, onClose: () -> Unit, onCommentDetail:
                     }
                 }
             } else {
-                LazyColumn(Modifier.fillMaxSize()) {
+                LazyColumn(Modifier.fillMaxSize().layoutBounds(viewport)) {
                     items(visibleComments, key = { it.rpid }) { comment ->
                         FeedCommentRow(comment, deletion) { onCommentDetail(aid, comment.rpid) }
                     }
-                    item {
-                        Box(Modifier.fillMaxWidth().padding(8.dp), contentAlignment = Alignment.Center) {
-                            when {
-                                loading -> CircularProgressIndicator(Modifier.size(24.dp))
-                                error != null -> TextButton({ retry++ }) { Text("重试加载") }
-                                more -> TextButton({ requestedPage++ }) { Text("更多评论") }
-                            }
+                    if (loading || error != null || nextCursor != null) {
+                        item(key = "more") {
+                            BiliAutoPaginationFooter(
+                                viewport = viewport,
+                                nextPage = nextCursor,
+                                loading = loading,
+                                error = error,
+                                onLoadMore = { cursor ->
+                                    if (!loading && error == null && nextCursor == cursor && requestedCursor != cursor) {
+                                        loading = true
+                                        requestedCursor = cursor
+                                    }
+                                },
+                                onRetry = { retry++ },
+                            )
                         }
                     }
                 }

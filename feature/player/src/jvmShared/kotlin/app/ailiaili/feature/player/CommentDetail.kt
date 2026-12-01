@@ -12,7 +12,7 @@ import app.ailiaili.core.designsystem.AliStagePageHeader
 import app.ailiaili.core.designsystem.AliStagePanel
 import app.ailiaili.core.designsystem.AliStageTabs
 import app.ailiaili.core.designsystem.BiliEmptyState
-import app.ailiaili.core.designsystem.BiliPaginationFooter
+import app.ailiaili.core.designsystem.BiliAutoPaginationFooter
 import app.ailiaili.core.designsystem.QuickActions
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -38,6 +38,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.LayoutBoundsHolder
+import androidx.compose.ui.layout.layoutBounds
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -66,10 +68,11 @@ class CommentDetailViewModel(
     var replies by mutableStateOf<List<Comment>>(seed?.replies.orEmpty())
     var loading by mutableStateOf(false)
     var error by mutableStateOf<String?>(null)
-    var hasMore by mutableStateOf(true)
     /** 3 热门 / 2 时间。楼中楼接口按 like 排序时上层自排。 */
     var sortMode by mutableIntStateOf(3)
-    private var page = 0
+    var nextReplyPage by mutableStateOf<Int?>(null)
+        private set
+    private var retryReset = false
     private var loadGen = 0
 
     var draft by mutableStateOf("")
@@ -84,14 +87,15 @@ class CommentDetailViewModel(
         if (root == null) {
             // 从导航栈恢复（无种子）时反查根评论：主列表按页找，最多翻 5 页兜底。
             viewModelScope.launch {
-                for (p in 1..5) {
-                    val page = AppGraph.repo.comments(aid, p, 3).getOrNull() ?: break
+                var cursor = 0
+                repeat(5) {
+                    val page = AppGraph.repo.comments(aid, cursor).getOrNull() ?: return@launch
                     val hit = page.items.firstOrNull { it.rpid == rootRpid }
                     if (hit != null) {
                         root = hit
-                        break
+                        return@launch
                     }
-                    if (!page.hasMore) break
+                    cursor = page.next ?: return@launch
                 }
             }
         }
@@ -110,27 +114,32 @@ class CommentDetailViewModel(
         else -> list.sortedByDescending { it.rpid }
     }
 
+    fun loadNextPage(page: Int) {
+        if (error == null && nextReplyPage == page) loadPage(reset = false)
+    }
+
+    fun retryPage() = loadPage(reset = retryReset)
+
     fun loadPage(reset: Boolean) {
         if (aid <= 0 || rootRpid <= 0) return
         if (loading) return
-        if (!reset && !hasMore) return
+        val next = if (reset) 1 else nextReplyPage ?: return
         val token = if (reset) ++loadGen else loadGen
         loading = true
         error = null
-        val next = if (reset) 1 else page + 1
         viewModelScope.launch {
             AppGraph.repo.replies(aid, rootRpid, next)
                 .onSuccess { got ->
                     if (token != loadGen) return@onSuccess
-                    page = next
-                    val merged = if (reset) got else (replies + got).distinctBy { it.rpid }
-                    replies = sortReplies(merged)
-                    hasMore = got.isNotEmpty()
-                    if (root == null && got.isNotEmpty()) {
-                        // 没有种子时从回复里反推不了根评论，保持空根由页面隐藏根块。
-                    }
+                    val loaded = if (reset) got else got.appendTo(replies)
+                    replies = sortReplies(loaded.items)
+                    nextReplyPage = loaded.next
                 }
-                .onFailure { if (token == loadGen) error = it.message ?: "回复加载失败" }
+                .onFailure {
+                    if (token != loadGen) return@onFailure
+                    retryReset = reset
+                    error = it.message ?: "回复加载失败"
+                }
             if (token == loadGen) loading = false
         }
     }
@@ -242,8 +251,10 @@ fun CommentDetailRoute(
     }) { padding ->
         AliStageBody(Modifier.padding(padding).imePadding(), maxWidth = 820.dp) {
             val detailState = androidx.compose.foundation.lazy.rememberLazyListState()
+            val viewport = remember { LayoutBoundsHolder() }
             LazyColumn(
                 Modifier.weight(1f).fillMaxWidth()
+                    .layoutBounds(viewport)
                     .smoothWheelScroll(detailState, app.ailiaili.core.designsystem.LocalWheelSpeed.current),
                 state = detailState,
                 contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
@@ -310,11 +321,14 @@ fun CommentDetailRoute(
                     }
                 }
                 when {
-                    vm.loading || vm.hasMore || vm.error != null -> item(key = "more") {
-                        BiliPaginationFooter(
+                    vm.loading || vm.nextReplyPage != null || vm.error != null -> item(key = "more") {
+                        BiliAutoPaginationFooter(
+                            viewport = viewport,
+                            nextPage = vm.nextReplyPage,
                             loading = vm.loading,
                             error = vm.error,
-                            onLoadMore = { vm.loadPage(reset = vm.replies.isEmpty()) },
+                            onLoadMore = vm::loadNextPage,
+                            onRetry = vm::retryPage,
                         )
                     }
                     visibleReplies.isEmpty() -> item(key = "empty") {

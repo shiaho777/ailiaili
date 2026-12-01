@@ -39,8 +39,6 @@ import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.Fullscreen
 import androidx.compose.material.icons.filled.FullscreenExit
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.VolumeOff
-import androidx.compose.material.icons.filled.VolumeUp
 import app.ailiaili.core.designsystem.AliStageMenu
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenuItem
@@ -215,9 +213,7 @@ internal fun PlayerTransport(
     onScrubbing: (Boolean) -> Unit,
     onSeek: (Long) -> Unit,
     onTogglePlay: () -> Unit,
-    onVolume: () -> Unit,
-    volumeOpen: Boolean,
-    muted: Boolean,
+    volumeControl: @Composable () -> Unit,
     marks: List<SponsorSegment> = emptyList(),
     chapters: List<ViewChapter> = emptyList(),
     chaptersOpen: Boolean = false,
@@ -337,6 +333,7 @@ internal fun PlayerTransport(
                     onTogglePlay,
                     overVideo = true,
                 )
+                if (!inlineTimeline) volumeControl()
                 Text(
                     if (live) "直播" else "${formatClock(playhead)} / ${formatClock(duration)}",
                     modifier = (if (inlineTimeline) Modifier else Modifier.weight(1f)).padding(horizontal = 4.dp),
@@ -345,14 +342,10 @@ internal fun PlayerTransport(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                if (inlineTimeline) timeline(Modifier.weight(1f))
-                AliStageIconButton(
-                    if (muted) Icons.Filled.VolumeOff else Icons.Filled.VolumeUp,
-                    "音量",
-                    onVolume,
-                    selected = volumeOpen,
-                    overVideo = true,
-                )
+                if (inlineTimeline) {
+                    volumeControl()
+                    timeline(Modifier.weight(1f))
+                }
                 if (!live && duration > 0 && chapters.isNotEmpty()) {
                     PlayerChapterMenu(chapters, playhead, chaptersOpen, onChaptersOpen, onSeek)
                 }

@@ -11,8 +11,8 @@ import app.ailiaili.core.designsystem.AliStageIconButton
 import app.ailiaili.core.designsystem.AliStagePageHeader
 import app.ailiaili.core.designsystem.AliStagePanel
 import app.ailiaili.core.designsystem.AliStageTabs
+import app.ailiaili.core.designsystem.BiliAutoPaginationFooter
 import app.ailiaili.core.designsystem.BiliEmptyState
-import app.ailiaili.core.designsystem.BiliPaginationFooter
 import app.ailiaili.core.designsystem.LocalAliReducedMotion
 import app.ailiaili.core.designsystem.QuickActions
 import androidx.compose.foundation.background
@@ -58,6 +58,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.LayoutBoundsHolder
+import androidx.compose.ui.layout.layoutBounds
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
@@ -94,6 +96,12 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 
+internal data class ReplyPagination(
+    val nextPage: Int? = 1,
+    val loading: Boolean = false,
+    val error: String? = null,
+)
+
 class DynamicDetailViewModel(
     private val id: String,
     seed: DynamicEntry?,
@@ -107,13 +115,13 @@ class DynamicDetailViewModel(
     var commentMode by mutableIntStateOf(3)
     var commentLoading by mutableStateOf(false)
     var commentError by mutableStateOf<String?>(null)
-    var commentsMore by mutableStateOf(false)
-    private var commentPage = 1
+    var nextCommentCursor by mutableStateOf<Int?>(null)
+        private set
     private var commentRequest: Job? = null
     private var retryCommentReset = false
     var replyExtra by mutableStateOf<Map<Long, List<Comment>>>(emptyMap())
-    var replyDone by mutableStateOf(setOf<Long>())
-    private var replyPage = emptyMap<Long, Int>()
+    internal var replyPagination by mutableStateOf<Map<Long, ReplyPagination>>(emptyMap())
+        private set
 
     var draft by mutableStateOf("")
     var sending by mutableStateOf(false)
@@ -146,24 +154,23 @@ class DynamicDetailViewModel(
         val post = entry?.post ?: return
         if (post.oid <= 0) return
         if (commentLoading && !reset) return
+        val cursor = if (reset) 0 else nextCommentCursor ?: return
         commentRequest?.cancel()
         commentLoading = true
         commentError = null
-        val page = if (reset) 1 else commentPage + 1
         val mode = commentMode
         commentRequest = viewModelScope.launch {
-            val result = AppGraph.repo.comments(post.oid, page, mode, post.commentType)
+            val result = AppGraph.repo.comments(post.oid, cursor, mode, post.commentType)
             ensureActive()
             result
                 .onSuccess { got ->
-                    comments = if (reset) got.items else (comments + got.items).distinctBy { it.rpid }
-                    commentPage = page
-                    commentsMore = got.hasMore
-                    commentTotal = got.total
+                    val loaded = if (reset) got else got.appendTo(comments)
+                    comments = loaded.items
+                    nextCommentCursor = loaded.next
+                    commentTotal = loaded.total
                     if (reset) {
                         replyExtra = emptyMap()
-                        replyDone = emptySet()
-                        replyPage = emptyMap()
+                        replyPagination = emptyMap()
                     }
                 }
                 .onFailure {
@@ -174,19 +181,44 @@ class DynamicDetailViewModel(
         }
     }
 
-    fun loadMoreComments() = loadComments(reset = commentError != null && retryCommentReset)
+    fun loadNextCommentPage(cursor: Int) {
+        if (commentError == null && nextCommentCursor == cursor) loadComments(reset = false)
+    }
+
+    fun retryComments() = loadComments(reset = retryCommentReset)
 
     fun expandReplies(root: Comment) {
+        if (root.rpid !in replyPagination) loadReplies(root, ReplyPagination())
+    }
+
+    fun loadNextReplyPage(root: Comment, page: Int) {
+        val pagination = replyPagination[root.rpid] ?: return
+        if (pagination.error == null && pagination.nextPage == page) loadReplies(root, pagination)
+    }
+
+    fun retryReplies(root: Comment) {
+        val pagination = replyPagination[root.rpid] ?: return
+        if (pagination.error != null) loadReplies(root, pagination)
+    }
+
+    private fun loadReplies(root: Comment, pagination: ReplyPagination) {
+        if (pagination.loading) return
         val post = entry?.post ?: return
+        val requestedPage = pagination.nextPage ?: return
+        val request = pagination.copy(loading = true, error = null)
+        replyPagination = replyPagination + (root.rpid to request)
         viewModelScope.launch {
-            val next = (replyPage[root.rpid] ?: 0) + 1
-            AppGraph.repo.replies(post.oid, root.rpid, next, post.commentType).onSuccess { got ->
+            val result = AppGraph.repo.replies(post.oid, root.rpid, requestedPage, post.commentType)
+            if (replyPagination[root.rpid] !== request) return@launch
+            result.onSuccess { got ->
                 val base = replyExtra[root.rpid] ?: root.replies
-                val merged = (base + got).distinctBy { it.rpid }
-                replyExtra = replyExtra + (root.rpid to merged)
-                replyPage = replyPage + (root.rpid to next)
-                if (got.isEmpty() || merged.size >= root.replyCount) replyDone = replyDone + root.rpid
-            }.onFailure { toast = it.message ?: "回复加载失败" }
+                val loaded = got.appendTo(base)
+                replyExtra = replyExtra + (root.rpid to loaded.items)
+                val followingPage = if (requestedPage == 1) got.next else loaded.next
+                replyPagination = replyPagination + (root.rpid to ReplyPagination(nextPage = followingPage))
+            }.onFailure {
+                replyPagination = replyPagination + (root.rpid to pagination.copy(error = it.message ?: "回复加载失败"))
+            }
         }
     }
 
@@ -331,6 +363,7 @@ fun DynamicDetailRoute(
                 val canComment = post != null && post.oid > 0
                 val showPost = entry.video == null || post != null || entry.desc.isNotBlank()
                 val listState = rememberLazyListState()
+                val viewport = remember { LayoutBoundsHolder() }
                 val uiScope = rememberCoroutineScope()
                 val reducedMotion = LocalAliReducedMotion.current
                 val commentsIndex = if (entry.video == null) 1 else 2
@@ -344,7 +377,8 @@ fun DynamicDetailRoute(
                     if (bvid != null) onVideo(VideoItem(bvid = bvid)) else openUrl(url)
                 }
                 LazyColumn(
-                    Modifier.fillMaxSize().smoothWheelScroll(listState, app.ailiaili.core.designsystem.LocalWheelSpeed.current),
+                    Modifier.fillMaxSize().layoutBounds(viewport)
+                        .smoothWheelScroll(listState, app.ailiaili.core.designsystem.LocalWheelSpeed.current),
                     state = listState,
                     contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -488,12 +522,25 @@ fun DynamicDetailRoute(
                         items(visibleComments, key = { it.rpid }) { c ->
                             val replies = vm.replyExtra[c.rpid] ?: c.replies
                             val visibleReplies = deletion.visibleComments(replies)
+                            val replyPagination = vm.replyPagination[c.rpid]
                             AliStagePanel(Modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)) {
                                 PostCommentBlock(
                                     comment = c,
                                     replies = visibleReplies,
-                                    canExpand = c.replyCount > replies.size && c.rpid !in vm.replyDone,
+                                    canExpand = replyPagination == null && c.replyCount > replies.size,
                                     onExpand = { vm.expandReplies(c) },
+                                    replyFooter = replyPagination?.takeIf { it.nextPage != null }?.let { pagination ->
+                                        {
+                                            BiliAutoPaginationFooter(
+                                                viewport = viewport,
+                                                nextPage = pagination.nextPage,
+                                                loading = pagination.loading,
+                                                error = pagination.error,
+                                                onLoadMore = { page -> vm.loadNextReplyPage(c, page) },
+                                                onRetry = { vm.retryReplies(c) },
+                                            )
+                                        }
+                                    },
                                     onLike = { vm.react(it, like = true) },
                                     onDislike = { vm.react(it, like = false) },
                                     onReply = { target ->
@@ -509,11 +556,14 @@ fun DynamicDetailRoute(
                             }
                         }
                         when {
-                            vm.commentLoading || vm.commentsMore || vm.commentError != null -> item(key = "more") {
-                                BiliPaginationFooter(
+                            vm.commentLoading || vm.nextCommentCursor != null || vm.commentError != null -> item(key = "more") {
+                                BiliAutoPaginationFooter(
+                                    viewport = viewport,
+                                    nextPage = vm.nextCommentCursor,
                                     loading = vm.commentLoading,
                                     error = vm.commentError,
-                                    onLoadMore = vm::loadMoreComments,
+                                    onLoadMore = vm::loadNextCommentPage,
+                                    onRetry = vm::retryComments,
                                 )
                             }
                             visibleComments.isEmpty() -> item(key = "empty") {
@@ -534,6 +584,7 @@ private fun PostCommentBlock(
     replies: List<Comment>,
     canExpand: Boolean,
     onExpand: () -> Unit,
+    replyFooter: (@Composable () -> Unit)?,
     onLike: (Comment) -> Unit,
     onDislike: (Comment) -> Unit,
     onReply: (Comment) -> Unit,
@@ -577,7 +628,7 @@ private fun PostCommentBlock(
                 Text("回复", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
-        if (replies.isNotEmpty() || canExpand) {
+        if (replies.isNotEmpty() || canExpand || replyFooter != null) {
             Column(
                 Modifier
                     .fillMaxWidth()
@@ -591,8 +642,9 @@ private fun PostCommentBlock(
                     CommentLine(reply, onAuthor, onVideo, onPreview, compact = true, deletion = deletion)
                 }
                 if (canExpand) {
-                    TextButton(onClick = onExpand) { Text("展开更多回复", fontSize = 12.sp) }
+                    TextButton(onClick = onExpand) { Text("展开回复", fontSize = 12.sp) }
                 }
+                replyFooter?.invoke()
             }
         }
     }

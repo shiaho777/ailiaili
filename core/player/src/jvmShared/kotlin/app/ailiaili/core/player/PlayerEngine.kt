@@ -60,12 +60,12 @@ expect class PlayerEngine(preview: Boolean = false) {
      */
     fun setMediaKeyNav(nav: ((Int) -> Unit)?)
 
-    fun play(info: PlayInfo, positionMs: Long = 0, audioOnly: Boolean = false)
+    suspend fun play(info: PlayInfo, positionMs: Long = 0, audioOnly: Boolean = false)
     fun playAudioOnly(positionMs: Long): Boolean
     fun restoreVideo(positionMs: Long)
-    fun failOver(positionMs: Long): Boolean
-    fun playLive(url: String)
-    fun playFiles(videoPath: String, audioPath: String?, positionMs: Long = 0L)
+    suspend fun failOver(positionMs: Long): Boolean
+    suspend fun playLive(url: String)
+    suspend fun playFiles(videoPath: String, audioPath: String?, positionMs: Long = 0L)
     fun release()
 
     /**
