@@ -969,7 +969,7 @@ private fun Route(
             onPop,
             visible = contentVisible,
             onLogin = { onPush(Dest.Login) },
-            onPlay = { ep, seasonTitle, episodes ->
+            onPlay = { ep, seasonTitle, episodes, start ->
                 val queue = episodes.map {
                     app.ailiaili.core.model.QueueItem(
                         bvid = it.bvid,
@@ -986,6 +986,7 @@ private fun Route(
                         cid = ep.cid,
                         aid = ep.aid,
                         epId = ep.epId,
+                        startAtMs = start,
                         title = bangumiPlayTitle(seasonTitle, ep.title, ep.longTitle),
                         cover = ep.cover,
                         durationSec = ep.durationSec,

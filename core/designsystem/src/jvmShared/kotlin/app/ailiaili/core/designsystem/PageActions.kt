@@ -1,5 +1,8 @@
 package app.ailiaili.core.designsystem
 
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -15,6 +18,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+
+suspend fun SnackbarHostState.offerUndo(message: String): Boolean =
+    showSnackbar(message, actionLabel = "撤销", duration = SnackbarDuration.Short) == SnackbarResult.ActionPerformed
 
 val LocalWatchLaterAids = compositionLocalOf<Set<Long>> { emptySet() }
 

@@ -335,8 +335,11 @@ data class VideoItem(
 
 data class WatchLaterMembership(val accountKey: String? = null, val aids: Set<Long> = emptySet())
 
+fun playbackReachedEnd(positionMs: Long, durationMs: Long): Boolean =
+    durationMs > 0 && positionMs >= (durationMs - 15_000).coerceAtLeast(5_000)
+
 fun playbackResumePosition(positionMs: Long, durationMs: Long): Long =
-    positionMs.takeIf { it in 5_000 until (durationMs - 15_000).coerceAtLeast(5_000) } ?: 0L
+    positionMs.takeIf { it >= 5_000 && durationMs > 0 && !playbackReachedEnd(it, durationMs) } ?: 0L
 
 data class HistoryProgress(val fraction: Float?, val label: String)
 

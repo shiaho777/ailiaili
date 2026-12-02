@@ -2,6 +2,7 @@ package app.ailiaili.core.data
 
 import app.ailiaili.core.model.BangumiEpisode
 import app.ailiaili.core.model.VideoItem
+import app.ailiaili.core.model.playbackResumePosition
 import app.ailiaili.core.network.JSONObject
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -14,7 +15,7 @@ data class ResumePlayback(
     val durationMs: Long,
 )
 
-data class PlaybackMark(val positionMs: Long, val updatedAt: Long)
+data class PlaybackMark(val positionMs: Long, val updatedAt: Long, val durationMs: Long = 0)
 
 class PlaybackMemory(private val file: AppFile) {
     private val stored = runCatching {
@@ -30,7 +31,7 @@ class PlaybackMemory(private val file: AppFile) {
         for (episode in episodes) {
             val entry = stored.opt(key(episode.bvid, episode.cid))
             val mark = when (entry) {
-                is JSONObject -> PlaybackMark(entry.optLong("pos", 0), entry.optLong("at", 0))
+                is JSONObject -> PlaybackMark(entry.optLong("pos", 0), entry.optLong("at", 0), entry.optLong("duration", 0))
                 is Number -> PlaybackMark(entry.toLong(), 0)
                 else -> continue
             }
@@ -54,8 +55,10 @@ class PlaybackMemory(private val file: AppFile) {
         if (bvid.isBlank() || cid <= 0 || positionMs < 5_000) return
         val now = System.currentTimeMillis()
         val key = key(bvid, cid)
-        if (read(bvid, cid) != positionMs) {
-            stored.put(key, JSONObject().put("pos", positionMs).put("at", now))
+        val previousDuration = stored.optJSONObject(key)?.optLong("duration", 0) ?: 0L
+        val duration = recent?.durationMs?.takeIf { it > 0 } ?: previousDuration
+        if (read(bvid, cid) != positionMs || duration != previousDuration) {
+            stored.put(key, JSONObject().put("pos", positionMs).put("at", now).put("duration", duration))
             val keys = stored.keys().asSequence().filter { it != ResumeKey }.toList()
             if (keys.size > 40) {
                 keys.sortedBy { stored.optJSONObject(it)?.optLong("at", 0L) ?: 0L }
@@ -65,7 +68,7 @@ class PlaybackMemory(private val file: AppFile) {
             dirty = true
             positionChanges.value++
         }
-        if (recent != null) updateResume(recent)
+        if (recent != null) updateResume(recent, positionMs)
         if (now - lastFlushAt >= 5_000) flush(now)
     }
 
@@ -75,16 +78,29 @@ class PlaybackMemory(private val file: AppFile) {
     }
 
     @Synchronized
-    fun dismiss(bvid: String, cid: Long) {
-        if (clearResume(bvid, cid)) {
-            dismissedMedia = key(bvid, cid)
-            flush()
-        }
+    fun dismiss(bvid: String, cid: Long): ResumePlayback? {
+        val previous = _resume.value ?: return null
+        if (!clearResume(bvid, cid)) return null
+        dismissedMedia = key(bvid, cid)
+        flush()
+        return previous
     }
 
-    private fun updateResume(recent: ResumePlayback) {
+    @Synchronized
+    fun undoDismiss(previous: ResumePlayback): Boolean {
+        val video = previous.video
+        if (_resume.value != null || dismissedMedia != key(video.bvid, video.cid)) return false
+        val position = read(video.bvid, video.cid)
+        if (playbackResumePosition(position, previous.durationMs) == 0L) return false
+        dismissedMedia = null
+        updateResume(previous.copy(positionMs = position))
+        flush()
+        return true
+    }
+
+    private fun updateResume(recent: ResumePlayback, positionMs: Long = recent.positionMs) {
         if (dismissedMedia == key(recent.video.bvid, recent.video.cid)) return
-        if (recent.positionMs !in 5_000 until (recent.durationMs - 5_000)) {
+        if (playbackResumePosition(positionMs, recent.durationMs) == 0L) {
             clearResume(recent.video.bvid, recent.video.cid)
             return
         }
@@ -131,7 +147,7 @@ class PlaybackMemory(private val file: AppFile) {
         val title = optString("title")
         val position = optLong("position", 0L)
         val duration = optLong("duration", 0L)
-        if (bvid.isBlank() || cid <= 0 || title.isBlank() || position !in 5_000 until (duration - 5_000)) return null
+        if (bvid.isBlank() || cid <= 0 || title.isBlank() || playbackResumePosition(position, duration) == 0L) return null
         return ResumePlayback(
             video = VideoItem(
                 bvid = bvid,

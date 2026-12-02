@@ -39,6 +39,9 @@ fun isDesktopShortcutBinding(binding: String): Boolean {
 fun Map<DesktopShortcut, String>.shortcutBinding(action: DesktopShortcut): String =
     getOrElse(action) { action.defaultBinding }
 
+fun Map<DesktopShortcut, String>.shortcutLabel(action: DesktopShortcut): String? =
+    shortcutBinding(action).takeIf(String::isNotBlank)?.let(::shortcutBindingLabel)
+
 fun Map<DesktopShortcut, String>.shortcutConflict(action: DesktopShortcut, binding: String): DesktopShortcut? =
     if (binding.isEmpty()) null else DesktopShortcut.entries.firstOrNull { it != action && shortcutBinding(it) == binding }
 

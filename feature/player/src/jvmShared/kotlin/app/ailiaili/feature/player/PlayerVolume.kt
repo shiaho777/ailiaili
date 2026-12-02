@@ -45,6 +45,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import app.ailiaili.core.designsystem.AliColors
+import app.ailiaili.core.model.DesktopShortcut
 import app.ailiaili.core.designsystem.AliStageIconButton
 import app.ailiaili.core.designsystem.AliStageMenu
 import app.ailiaili.core.designsystem.AliStageSeekBar
@@ -107,9 +108,10 @@ internal fun PlayerVolumeControl(
             },
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            AliStageIconButton(
+            PlayerShortcutButton(
                 volumeIcon(percent),
                 if (percent == 0) "解除静音" else "静音",
+                DesktopShortcut.Mute,
                 onMute,
                 modifier = Modifier.semantics { stateDescription = "$percent%" },
                 overVideo = true,

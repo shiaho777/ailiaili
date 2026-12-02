@@ -15,6 +15,7 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.LinearEasing
 import app.ailiaili.core.designsystem.AliColors
 import app.ailiaili.core.designsystem.AliMaterial
+import app.ailiaili.core.model.DesktopShortcut
 import app.ailiaili.core.designsystem.AliStageIconButton
 import app.ailiaili.core.designsystem.AliStageSeekBar
 import app.ailiaili.core.designsystem.aliMaterial
@@ -436,9 +437,10 @@ internal fun PlayerTransport(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(2.dp),
             ) {
-                AliStageIconButton(
+                PlayerShortcutButton(
                     if (playing) Icons.Filled.Pause else Icons.Filled.PlayArrow,
                     if (playing) "暂停" else "播放",
+                    DesktopShortcut.PlayPause,
                     onTogglePlay,
                     overVideo = true,
                 )
@@ -461,9 +463,10 @@ internal fun PlayerTransport(
                     PlayerChapterMenu(chapters, playhead, chaptersOpen, onChaptersOpen, onSeek)
                 }
                 playbackOptions()
-                AliStageIconButton(
+                PlayerShortcutButton(
                     if (fullscreen) Icons.Filled.FullscreenExit else Icons.Filled.Fullscreen,
                     if (fullscreen) "退出全屏" else "全屏",
+                    DesktopShortcut.Fullscreen,
                     onToggleFullscreen,
                     overVideo = true,
                 )

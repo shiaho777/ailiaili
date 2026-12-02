@@ -4,6 +4,11 @@ Use these notes to prepare [GitHub Releases](https://github.com/shiaho777/ailiai
 
 ## Unreleased branch changes
 
+- Keep the playback queue beside the video on wide screens and open it in a bottom sheet on narrow screens. Selecting from the sidebar keeps it open.
+- Use the same resume range for Home, series, and the player. Show the saved time on the episode button and start the next episode or replay from the beginning.
+- Undo a dismissed Home resume card or a single Watch Later removal. Keep the original list order when undoing.
+- Show the configured desktop key in playback tooltips and the clear-screen menu. Hide key hints for unbound actions.
+
 - Resume a series from local viewing progress, open the next episode near the end, and jump within long seasons. Display episode titles and keep the playback queue chronological when the list is reversed.
 - Keep followed series and film catalogs, pagination and scroll positions separate. Retain results on refresh failure and update the shelf after following or unfollowing a season.
 - Search Watch Later by title, creator or BV ID. Use the filtered list for playback and synchronize its membership across the player and cards. Show available progress and use it to resume a known part when local progress is unavailable.

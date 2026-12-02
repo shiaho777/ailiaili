@@ -62,6 +62,7 @@ import app.ailiaili.core.model.BangumiEpisode
 import app.ailiaili.core.model.formatClock
 import app.ailiaili.core.model.formatSeconds
 import app.ailiaili.core.model.playbackResumePosition
+import app.ailiaili.core.model.playbackReachedEnd
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -126,19 +127,20 @@ class SeasonViewModel(private val seasonId: Long) : ViewModel() {
     }
 }
 
-private data class SeasonPlayback(val episode: BangumiEpisode, val label: String)
+private data class SeasonPlayback(val episode: BangumiEpisode, val label: String, val startAtMs: Long? = null)
 
 private fun chooseSeasonPlayback(episodes: List<BangumiEpisode>, marks: Map<BangumiEpisode, PlaybackMark>): SeasonPlayback? {
     val first = episodes.firstOrNull() ?: return null
-    val last = marks.maxByOrNull { it.value.updatedAt } ?: return SeasonPlayback(first, "播放 · ${first.episodeLabel}")
+    val last = marks.maxByOrNull { it.value.updatedAt } ?: return SeasonPlayback(first, "播放${first.episodeLabel}")
     val episode = last.key
-    val duration = episode.durationSec * 1000L
-    if (duration <= 0 || playbackResumePosition(last.value.positionMs, duration) > 0) {
-        return SeasonPlayback(episode, "继续观看 · ${episode.episodeLabel}")
-    }
+    val mark = last.value
+    val duration = episode.durationSec.takeIf { it > 0 }?.times(1000L) ?: mark.durationMs
+    val resume = playbackResumePosition(mark.positionMs, duration)
+    if (resume > 0) return SeasonPlayback(episode, "继续${episode.episodeLabel} · ${formatClock(resume)}", resume)
+    if (!playbackReachedEnd(mark.positionMs, duration)) return SeasonPlayback(episode, "播放${episode.episodeLabel}")
     val next = episodes.getOrNull(episodes.indexOf(episode) + 1)
-    return if (next == null) SeasonPlayback(episode, "重播 · ${episode.episodeLabel}")
-    else SeasonPlayback(next, "接着看 · ${next.episodeLabel}")
+    return if (next == null) SeasonPlayback(episode, "重播${episode.episodeLabel}", 0L)
+    else SeasonPlayback(next, "播放${next.episodeLabel}", 0L)
 }
 
 private val BangumiEpisode.episodeLabel: String
@@ -153,7 +155,7 @@ fun SeasonRoute(
     seasonId: Long,
     title: String,
     onBack: () -> Unit,
-    onPlay: (BangumiEpisode, String, List<BangumiEpisode>) -> Unit,
+    onPlay: (BangumiEpisode, String, List<BangumiEpisode>, Long?) -> Unit,
     onLogin: () -> Unit = {},
     visible: Boolean = true,
     vm: SeasonViewModel = accountViewModel(key = "season-$seasonId") { SeasonViewModel(seasonId) },
@@ -218,7 +220,7 @@ fun SeasonRoute(
                 LazyColumn(Modifier.fillMaxSize().smoothWheelScroll(state, LocalWheelSpeed.current), state = state,
                     contentPadding = PaddingValues(bottom = 24.dp)) {
                     item(key = "header") {
-                        SeasonHeader(detail, playback?.label.orEmpty(), playback?.let { { onPlay(it.episode, detail.title, episodes) } })
+                        SeasonHeader(detail, playback?.label.orEmpty(), playback?.let { { onPlay(it.episode, detail.title, episodes, it.startAtMs) } })
                     }
                     if (episodes.isEmpty()) item(key = "empty") { AliStageNotice("暂无选集", null, Icons.Filled.PlayArrow) }
                     else stickyHeader(key = "episodes") {
@@ -249,13 +251,13 @@ fun SeasonRoute(
                     }
                     items(ordered, key = { "${it.epId}-${it.bvid}-${it.cid}" }) { ep ->
                         val mark = marks[ep]
-                        val duration = ep.durationSec * 1000L
+                        val duration = ep.durationSec.takeIf { it > 0 }?.times(1000L) ?: mark?.durationMs ?: 0L
                         val progress = mark?.takeIf { duration > 0 }?.let { (it.positionMs.toFloat() / duration).coerceIn(0f, 1f) }
                         val label = ep.episodeLabel
                         VideoListRow(
                             title = ep.longTitle.ifBlank { label },
                             cover = ep.cover,
-                            onClick = { onPlay(ep, detail.title, episodes) },
+                            onClick = { onPlay(ep, detail.title, episodes, null) },
                             modifier = Modifier.withItemMotion { animateItem() }.padding(horizontal = 4.dp),
                             coverWidth = 88.dp, coverPlaceholder = false, panel = false, videoActions = false,
                             selected = marks.isNotEmpty() && playback?.episode == ep,
@@ -266,7 +268,7 @@ fun SeasonRoute(
                                     label.takeIf { ep.longTitle.isNotBlank() && label != ep.longTitle },
                                     formatSeconds(ep.durationSec).takeIf { ep.cover.isBlank() && ep.durationSec > 0 },
                                     mark?.let {
-                                        if (progress == 1f) "已看完" else "已看 ${formatClock(it.positionMs)}"
+                                        if (playbackReachedEnd(it.positionMs, duration)) "已看完" else "已看 ${formatClock(it.positionMs)}"
                                     },
                                     "最新".takeIf { ep.epId > 0 && ep.epId == detail.latestEpisodeId },
                                 )

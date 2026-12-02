@@ -30,6 +30,7 @@ import app.ailiaili.core.designsystem.shortcutChord
 import app.ailiaili.core.model.DesktopShortcut
 import app.ailiaili.core.model.isDesktopShortcutBinding
 import app.ailiaili.core.model.shortcutBinding
+import app.ailiaili.core.model.shortcutLabel
 import app.ailiaili.core.model.shortcutBindingLabel
 import app.ailiaili.core.model.shortcutConflict
 
@@ -53,7 +54,7 @@ internal fun ShortcutSettings(
                 onClick = { editing = action },
                 trailing = {
                     Text(
-                        shortcutBindingLabel(bindings.shortcutBinding(action)),
+                        bindings.shortcutLabel(action) ?: "未设置",
                         color = MaterialTheme.colorScheme.primary,
                         style = MaterialTheme.typography.labelLarge,
                     )

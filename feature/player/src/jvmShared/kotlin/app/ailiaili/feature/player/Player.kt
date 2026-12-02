@@ -4,8 +4,7 @@ import app.ailiaili.core.designsystem.CommentComposer
 import app.ailiaili.core.designsystem.rememberCommentComposerFocus
 import androidx.compose.ui.backhandler.BackHandler
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
+import app.ailiaili.core.designsystem.AliStageSheet
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -191,8 +190,7 @@ import app.ailiaili.core.designsystem.metricToneColor
 import app.ailiaili.core.designsystem.rememberCommentDeletion
 import app.ailiaili.core.designsystem.desktopShortcut
 import app.ailiaili.core.model.DesktopShortcut
-import app.ailiaili.core.model.shortcutBinding
-import app.ailiaili.core.model.shortcutBindingLabel
+import app.ailiaili.core.model.shortcutLabel
 import app.ailiaili.core.designsystem.smoothWheelScroll
 import app.ailiaili.core.designsystem.visibleComments
 import app.ailiaili.core.network.CdnPicker
@@ -879,6 +877,7 @@ fun PlayerRoute(
             app.ailiaili.core.data.inPip() -> Unit
             miniPlayer -> miniPlayer = false
             controlsLocked -> unlockControls()
+            queuePanelOpen -> queuePanelOpen = false
             commentsFullscreen -> commentsFullscreen = false
             fullscreen -> fullscreen = false
             else -> leavePlayer()
@@ -1324,20 +1323,24 @@ fun PlayerRoute(
     }
 
     /** 队列条目换片：带番剧集号的走 PGC，普通条目走 UGC；详情失败用种子兜底。 */
-    fun openQueueItem(item: app.ailiaili.core.model.QueueItem) {
+    fun openQueueItem(item: app.ailiaili.core.model.QueueItem, index: Int? = null) {
         nextPlayback = null
         selectionJob?.cancel()
         selectionJob = scope.launch {
             val next = AppGraph.repo.video(item.bvid).getOrNull()
+            if (!isActive) return@launch
             if (next != null) {
+                if (index != null) curQueueIndex = index
                 applyDetail(next.copy(cid = item.cid.takeIf { it > 0 } ?: next.cid), epId = item.epId)
             } else {
                 val cid = item.cid.takeIf { it > 0 }
                     ?: AppGraph.repo.pages(item.bvid).getOrNull()?.firstOrNull()?.cid
                     ?: 0L
+                if (!isActive) return@launch
                 if (cid <= 0) {
-                    error = "这一条暂时打不开"
+                    toast = "这一条暂时打不开"
                 } else {
+                    if (index != null) curQueueIndex = index
                     applyDetail(
                         fallbackDetail(
                             bvid = item.bvid,
@@ -1385,10 +1388,7 @@ fun PlayerRoute(
         nextPlayback = null
         when (next) {
             is NextPlayback.Part -> openPart(next.part)
-            is NextPlayback.Queue -> {
-                curQueueIndex = next.index
-                openQueueItem(next.item)
-            }
+            is NextPlayback.Queue -> openQueueItem(next.item, next.index)
             is NextPlayback.Collection -> openEpisode(next.episode)
             is NextPlayback.Related -> {
                 relatedIndex = next.index
@@ -1415,8 +1415,7 @@ fun PlayerRoute(
             if (playQueue.isNotEmpty()) {
                 val idx = (curQueueIndex + delta).coerceIn(0, playQueue.size - 1)
                 if (idx != curQueueIndex) {
-                    curQueueIndex = idx
-                    openQueueItem(playQueue[idx])
+                    openQueueItem(playQueue[idx], idx)
                 }
                 return@setMediaKeyNav
             }
@@ -1640,7 +1639,7 @@ fun PlayerRoute(
 
     val menusOpen = qualityOpen || speedOpen || audioOpen || volumeMenuOpen ||
         dmBarOpen || subtitleOpen || sleepOpen || abOpen || chaptersOpen || playbackOptionsOpen ||
-        playbackInfoOpen || scaleOpen || danmakuSettingsOpen || cacheOpen || queuePanelOpen
+        playbackInfoOpen || scaleOpen || danmakuSettingsOpen || cacheOpen || (queuePanelOpen && !form.splitPlayer)
     val usingControls = scrubbing || volumeDragging || menusOpen ||
         (keyboardMode && (topControlFocused || bottomControlFocused))
     LaunchedEffect(chrome, playing, controlsLocked, usingControls, pointerOverChrome) {
@@ -1768,6 +1767,7 @@ fun PlayerRoute(
     val cover = local?.cover ?: detail?.pic?.ifBlank { null } ?: seedCover
     val showPoster = cover.isNotBlank() && info == null && local == null && liveRoom == null
     val scroll = rememberScrollState()
+    LaunchedEffect(panel, commentsFullscreen, detail?.bvid) { scroll.scrollTo(0) }
     LaunchedEffect(bvid) { scroll.scrollTo(0) }
     val stageRatio = run {
         val w = info?.width ?: 0
@@ -1851,10 +1851,8 @@ fun PlayerRoute(
         }
     }
 
-    fun shortcutHint(action: DesktopShortcut): String {
-        val binding = if (desktop) settings.desktopShortcuts.shortcutBinding(action) else action.defaultBinding
-        return if (binding.isBlank()) "" else "（${shortcutBindingLabel(binding)}）"
-    }
+    fun shortcutHint(action: DesktopShortcut): String =
+        if (desktop) settings.desktopShortcuts.shortcutLabel(action)?.let { "（$it）" }.orEmpty() else ""
 
     fun handlePlayerKey(event: KeyEvent): Boolean {
         if (event.type == KeyEventType.KeyUp && event.key == heldSeekKey) {
@@ -1874,6 +1872,7 @@ fun PlayerRoute(
         if (event.key == Key.Escape && bare) {
             when {
                 miniPlayer -> toggleMiniPlayer()
+                queuePanelOpen -> queuePanelOpen = false
                 commentsFullscreen -> commentsFullscreen = false
                 fullscreen -> fullscreen = false
                 else -> leavePlayer()
@@ -2487,14 +2486,20 @@ fun PlayerRoute(
             ) {
                 PlayerTopControls(
                     title = title.takeIf { fullscreen && !compactChrome },
-                    onBack = { if (fullscreen) fullscreen = false else leavePlayer() },
+                    onBack = {
+                        when {
+                            queuePanelOpen -> queuePanelOpen = false
+                            fullscreen -> fullscreen = false
+                            else -> leavePlayer()
+                        }
+                    },
                     modifier = if (fullscreen) Modifier.statusBarsPadding() else Modifier,
                     playbackHistory = playbackHistory,
                     trailing = {
                         if (desktop && !fullscreen && !listening) {
-                            AliStageIconButton(
+                            PlayerShortcutButton(
                                 Icons.Filled.PictureInPictureAlt,
-                                "置顶小窗播放",
+                                "置顶小窗播放", DesktopShortcut.MiniPlayer,
                                 onClick = ::toggleMiniPlayer,
                                 overVideo = true,
                             )
@@ -2506,6 +2511,7 @@ fun PlayerRoute(
                                 onClick = {
                                     commentsFullscreen = !commentsFullscreen
                                     if (commentsFullscreen) {
+                                        queuePanelOpen = false
                                         panel = "comments"
                                         chrome = true
                                     }
@@ -2666,7 +2672,7 @@ fun PlayerRoute(
                             }
                         }
                     }
-                    AliStageIconButton(
+                    PlayerShortcutButton(
                         when {
                             clearScreen -> Icons.Filled.CenterFocusStrong
                             settings.danmakuEnabled -> Icons.Filled.ClosedCaption
@@ -2677,6 +2683,7 @@ fun PlayerRoute(
                             settings.danmakuEnabled -> "关闭弹幕"
                             else -> "打开弹幕"
                         },
+                        shortcut = if (clearScreen) DesktopShortcut.ClearScreen else DesktopShortcut.Danmaku,
                         onClick = ::toggleDanmaku,
                         selected = clearScreen || settings.danmakuEnabled,
                         overVideo = true,
@@ -2693,7 +2700,10 @@ fun PlayerRoute(
                     if (playQueue.size > 1) {
                         PlayerControlLabel(
                             "${if (seasonQueue) "选集" else "队列"} ${curQueueIndex + 1}/${playQueue.size}",
-                            { queuePanelOpen = true },
+                            {
+                                queuePanelOpen = !queuePanelOpen
+                                if (queuePanelOpen) commentsFullscreen = false
+                            },
                             active = queuePanelOpen,
                         )
                     }
@@ -2755,10 +2765,11 @@ fun PlayerRoute(
                                 overVideo = true,
                             )
                             AliStageMenu(expanded = playbackOptionsOpen, onDismissRequest = { playbackOptionsOpen = false }) {
+                                val clearKey = settings.desktopShortcuts.shortcutLabel(DesktopShortcut.ClearScreen)
                                 DropdownMenuItem(
                                     text = { Text(if (clearScreen) "关闭清屏模式" else "清屏模式") },
                                     leadingIcon = { Icon(Icons.Filled.CenterFocusStrong, null) },
-                                    trailingIcon = if (desktop) ({ Text("G", style = MaterialTheme.typography.labelMedium) }) else null,
+                                    trailingIcon = if (desktop && clearKey != null) ({ Text(clearKey, style = MaterialTheme.typography.labelMedium) }) else null,
                                     onClick = {
                                         playbackOptionsOpen = false
                                         toggleClearScreen()
@@ -3081,7 +3092,6 @@ fun PlayerRoute(
                 panel == "comments" -> "comments"
                 else -> "intro"
             }
-            LaunchedEffect(shown, commentsFullscreen) { scroll.scrollTo(0) }
             Column(modifier.imePadding()) {
                 if (liveRoom == null && local == null && !commentsFullscreen) {
                     BiliContentTabs(
@@ -3809,10 +3819,25 @@ fun PlayerRoute(
             }
             }
         }
+        @Composable
+        fun Queue(modifier: Modifier) {
+            PlayerQueue(playQueue, curQueueIndex, seasonQueue, onSelect = { index ->
+                if (!form.splitPlayer) queuePanelOpen = false
+                if (index != curQueueIndex) openQueueItem(playQueue[index], index)
+            }, onClose = { queuePanelOpen = false }, modifier = modifier)
+        }
         Box(Modifier.fillMaxSize()) {
             when {
                 fullscreen -> BoxWithConstraints(Modifier.fillMaxSize()) {
-                    Stage(Modifier.fillMaxSize())
+                    val queueWidth = (maxWidth * .33f).coerceAtMost(420.dp)
+                    Row(Modifier.fillMaxSize()) {
+                        Stage(Modifier.weight(1f).fillMaxHeight())
+                        if (queuePanelOpen && form.splitPlayer) {
+                            Surface(Modifier.width(queueWidth).fillMaxHeight()) {
+                                Queue(Modifier.fillMaxSize())
+                            }
+                        }
+                    }
                     if (commentsFullscreen) {
                         Surface(
                             modifier = Modifier.align(Alignment.CenterEnd).fillMaxHeight().widthIn(max = 480.dp)
@@ -3841,7 +3866,8 @@ fun PlayerRoute(
                         color = Color.Transparent,
                         contentColor = MaterialTheme.colorScheme.onSurface,
                     ) {
-                        if (detailsReady) Details(Modifier.fillMaxSize())
+                        if (queuePanelOpen) Queue(Modifier.fillMaxSize())
+                        else if (detailsReady) Details(Modifier.fillMaxSize())
                     }
                 }
                 else -> Column(Modifier.fillMaxSize()) {
@@ -3852,65 +3878,10 @@ fun PlayerRoute(
             }
             SnackbarHost(downloadFeedback, Modifier.align(Alignment.BottomCenter).widthIn(max = 560.dp))
         }
-        if (queuePanelOpen && playQueue.size > 1) {
-            AliStageDialog(
-                onDismissRequest = { queuePanelOpen = false },
-                title = { Text(if (seasonQueue) "选集 · ${playQueue.size} 集" else "播放队列 · ${playQueue.size} 条") },
-                text = {
-                    val queueScroll = androidx.compose.foundation.lazy.rememberLazyListState(initialFirstVisibleItemIndex = (curQueueIndex - 1).coerceAtLeast(0))
-                    LazyColumn(
-                        Modifier.height(360.dp).smoothWheelScroll(queueScroll, LocalWheelSpeed.current),
-                        state = queueScroll,
-                        verticalArrangement = Arrangement.spacedBy(2.dp),
-                    ) {
-                        itemsIndexed(playQueue) { index, item ->
-                            val current = index == curQueueIndex
-                            Row(
-                                Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .background(
-                                        if (current) MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)
-                                        else Color.Transparent,
-                                    )
-                                    .clickable {
-                                        queuePanelOpen = false
-                                        if (!current) {
-                                            curQueueIndex = index
-                                            openQueueItem(item)
-                                        }
-                                    }
-                                    .padding(horizontal = 10.dp, vertical = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                Text(
-                                    "${index + 1}",
-                                    color = if (current) MaterialTheme.colorScheme.primary
-                                    else MaterialTheme.colorScheme.onSurfaceVariant,
-                                    fontSize = 12.sp,
-                                    modifier = Modifier.width(24.dp),
-                                )
-                                Text(
-                                    item.title.ifBlank { item.bvid },
-                                    modifier = Modifier.weight(1f),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    fontSize = 13.sp,
-                                    color = if (current) MaterialTheme.colorScheme.primary
-                                    else MaterialTheme.colorScheme.onSurface,
-                                )
-                                if (current) {
-                                    Text("播放中", color = MaterialTheme.colorScheme.primary, fontSize = 11.sp)
-                                }
-                            }
-                        }
-                    }
-                },
-                confirmButton = {
-                    TextButton(onClick = { queuePanelOpen = false }) { Text("关闭") }
-                },
-            )
+        if (queuePanelOpen && !form.splitPlayer && !inPip) {
+            AliStageSheet(onDismissRequest = { queuePanelOpen = false }) {
+                Queue(Modifier.fillMaxWidth().fillMaxHeight(.72f))
+            }
         }
         if (cacheOpen) {
             detail?.let { source ->

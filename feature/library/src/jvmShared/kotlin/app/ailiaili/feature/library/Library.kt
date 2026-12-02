@@ -45,6 +45,10 @@ import app.ailiaili.core.designsystem.MetricTone
 import app.ailiaili.core.designsystem.smoothWheelScroll
 import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.material.icons.Icons
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.runtime.DisposableEffect
+import app.ailiaili.core.designsystem.offerUndo
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.key
@@ -753,9 +757,18 @@ fun WatchLaterRoute(
     var confirmClear by remember(vm) { mutableStateOf(false) }
     var searching by rememberSaveable(session.accountKey) { mutableStateOf(false) }
     var query by rememberSaveable(session.accountKey) { mutableStateOf("") }
-    val available = app.ailiaili.core.designsystem.rememberFilteredVideos(vm.items)
-    val unfilteredList = key(session.accountKey) { rememberLazyListState() }
+    val owner = session.accountKey
+    val feedback = remember(vm) { SnackbarHostState() }
+    var staged by remember(vm) { mutableStateOf<VideoItem?>(null) }
+    var restoreScroll by remember(vm) { mutableStateOf<(() -> Unit)?>(null) }
+    val remaining = remember(vm.items, staged) {
+        val hidden = staged?.stableKey
+        if (hidden == null) vm.items else vm.items.filterNot { it.stableKey == hidden }
+    }
+    val available = app.ailiaili.core.designsystem.rememberFilteredVideos(remaining)
+    val unfilteredList = key(owner) { rememberLazyListState() }
     val keyword = query.trim()
+    val list = if (keyword.isEmpty()) unfilteredList else key(owner, keyword) { rememberLazyListState() }
     val shown = remember(available, keyword) {
         if (keyword.isEmpty()) available else available.filter {
             it.title.contains(keyword, true) || it.author.contains(keyword, true) || it.bvid.contains(keyword, true)
@@ -776,11 +789,50 @@ fun WatchLaterRoute(
             else -> onBack()
         }
     }
-    fun remove(item: VideoItem) {
+    fun delete(item: VideoItem) {
+        if (AppGraph.repo.session.value.accountKey != owner) return
         vm.delete(item) {
-            if (item.aid > 0) AppGraph.repo.removeWatchLater(item.aid)
+            if (AppGraph.repo.session.value.accountKey != owner) Result.failure(IllegalStateException("账号已切换"))
+            else if (item.aid > 0) AppGraph.repo.removeWatchLater(item.aid)
             else Result.failure(IllegalStateException("这条内容不能移出"))
         }
+    }
+    fun commitRemoval() {
+        val item = staged ?: return
+        staged = null
+        restoreScroll = null
+        delete(item)
+    }
+    fun remove(item: VideoItem) {
+        if (vm.clearing) return
+        if (item.aid <= 0) {
+            QuickActions.showToast("这条内容不能移出")
+            return
+        }
+        commitRemoval()
+        val index = list.firstVisibleItemIndex
+        val offset = list.firstVisibleItemScrollOffset
+        if (shown.getOrNull(index)?.stableKey == item.stableKey) {
+            val nextKey = shown.getOrNull(index + 1)?.stableKey
+            restoreScroll = {
+                val top = list.layoutInfo.visibleItemsInfo.firstOrNull()?.key
+                if (top == null || top == nextKey || top == item.stableKey) list.requestScrollToItem(index, offset)
+            }
+        }
+        staged = item
+    }
+    DisposableEffect(vm, visible) {
+        onDispose { commitRemoval() }
+    }
+    LaunchedEffect(vm, staged) {
+        val item = staged ?: return@LaunchedEffect
+        val undo = feedback.offerUndo("已移出稍后再看")
+        if (staged != item) return@LaunchedEffect
+        if (undo) {
+            staged = null
+            restoreScroll?.invoke()
+            restoreScroll = null
+        } else commitRemoval()
     }
     BackHandler(enabled = visible && (editing || searching), onBack = ::back)
     if (confirmClear) {
@@ -798,7 +850,7 @@ fun WatchLaterRoute(
             dismissButton = { TextButton(onClick = { confirmClear = false }) { Text("取消") } },
         )
     }
-    Scaffold(topBar = {
+    Scaffold(snackbarHost = { SnackbarHost(feedback) }, topBar = {
         BackTitle("稍后再看", ::back) {
             if (!editing && (available.isNotEmpty() || searching)) {
                 AliStageIconButton(Icons.Filled.Search, if (searching) "收起搜索" else "搜索稍后再看",
@@ -818,10 +870,11 @@ fun WatchLaterRoute(
                 onEdit = { if (editing) finishEditing() else editing = true },
                 onSelect = { picked = it },
                 onDelete = {
-                    shown.filter { it.stableKey in picked }.forEach(::remove)
+                    val selected = shown.filter { it.stableKey in picked }
+                    if (selected.size == 1) remove(selected.single()) else selected.forEach(::delete)
                     picked = emptySet()
                 },
-                onClear = if (keyword.isEmpty() && !ContentFilter.active && !vm.removing && !vm.clearing) {
+                onClear = if (keyword.isEmpty() && !ContentFilter.active && !vm.removing && !vm.clearing && staged == null) {
                     { confirmClear = true }
                 } else null,
                 play = {
@@ -836,13 +889,12 @@ fun WatchLaterRoute(
                 TextButton(onClick = vm::reload) { Text("刷新失败，点此重试") }
             }
             LoadBox(vm.loading || vm.clearing || (vm.removing && vm.items.isEmpty()), vm.error,
-                vm.items.isEmpty(), "稍后再看是空的", vm::reload) {
+                remaining.isEmpty(), "稍后再看是空的", vm::reload) {
                 when {
                     available.isEmpty() -> FilteredEmptyState(manageFilters)
                     shown.isEmpty() -> BiliEmptyState("没有匹配的视频", modifier = Modifier.fillMaxSize(),
                         action = { TextButton(onClick = { query = "" }) { Text("清除搜索") } })
-                    else -> androidx.compose.runtime.key(keyword) {
-                        val list = if (keyword.isEmpty()) unfilteredList else rememberLazyListState()
+                    else -> {
                         LazyColumn(state = list, modifier = Modifier.fillMaxSize()
                             .smoothWheelScroll(list, app.ailiaili.core.designsystem.LocalWheelSpeed.current),
                             contentPadding = PaddingValues(vertical = 4.dp)) {

@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Message
@@ -32,7 +33,10 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.mutableIntStateOf
+import app.ailiaili.core.designsystem.offerUndo
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -105,6 +109,15 @@ fun HomeRoute(
 
     val reducedMotion = LocalAliReducedMotion.current
     val navBottom = shellBottomClearance()
+    val removalFeedback = remember(account) { SnackbarHostState() }
+    fun dismissResume(playback: ResumePlayback, onRestored: () -> Unit) {
+        val memory = AppGraph.playbackMemory
+        val removed = memory.dismiss(playback.video.bvid, playback.video.cid) ?: return
+        removalFeedback.currentSnackbarData?.dismiss()
+        scope.launch {
+            if (removalFeedback.offerUndo("已移出继续观看") && memory.undoDismiss(removed)) onRestored()
+        }
+    }
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
             BiliPageHeader(
@@ -166,14 +179,19 @@ fun HomeRoute(
             }
             val shown = app.ailiaili.core.designsystem.rememberFilteredVideos(feed.items)
             val resume by AppGraph.playbackMemory.resume.collectAsState()
-            val resumeCard: (@Composable () -> Unit)? = resume
+            val resumeCard: (@Composable (LazyGridState?) -> Unit)? = resume
                 ?.takeIf { vm.tab == HomeTab.Recommend && ContentFilter.allows(it.video) }
                 ?.let { playback ->
-                    {
+                    { grid ->
                         HomeResumeCard(
                             playback,
                             onResume = { onResume(playback) },
-                            onDismiss = { AppGraph.playbackMemory.dismiss(playback.video.bvid, playback.video.cid) },
+                            onDismiss = {
+                                val offset = grid?.firstVisibleItemScrollOffset ?: 0
+                                dismissResume(playback) {
+                                    if (grid != null && grid.firstVisibleItemIndex == 0) grid.requestScrollToItem(0, offset)
+                                }
+                            },
                         )
                     }
                 }
@@ -204,7 +222,7 @@ fun HomeRoute(
                 }
             }
             if (shown.isEmpty() && resumeCard != null) {
-                Box(Modifier.padding(horizontal = 12.dp, vertical = 4.dp)) { resumeCard() }
+                Box(Modifier.padding(horizontal = 12.dp, vertical = 4.dp)) { resumeCard(null) }
             }
             PullToRefreshBox(
                 isRefreshing = feed.refreshing && feed.items.isNotEmpty(),
@@ -238,7 +256,7 @@ fun HomeRoute(
                                 contentPadding = PaddingValues(12.dp, 4.dp, 12.dp, 64.dp + navBottom),
                                 onDislike = if (vm.tab == HomeTab.Recommend) vm::dismiss else null,
                                 footer = footer,
-                                header = resumeCard,
+                                header = resumeCard?.let { card -> { card(grid) } },
                             )
                             if (away) {
                                 BiliFloatButton(
@@ -253,5 +271,6 @@ fun HomeRoute(
                 }
             }
         }
+        SnackbarHost(removalFeedback, Modifier.align(Alignment.BottomCenter).padding(bottom = navBottom))
     }
 }
