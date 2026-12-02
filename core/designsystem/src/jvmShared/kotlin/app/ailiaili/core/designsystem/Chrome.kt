@@ -333,6 +333,7 @@ fun BiliHeaderAction(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     showLabel: Boolean = false,
+    tonal: Boolean = true,
 ) {
     val haptic = LocalHapticFeedback.current
     val activate = {
@@ -347,7 +348,7 @@ fun BiliHeaderAction(
     Row(
         modifier.heightIn(min = BiliToolbarControlHeight)
             .biliPressScale(interaction)
-            .aliMaterial(AliMaterial.Inset, MaterialTheme.shapes.small)
+            .then(if (tonal) Modifier.aliMaterial(AliMaterial.Inset, MaterialTheme.shapes.small) else Modifier.clip(MaterialTheme.shapes.small))
             .aliControlFeedback(interaction)
             .clickable(interaction, indication = null, enabled = enabled, role = Role.Button, onClick = activate)
             .padding(horizontal = 13.dp, vertical = 6.dp),

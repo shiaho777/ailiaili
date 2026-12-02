@@ -4,6 +4,8 @@ enum class HostKind { Android, Desktop }
 
 expect fun hostKind(): HostKind
 
+expect val searchShortcutHint: String?
+
 fun isDesktopHost(): Boolean = hostKind() == HostKind.Desktop
 
 expect fun canControlBrightness(): Boolean

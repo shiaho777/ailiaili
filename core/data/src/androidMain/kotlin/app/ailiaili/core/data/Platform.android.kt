@@ -52,6 +52,8 @@ actual fun registerPipPlayback(check: (() -> Boolean)?) {
 
 actual fun hostKind(): HostKind = HostKind.Android
 
+actual val searchShortcutHint: String? = null
+
 actual fun canControlBrightness(): Boolean = true
 
 actual fun canFollowSystemAccent(): Boolean = Build.VERSION.SDK_INT >= 31

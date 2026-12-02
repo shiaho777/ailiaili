@@ -4,6 +4,8 @@ Use these notes to prepare [GitHub Releases](https://github.com/shiaho777/ailiai
 
 ## Unreleased branch changes
 
+- Organize the Home header into a search toolbar and an underlined channel row. Show the search shortcut on wide desktop windows and put secondary actions in the menu on narrow screens.
+
 - Keep the playback queue beside the video on wide screens and open it in a bottom sheet on narrow screens. Selecting from the sidebar keeps it open.
 - Use the same resume range for Home, series, and the player. Show the saved time on the episode button and start the next episode or replay from the beginning.
 - Undo a dismissed Home resume card or a single Watch Later removal. Keep the original list order when undoing.

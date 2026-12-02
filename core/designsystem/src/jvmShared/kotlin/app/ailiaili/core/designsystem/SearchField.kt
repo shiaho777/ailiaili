@@ -1,5 +1,6 @@
 package app.ailiaili.core.designsystem
 
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -45,6 +46,7 @@ fun BiliSearchEntry(
     placeholder: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    shortcutHint: String? = null,
 ) {
     val foreground = MaterialTheme.colorScheme.onSurfaceVariant
     val interaction = remember { MutableInteractionSource() }
@@ -73,6 +75,11 @@ fun BiliSearchEntry(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
+        if (shortcutHint != null) {
+            Text(shortcutHint, Modifier.border(1.dp, MaterialTheme.colorScheme.outlineVariant, MaterialTheme.shapes.extraSmall)
+                .padding(horizontal = 6.dp, vertical = 1.dp), color = foreground,
+                style = MaterialTheme.typography.labelSmall, maxLines = 1)
+        }
     }
 }
 

@@ -22,6 +22,8 @@ object DesktopHost {
 
 actual fun hostKind(): HostKind = HostKind.Desktop
 
+actual val searchShortcutHint: String? = if (System.getProperty("os.name").orEmpty().startsWith("Mac", true)) "⌘ K" else "Ctrl K"
+
 actual fun canControlBrightness(): Boolean = false
 
 actual fun canFollowSystemAccent(): Boolean = false

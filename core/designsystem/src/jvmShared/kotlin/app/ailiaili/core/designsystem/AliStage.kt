@@ -119,6 +119,7 @@ fun AliStageTabs(
     modifier: Modifier = Modifier,
     onMedia: Boolean = false,
     floating: Boolean = false,
+    underline: Boolean = false,
 ) {
     if (labels.isEmpty()) return
     val colors = MaterialTheme.colorScheme
@@ -131,7 +132,11 @@ fun AliStageTabs(
         label = "stage-tab-position",
     )
     val selection = if (onMedia) lerp(AliColors.StagePanel, aliPlaybackAccent(), .20f) else colors.primaryContainer
-    val selectedInk = if (onMedia) AliColors.StageInk else colors.onPrimaryContainer
+    val selectedInk = when {
+        onMedia -> AliColors.StageInk
+        underline -> colors.onSurface
+        else -> colors.onPrimaryContainer
+    }
     val labelInk = if (onMedia) AliColors.StageMuted else colors.onSurfaceVariant
     val material = when {
         onMedia -> AliMaterial.Playback
@@ -140,13 +145,13 @@ fun AliStageTabs(
     }
     Row(
         modifier
-            .padding(vertical = 3.dp)
+            .padding(vertical = if (underline) 0.dp else 3.dp)
             .then(
                 if (floating || onMedia) Modifier.aliMaterial(
                     material, MaterialTheme.shapes.medium,
                 ) else Modifier,
             )
-            .padding(horizontal = if (floating || onMedia) 4.dp else 0.dp, vertical = 2.dp)
+            .padding(horizontal = if (floating || onMedia) 4.dp else 0.dp, vertical = if (underline) 0.dp else 2.dp)
             .drawWithCache {
                 val segment = size.width / labels.size
                 val inset = 3.dp.toPx()
@@ -154,8 +159,13 @@ fun AliStageTabs(
                 val radius = CornerRadius(14.dp.toPx())
                 onDrawBehind {
                     if (selected in labels.indices) {
-                        val x = position.value.coerceIn(0f, labels.lastIndex.toFloat()) * segment + inset
-                        drawRoundRect(selection, Offset(x, inset), highlightSize, radius)
+                        val x = position.value.coerceIn(0f, labels.lastIndex.toFloat()) * segment
+                        if (underline) {
+                            val width = 22.dp.toPx().coerceAtMost(segment)
+                            val height = 3.dp.toPx()
+                            drawRoundRect(colors.primary, Offset(x + (segment - width) / 2, size.height - height),
+                                Size(width, height), CornerRadius(height / 2))
+                        } else drawRoundRect(selection, Offset(x + inset, inset), highlightSize, radius)
                     }
                 }
             }
@@ -167,7 +177,7 @@ fun AliStageTabs(
             val interaction = remember { MutableInteractionSource() }
             Box(
                 Modifier.weight(1f).heightIn(min = 44.dp).clip(MaterialTheme.shapes.small)
-                    .aliControlFeedback(interaction, focusColor = if (onMedia) aliPlaybackAccent() else colors.primary)
+                    .aliControlFeedback(interaction, leadingMark = underline, focusColor = if (onMedia) aliPlaybackAccent() else colors.primary)
                     .selectable(active, interaction, indication = null, role = Role.Tab) {
                         if (!active) haptic.performHapticFeedback(HapticFeedbackType.SegmentTick)
                         onSelect(index)
@@ -179,7 +189,7 @@ fun AliStageTabs(
                     label,
                     modifier = Modifier.biliPressScale(interaction, .96f),
                     color = if (active) selectedInk else labelInk,
-                    style = MaterialTheme.typography.labelLarge,
+                    style = if (underline) MaterialTheme.typography.titleSmall else MaterialTheme.typography.labelLarge,
                     fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,

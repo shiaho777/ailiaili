@@ -1,7 +1,5 @@
 package app.ailiaili.feature.home
 
-import androidx.compose.foundation.layout.widthIn
-import app.ailiaili.core.designsystem.AliStageIconButton
 import app.ailiaili.core.designsystem.AliStagePanel
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -12,16 +10,12 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Message
 import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.KeyboardArrowUp
-import androidx.compose.material.icons.filled.PlayCircle
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -48,12 +42,10 @@ import app.ailiaili.core.data.ResumePlayback
 import app.ailiaili.core.designsystem.BiliEmptyState
 import app.ailiaili.core.designsystem.BiliFilterChip
 import app.ailiaili.core.designsystem.BiliFloatButton
-import app.ailiaili.core.designsystem.BiliHeaderAction
 import app.ailiaili.core.designsystem.BiliPaginationFooter
 import app.ailiaili.core.designsystem.ContentFilter
 import app.ailiaili.core.designsystem.rememberContentFilterEditor
 import app.ailiaili.core.designsystem.FilterAutoLoad
-import app.ailiaili.core.designsystem.BiliPageHeader
 import app.ailiaili.core.designsystem.LocalAliReducedMotion
 import app.ailiaili.core.designsystem.LoadBox
 import app.ailiaili.core.designsystem.shellBottomClearance
@@ -120,37 +112,11 @@ fun HomeRoute(
     }
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
-            BiliPageHeader(
-                title = "首页",
-                actions = {
-                    BiliHeaderAction(Icons.Filled.PlayCircle, "片流", onClick = { onImmersive(true) }, showLabel = true)
-                    BiliHeaderAction(Icons.Filled.Refresh, "刷新", onClick = vm::refresh, enabled = !feed.loading)
-                    androidx.compose.material3.BadgedBox(
-                        badge = {
-                            if (unread > 0) androidx.compose.material3.Badge {
-                                Text(if (unread > 99) "99+" else unread.toString())
-                            }
-                        },
-                    ) {
-                        BiliHeaderAction(Icons.AutoMirrored.Filled.Message, "消息", onClick = onMessages)
-                    }
-                },
-            )
-            HomeDiscovery(onSearch, onOpenLink, onHistory, onOffline)
             val manageFilters = rememberContentFilterEditor()
-            Row(
-                Modifier.widthIn(max = 490.dp).fillMaxWidth().padding(horizontal = 12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(5.dp),
-            ) {
-                HomeChannelTabs(vm, Modifier.weight(1f))
-                AliStageIconButton(
-                    Icons.Filled.FilterList,
-                    if (ContentFilter.active) "内容屏蔽已开启" else "内容屏蔽",
-                    onClick = manageFilters,
-                    emphasized = ContentFilter.active,
-                )
-            }
+            HomeDiscovery(
+                vm = vm, unread = unread, onSearch = onSearch, onOpenLink = onOpenLink, onHistory = onHistory,
+                onOffline = onOffline, onMessages = onMessages, onFeed = { onImmersive(true) }, onFilters = manageFilters,
+            )
             // 直播分区浏览：热门 + 官方大分区，横向滚动选择。
             if (vm.tab == HomeTab.Live && vm.liveAreas.isNotEmpty()) {
                 val areaRow = androidx.compose.foundation.lazy.rememberLazyListState()
@@ -253,7 +219,7 @@ fun HomeRoute(
                                 onAuthor = onAuthor,
                                 state = grid,
                                 onLoadMore = if (autoLoadMore) vm::loadMore else null,
-                                contentPadding = PaddingValues(12.dp, 4.dp, 12.dp, 64.dp + navBottom),
+                                contentPadding = PaddingValues(12.dp, 10.dp, 12.dp, 64.dp + navBottom),
                                 onDislike = if (vm.tab == HomeTab.Recommend) vm::dismiss else null,
                                 footer = footer,
                                 header = resumeCard?.let { card -> { card(grid) } },
