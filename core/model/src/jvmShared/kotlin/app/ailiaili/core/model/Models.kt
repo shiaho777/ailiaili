@@ -1104,6 +1104,8 @@ data class AppSettings(
     val blockedUps: List<BlockedUp> = emptyList(),
     /** 一键屏蔽的视频标题（精确规则）。 */
     val blockedTitles: List<String> = emptyList(),
+    val includeTitleKeyword: String = "",
+    val includeUpKeyword: String = "",
 ) {
     val disclaimerAccepted: Boolean get() = acceptedDisclaimerVersion >= DISCLAIMER_VERSION
 }

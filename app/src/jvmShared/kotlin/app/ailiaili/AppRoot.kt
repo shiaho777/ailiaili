@@ -513,8 +513,7 @@ private fun AppShell(openDownloads: Boolean, onDownloadsOpened: () -> Unit) {
     }
     val haptic = LocalHapticFeedback.current
     val settings by AppGraph.repo.settings.collectAsState()
-    // 屏蔽规则只在启动时恢复一次，避免编辑关键词时被设置流回写打断。
-    LaunchedEffect(Unit) { ContentFilter.load(settings) }
+    LaunchedEffect(Unit) { AppGraph.repo.settings.collect { ContentFilter.load(it) } }
     val form = LocalWindowForm.current
     var rereadDisclaimer by remember { mutableStateOf(false) }
     var immersiveHome by rememberSaveable { mutableStateOf(false) }

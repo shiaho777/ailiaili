@@ -73,6 +73,9 @@ import app.ailiaili.core.designsystem.BiliSearchEntry
 import app.ailiaili.core.designsystem.LocalAliReducedMotion
 import app.ailiaili.core.designsystem.QuickActions
 import app.ailiaili.core.designsystem.appIconPainter
+import app.ailiaili.core.designsystem.ContentFilter
+import app.ailiaili.core.designsystem.FilterAutoLoad
+import app.ailiaili.core.designsystem.rememberContentFilterEditor
 import app.ailiaili.core.designsystem.rememberFilteredVideos
 import app.ailiaili.core.model.UrlHit
 import app.ailiaili.core.model.UrlParser
@@ -101,7 +104,9 @@ internal fun ImmersiveFeed(
     onCommentDetail: (Long, Long) -> Unit,
 ) {
     val feed = vm.feed
-    val items = rememberFilteredVideos(feed.items).filter { it.bvid.isNotBlank() || it.isLive }
+    val playable = remember(feed.items) { feed.items.filter { it.bvid.isNotBlank() || it.isLive } }
+    val items = rememberFilteredVideos(playable)
+    val manageFilters = rememberContentFilterEditor()
     val lifecycle by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
     val canPlay = active && lifecycle.isAtLeast(Lifecycle.State.RESUMED)
 
@@ -119,16 +124,20 @@ internal fun ImmersiveFeed(
                         feed.loading -> CircularProgressIndicator(Modifier.size(30.dp))
                         feed.error != null -> FeedNotice("内容加载失败", feed.error, "重新加载", vm::refresh)
                         feed.paginationError != null -> FeedNotice("下一页加载失败", null, "重试", vm::loadMore)
-                        feed.items.isNotEmpty() ->
-                            FeedNotice("当前内容已被屏蔽", null, "管理屏蔽", onBrowse)
+                        playable.isNotEmpty() -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            FeedNotice("当前没有符合筛选条件的视频", ContentFilter.summary(), "调整内容筛选", manageFilters)
+                            if (feed.hasMore) TextButton(onClick = vm::loadMore) { Text("加载下一页") }
+                        }
+                        feed.hasMore -> FeedNotice("本页暂无可播放的视频", null, "加载下一页", vm::loadMore)
                         else -> FeedNotice("暂时没有视频", null, "刷新", vm::refresh)
                     }
                 }
-                LaunchedEffect(canPlay, feed.loading, feed.hasMore, feed.paginationError) {
-                    if (canPlay && feed.error == null && feed.paginationError == null &&
-                        feed.items.isNotEmpty() && feed.hasMore && !feed.loading
-                    ) vm.loadMore()
-                }
+                FilterAutoLoad(
+                    shownEmpty = canPlay && feed.items.isNotEmpty(),
+                    hasMore = feed.hasMore && feed.error == null && feed.paginationError == null,
+                    loading = feed.loading,
+                    onLoadMore = vm::loadMore,
+                )
             } else {
                 key(feed.key, feed.revision) {
                     FeedPager(

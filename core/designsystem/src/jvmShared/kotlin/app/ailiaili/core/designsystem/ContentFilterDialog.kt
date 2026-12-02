@@ -55,84 +55,101 @@ private fun ContentFilterDialog(onDismiss: () -> Unit) {
 @Composable
 private fun FilterEditor(loggedIn: Boolean, onDismiss: () -> Unit) {
     var draft by remember { mutableStateOf(ContentFilter.rules) }
+    var include by remember {
+        mutableStateOf(draft.includeTitle.isNotBlank() || draft.includeUp.isNotBlank() || draft == ContentRules())
+    }
     var showUps by remember { mutableStateOf(false) }
     var showTitles by remember { mutableStateOf(false) }
     var importing by remember { mutableStateOf(false) }
     var importMessage by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
-    val state = rememberLazyListState()
+    val state = key(include) { rememberLazyListState() }
     AliStageDialog(
         onDismissRequest = onDismiss,
-        title = { Text("内容屏蔽") },
+        title = { Text("内容筛选") },
         text = {
-            LazyColumn(
-                Modifier.fillMaxWidth().heightIn(max = 460.dp).smoothWheelScroll(state, LocalWheelSpeed.current),
-                state = state,
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                item(key = "keywords") {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("多个关键词用空格或逗号隔开，匹配任意一个就隐藏。", style = MaterialTheme.typography.bodySmall)
-                        OutlinedTextField(
-                            draft.title, { draft = draft.copy(title = it) }, Modifier.fillMaxWidth(),
-                            label = { Text("标题关键词") }, singleLine = true,
-                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
-                        )
-                        OutlinedTextField(
-                            draft.up, { draft = draft.copy(up = it) }, Modifier.fillMaxWidth(),
-                            label = { Text("UP 主名称关键词") }, singleLine = true,
-                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                        )
-                    }
-                }
-                if (draft.blockedUps.isNotEmpty()) {
-                    item(key = "authors") {
-                        RuleSection("已屏蔽的 UP 主", draft.blockedUps.size, showUps) { showUps = !showUps }
-                    }
-                    if (showUps) items(draft.blockedUps) { rule ->
-                        RuleRow(rule.name.ifBlank { "UID ${rule.mid}" }) {
-                            draft = draft.copy(blockedUps = draft.blockedUps - rule)
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                AliStageTabs(listOf("只看", "屏蔽"), if (include) 0 else 1, { include = it == 0 }, Modifier.fillMaxWidth())
+                Text("两组条件同时生效，屏蔽优先。", style = MaterialTheme.typography.bodyMedium)
+                LazyColumn(
+                    Modifier.fillMaxWidth().heightIn(max = 460.dp).smoothWheelScroll(state, LocalWheelSpeed.current),
+                    state = state,
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    item(key = if (include) "include-keywords" else "block-keywords") {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(
+                                if (include) "每栏可填多个词，用空格或逗号分隔。两栏都填时，标题和 UP 主各命中一个词才显示。"
+                                else "多个词用空格或逗号分隔。标题或 UP 主命中任意一个词就隐藏。",
+                                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            OutlinedTextField(
+                                if (include) draft.includeTitle else draft.title,
+                                { draft = if (include) draft.copy(includeTitle = it) else draft.copy(title = it) },
+                                Modifier.fillMaxWidth(),
+                                label = { Text("标题关键词") }, singleLine = true,
+                                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+                            )
+                            OutlinedTextField(
+                                if (include) draft.includeUp else draft.up,
+                                { draft = if (include) draft.copy(includeUp = it) else draft.copy(up = it) },
+                                Modifier.fillMaxWidth(),
+                                label = { Text("UP 主名称关键词") }, singleLine = true,
+                                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                            )
                         }
                     }
-                }
-                if (draft.blockedTitles.isNotEmpty()) {
-                    item(key = "titles") {
-                        RuleSection("已屏蔽的标题", draft.blockedTitles.size, showTitles) { showTitles = !showTitles }
-                    }
-                    if (showTitles) items(draft.blockedTitles, key = { "title-$it" }) { title ->
-                        RuleRow(title) { draft = draft.copy(blockedTitles = draft.blockedTitles - title) }
-                    }
-                }
-                if (loggedIn) item(key = "import") {
-                    Column {
-                        TextButton(enabled = !importing, onClick = {
-                            importing = true
-                            importMessage = null
-                            scope.launch {
-                                val result = AppGraph.repo.blockedUsers()
-                                ensureActive()
-                                result.onSuccess { incoming ->
-                                    val updated = draft.withImportedUps(incoming)
-                                    val count = updated.blockedUps.size - draft.blockedUps.size
-                                    draft = updated
-                                    importMessage = when {
-                                        count > 0 -> "已添加 $count 位 UP 主，应用后生效"
-                                        updated.blockedUps.size >= 200 -> "已达到 200 位 UP 主上限"
-                                        else -> "没有新的屏蔽项"
-                                    }
-                                }.onFailure { importMessage = it.message ?: "导入失败，请重试" }
-                                importing = false
+                    if (!include && draft.blockedUps.isNotEmpty()) {
+                        item(key = "authors") {
+                            RuleSection("已屏蔽的 UP 主", draft.blockedUps.size, showUps) { showUps = !showUps }
+                        }
+                        if (showUps) items(draft.blockedUps) { rule ->
+                            RuleRow(rule.name.ifBlank { "UID ${rule.mid}" }) {
+                                draft = draft.copy(blockedUps = draft.blockedUps - rule)
                             }
-                        }) { Text(if (importing) "正在导入…" else "导入 B 站黑名单") }
-                        importMessage?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+                        }
                     }
-                }
-                if (draft != ContentRules()) item(key = "clear") {
-                    TextButton(onClick = {
-                        draft = ContentRules()
-                        importMessage = null
-                    }, enabled = !importing) {
-                        Text("清空全部规则", color = MaterialTheme.colorScheme.error)
+                    if (!include && draft.blockedTitles.isNotEmpty()) {
+                        item(key = "titles") {
+                            RuleSection("已屏蔽的标题", draft.blockedTitles.size, showTitles) { showTitles = !showTitles }
+                        }
+                        if (showTitles) items(draft.blockedTitles, key = { "title-$it" }) { title ->
+                            RuleRow(title) { draft = draft.copy(blockedTitles = draft.blockedTitles - title) }
+                        }
+                    }
+                    if (!include && loggedIn) item(key = "import") {
+                        Column {
+                            TextButton(enabled = !importing, onClick = {
+                                importing = true
+                                importMessage = null
+                                scope.launch {
+                                    val result = AppGraph.repo.blockedUsers()
+                                    ensureActive()
+                                    result.onSuccess { incoming ->
+                                        val updated = draft.withImportedUps(incoming)
+                                        val count = updated.blockedUps.size - draft.blockedUps.size
+                                        draft = updated
+                                        importMessage = when {
+                                            count > 0 -> "已添加 $count 位 UP 主，应用后生效"
+                                            updated.blockedUps.size >= 200 -> "已达到 200 位 UP 主上限"
+                                            else -> "没有新的屏蔽项"
+                                        }
+                                    }.onFailure { importMessage = it.message ?: "导入失败，请重试" }
+                                    importing = false
+                                }
+                            }) { Text(if (importing) "正在导入…" else "导入 B 站黑名单") }
+                            importMessage?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+                        }
+                    }
+                    val cleared = if (include) draft.copy(includeTitle = "", includeUp = "")
+                        else draft.copy(title = "", up = "", blockedUps = emptyList(), blockedTitles = emptyList())
+                    if (draft != cleared) item(key = "clear") {
+                        TextButton(onClick = {
+                            draft = cleared
+                            importMessage = null
+                        }, enabled = !importing) {
+                            Text(if (include) "清空只看条件" else "清空屏蔽规则", color = MaterialTheme.colorScheme.error)
+                        }
                     }
                 }
             }

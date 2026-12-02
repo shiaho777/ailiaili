@@ -290,15 +290,18 @@ private fun SearchResultContent(
     }
     val shown = app.ailiaili.core.designsystem.rememberFilteredVideos(content.items)
     val shownUsers = app.ailiaili.core.designsystem.rememberFilteredEntries(content.userItems) {
-        ContentFilter.allows(VideoItem(author = it.name, ownerMid = it.mid))
+        ContentFilter.allowsCreator(it.mid, it.name)
+    }
+    val shownSeasons = app.ailiaili.core.designsystem.rememberFilteredEntries(content.bangumiItems) {
+        ContentFilter.allowsTitle(it.title)
     }
     val blockedOut = when (kind) {
-        ContentKind.Bangumi -> false
+        ContentKind.Bangumi -> content.bangumiItems.isNotEmpty() && shownSeasons.isEmpty()
         ContentKind.User -> content.userItems.isNotEmpty() && shownUsers.isEmpty()
         else -> content.items.isNotEmpty() && shown.isEmpty()
     } && ContentFilter.active
     val empty = when (kind) {
-        ContentKind.Bangumi -> content.bangumiItems.isEmpty()
+        ContentKind.Bangumi -> shownSeasons.isEmpty()
         ContentKind.User -> shownUsers.isEmpty()
         else -> shown.isEmpty()
     } && !blockedOut
@@ -337,16 +340,16 @@ private fun SearchResultContent(
     ) {
         when {
             blockedOut -> BiliEmptyState(
-                title = "这些结果都被屏蔽了",
+                title = "当前结果没有符合筛选条件的内容",
                 message = ContentFilter.summary(),
                 icon = Icons.Filled.FilterList,
                 modifier = Modifier.fillMaxSize(),
                 action = {
-                    TextButton(onClick = manageFilters) { Text("管理屏蔽规则") }
+                    TextButton(onClick = manageFilters) { Text("调整内容筛选") }
                     footer?.invoke()
                 },
             )
-            kind == ContentKind.Bangumi -> BangumiGrid(content.bangumiItems, onBangumi, autoLoadMore, footer)
+            kind == ContentKind.Bangumi -> BangumiGrid(shownSeasons, onBangumi, autoLoadMore, footer)
             kind == ContentKind.User -> UserSearchList(
                 users = shownUsers,
                 onUser = { user ->

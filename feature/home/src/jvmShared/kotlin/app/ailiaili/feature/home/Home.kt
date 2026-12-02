@@ -198,12 +198,12 @@ fun HomeRoute(
                 LoadBox(feed.loading && feed.items.isEmpty(), feed.error, shown.isEmpty() && !blockedOut, "这里还没有内容", vm::refresh) {
                     if (blockedOut) {
                         BiliEmptyState(
-                            title = "这一页都被屏蔽了",
+                            title = "本页没有符合筛选条件的内容",
                             message = ContentFilter.summary(),
                             icon = Icons.Filled.FilterList,
                             modifier = Modifier.fillMaxSize(),
                             action = {
-                                TextButton(onClick = manageFilters) { Text("管理屏蔽规则") }
+                                TextButton(onClick = manageFilters) { Text("调整内容筛选") }
                                 footer?.invoke()
                             },
                         )

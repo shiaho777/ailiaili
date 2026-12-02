@@ -37,6 +37,7 @@ import app.ailiaili.core.designsystem.BiliBadge
 import app.ailiaili.core.designsystem.BiliBadgeStyle
 import app.ailiaili.core.designsystem.BiliEmptyState
 import app.ailiaili.core.designsystem.BiliBadgeTone
+import app.ailiaili.core.designsystem.BiliPaginationFooter
 import app.ailiaili.core.designsystem.ContentFilter
 import app.ailiaili.core.designsystem.rememberContentFilterEditor
 import app.ailiaili.core.designsystem.MetaRow
@@ -314,7 +315,9 @@ fun HistoryRoute(onBack: () -> Unit, onVideo: (VideoItem) -> Unit, onAuthor: (Vi
                 { if (vm.hasMore) vm.loadMore() else vm.reload() },
             ) {
                 if (shown.isEmpty()) {
-                    FilteredEmptyState(manageFilters)
+                    FilteredEmptyState(manageFilters) {
+                        if (vm.hasMore) BiliPaginationFooter(vm.loading, vm.error, vm::loadMore)
+                    }
                 } else {
                     LazyColumn(
                         Modifier.fillMaxSize()
@@ -1015,14 +1018,15 @@ private fun EditBar(
 }
 
 @Composable
-private fun FilteredEmptyState(manageFilters: () -> Unit) {
+private fun FilteredEmptyState(manageFilters: () -> Unit, footer: (@Composable () -> Unit)? = null) {
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         BiliEmptyState(
-            title = "这些内容已被屏蔽",
+            title = "没有符合筛选条件的内容",
             message = ContentFilter.summary(),
             icon = Icons.Filled.FilterList,
             action = {
-                TextButton(onClick = manageFilters) { Text("管理屏蔽规则") }
+                TextButton(onClick = manageFilters) { Text("调整内容筛选") }
+                footer?.invoke()
             },
         )
     }

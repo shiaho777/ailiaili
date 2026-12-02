@@ -2,6 +2,8 @@ package app.ailiaili.core.designsystem
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -15,6 +17,8 @@ internal data class ContentRules(
     val up: String = "",
     val blockedUps: List<BlockedUp> = emptyList(),
     val blockedTitles: List<String> = emptyList(),
+    val includeTitle: String = "",
+    val includeUp: String = "",
 ) {
     fun withImportedUps(incoming: List<BlockedUp>): ContentRules {
         val known = blockedUps.mapTo(mutableSetOf()) { it.mid }
@@ -26,41 +30,44 @@ internal data class ContentRules(
     }
 }
 
-/**
- * 全站视频列表共用的屏蔽。
- *
- * 两类规则叠加生效：
- * · 关键词：标题 / UP 名包含任意一个词（首页面板手输）；
- * · 精确规则：屏蔽某个 UP（优先按 mid，没有 mid 时按完全同名）或某个标题（完全相同）。
- *
- * 精确规则会写回设置，重启不丢。列表页只负责用 [allows] 过滤。
- */
 object ContentFilter {
     internal var rules by mutableStateOf(ContentRules())
         private set
 
-    val active: Boolean
-        get() = titleTerms.isNotEmpty() || upTerms.isNotEmpty() ||
-            rules.blockedUps.isNotEmpty() || rules.blockedTitles.isNotEmpty()
+    private val titleTerms by derivedStateOf { split(rules.title) }
+    private val upTerms by derivedStateOf { split(rules.up) }
+    private val includeTitleTerms by derivedStateOf { split(rules.includeTitle) }
+    private val includeUpTerms by derivedStateOf { split(rules.includeUp) }
+    private val includedCount get() = includeTitleTerms.size + includeUpTerms.size
+    private val blockedCount get() = titleTerms.size + upTerms.size + rules.blockedTitles.size + rules.blockedUps.size
 
-    // 分词结果做派生缓存：allows() 在长列表里逐项调用，
-    // 不能每条视频都重新 split 一遍关键词字符串。
-    private val titleTerms: List<String> by androidx.compose.runtime.derivedStateOf { split(rules.title) }
-    private val upTerms: List<String> by androidx.compose.runtime.derivedStateOf { split(rules.up) }
+    val active get() = includedCount + blockedCount > 0
 
-    /** 启动时从设置恢复一次。不要在设置变化时反复调用，否则会打断正在输入的关键词。 */
     fun load(settings: AppSettings) {
-        rules = ContentRules(settings.filterTitleKeyword, settings.filterUpKeyword, settings.blockedUps, settings.blockedTitles)
+        rules = ContentRules(
+            title = settings.filterTitleKeyword,
+            up = settings.filterUpKeyword,
+            blockedUps = settings.blockedUps,
+            blockedTitles = settings.blockedTitles,
+            includeTitle = settings.includeTitleKeyword,
+            includeUp = settings.includeUpKeyword,
+        )
     }
 
-    fun allows(item: VideoItem): Boolean {
-        if (!active) return true
-        if (titleTerms.any { item.title.contains(it, ignoreCase = true) }) return false
-        if (upTerms.any { item.author.contains(it, ignoreCase = true) }) return false
-        if (rules.blockedUps.any { rule -> matchesUp(rule, item) }) return false
-        if (rules.blockedTitles.any { it == item.title }) return false
-        return true
-    }
+    fun allows(item: VideoItem): Boolean =
+        allowsTitle(item.title) && allowsCreator(item.ownerMid, item.author)
+
+    fun allowsTitle(title: String): Boolean =
+        title !in rules.blockedTitles && matchesKeywords(title, titleTerms, includeTitleTerms)
+
+    fun allowsCreator(mid: Long, name: String): Boolean =
+        matchesKeywords(name, upTerms, includeUpTerms) && rules.blockedUps.none { rule ->
+            if (rule.mid > 0 && mid > 0) rule.mid == mid else rule.name.isNotBlank() && rule.name == name
+        }
+
+    private fun matchesKeywords(value: String, blocked: List<String>, included: List<String>): Boolean =
+        blocked.none { value.contains(it, ignoreCase = true) } &&
+            (included.isEmpty() || included.any { value.contains(it, ignoreCase = true) })
 
     fun blockUp(mid: Long, name: String) {
         val safeMid = mid.coerceAtLeast(0)
@@ -90,6 +97,8 @@ object ContentFilter {
             it.copy(
                 filterTitleKeyword = updated.title,
                 filterUpKeyword = updated.up,
+                includeTitleKeyword = updated.includeTitle,
+                includeUpKeyword = updated.includeUp,
                 blockedUps = updated.blockedUps,
                 blockedTitles = updated.blockedTitles,
             )
@@ -97,26 +106,16 @@ object ContentFilter {
         rules = updated
     }
 
-    fun summary(): String {
-        if (!active) return "未屏蔽任何内容"
-        val parts = buildList {
-            val keywords = titleTerms.size + upTerms.size
-            if (keywords > 0) add("${keywords} 个关键词")
-            if (rules.blockedUps.isNotEmpty()) add("${rules.blockedUps.size} 位 UP 主")
-            if (rules.blockedTitles.isNotEmpty()) add("${rules.blockedTitles.size} 个标题")
-        }
-        return "当前规则：" + parts.joinToString(" · ")
-    }
-
-    private fun matchesUp(rule: BlockedUp, item: VideoItem): Boolean {
-        if (rule.mid > 0 && item.ownerMid > 0) return rule.mid == item.ownerMid
-        return rule.name.isNotBlank() && rule.name == item.author
-    }
+    fun summary(): String = buildList {
+        if (includedCount > 0) add("只看条件 $includedCount 项")
+        if (blockedCount > 0) add("屏蔽规则 $blockedCount 项")
+    }.joinToString(" · ").ifEmpty { "尚未设置筛选条件" }
 
     private fun split(raw: String): List<String> =
         raw.split(' ', ',', '，', '、', ';', '；', '\t', '\n')
             .map { it.trim() }
             .filter { it.isNotEmpty() }
+            .distinctBy { it.lowercase() }
 }
 
 /**
@@ -127,7 +126,7 @@ object ContentFilter {
 @Composable
 fun rememberFilteredVideos(items: List<VideoItem>): List<VideoItem> {
     val rules = ContentFilter.rules
-    return androidx.compose.runtime.remember(items, rules) {
+    return remember(items, rules) {
         if (!ContentFilter.active) items else items.filter { ContentFilter.allows(it) }
     }
 }
@@ -139,7 +138,7 @@ fun <T> rememberFilteredEntries(
     allows: (T) -> Boolean,
 ): List<T> {
     val rules = ContentFilter.rules
-    return androidx.compose.runtime.remember(items, rules) {
+    return remember(items, rules) {
         if (!ContentFilter.active) items else items.filter(allows)
     }
 }
@@ -155,7 +154,11 @@ fun FilterAutoLoad(
     loading: Boolean,
     onLoadMore: () -> Unit,
 ) {
-    LaunchedEffect(shownEmpty, hasMore, loading) {
-        if (shownEmpty && hasMore && !loading) onLoadMore()
+    var requested by remember(shownEmpty, ContentFilter.rules) { mutableStateOf(false) }
+    LaunchedEffect(shownEmpty, hasMore, loading, ContentFilter.rules) {
+        if (shownEmpty && hasMore && !loading && !requested) {
+            requested = true
+            onLoadMore()
+        }
     }
 }

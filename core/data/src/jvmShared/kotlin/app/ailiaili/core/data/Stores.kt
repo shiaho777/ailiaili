@@ -325,6 +325,8 @@ internal fun decodeAppSettings(o: JSONObject): AppSettings = AppSettings(
         .getOrDefault(ContentKind.Video),
     filterTitleKeyword = o.optString("filterTitleKeyword"),
     filterUpKeyword = o.optString("filterUpKeyword"),
+    includeTitleKeyword = o.optString("includeTitleKeyword"),
+    includeUpKeyword = o.optString("includeUpKeyword"),
     blockedUps = run {
         val arr = o.optJSONArray("blockedUps") ?: return@run emptyList()
         buildList {
@@ -418,6 +420,8 @@ internal fun encodeAppSettings(next: AppSettings): JSONObject = JSONObject()
     .put("lastSearchKind", next.lastSearchKind.name)
     .put("filterTitleKeyword", next.filterTitleKeyword)
     .put("filterUpKeyword", next.filterUpKeyword)
+    .put("includeTitleKeyword", next.includeTitleKeyword)
+    .put("includeUpKeyword", next.includeUpKeyword)
     .put("blockedUps", JSONArray().apply {
         next.blockedUps.forEach { rule ->
             put(

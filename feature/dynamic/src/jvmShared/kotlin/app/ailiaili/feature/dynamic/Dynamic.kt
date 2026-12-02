@@ -676,8 +676,10 @@ private fun DynamicScreen(
                 }
                 val shownEntries = app.ailiaili.core.designsystem.rememberFilteredEntries(source) { entryAllowed(it) }
                 val feedBlocked = query.isEmpty() && source.isNotEmpty() && shownEntries.isEmpty() && ContentFilter.active
+                val emptyPage = query.isEmpty() && source.isEmpty() && vm.feedHasMore &&
+                    !vm.feedLoading && vm.feedError == null
                 FilterAutoLoad(
-                    shownEmpty = query.isEmpty() && (vm.entries.isEmpty() || feedBlocked || videoOnly && shownEntries.isEmpty()),
+                    shownEmpty = query.isEmpty() && shownEntries.isEmpty(),
                     hasMore = vm.feedHasMore && vm.feedError == null,
                     loading = vm.feedLoading,
                     onLoadMore = vm::loadMore,
@@ -690,7 +692,7 @@ private fun DynamicScreen(
                     LoadBox(
                         vm.feedLoading,
                         vm.feedError,
-                        shownEntries.isEmpty() && !feedBlocked,
+                        shownEntries.isEmpty() && !feedBlocked && !emptyPage,
                         when {
                             query.isNotEmpty() -> "当前列表没有匹配的内容"
                             videoOnly -> "关注的 UP 还没有新视频"
@@ -700,14 +702,20 @@ private fun DynamicScreen(
                     ) {
                         if (feedBlocked && vm.feedError != null) {
                             BiliPaginationFooter(vm.feedLoading, vm.feedError, if (vm.feedHasMore) vm::loadMore else vm::refresh)
+                        } else if (emptyPage) {
+                            BiliEmptyState(
+                                title = if (videoOnly) "本页没有视频动态" else "本页没有动态",
+                                action = { BiliPaginationFooter(false, null, vm::loadMore) },
+                            )
                         } else if (feedBlocked) {
                             BiliEmptyState(
-                                title = "这一页都被屏蔽了",
+                                title = "本页没有符合筛选条件的内容",
                                 message = ContentFilter.summary(),
                                 icon = Icons.Filled.FilterList,
                                 modifier = Modifier.fillMaxSize(),
                                 action = {
-                                    androidx.compose.material3.TextButton(onClick = manageFilters) { Text("管理屏蔽规则") }
+                                    androidx.compose.material3.TextButton(onClick = manageFilters) { Text("调整内容筛选") }
+                                    if (vm.feedHasMore) BiliPaginationFooter(vm.feedLoading, vm.feedError, vm::loadMore)
                                 },
                             )
                         } else {
@@ -778,12 +786,13 @@ private fun DynamicScreen(
                 ) {
                     if (blockedOut) {
                         BiliEmptyState(
-                            title = "这一页都被屏蔽了",
+                            title = "本页没有符合筛选条件的内容",
                             message = ContentFilter.summary(),
                             icon = Icons.Filled.FilterList,
                             modifier = Modifier.fillMaxSize(),
                             action = {
-                                androidx.compose.material3.TextButton(onClick = manageFilters) { Text("管理屏蔽规则") }
+                                androidx.compose.material3.TextButton(onClick = manageFilters) { Text("调整内容筛选") }
+                                if (vm.hasMore) BiliPaginationFooter(vm.loading, vm.error, vm::loadMore)
                             },
                         )
                     } else VideoGrid(

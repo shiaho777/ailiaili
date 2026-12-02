@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Download
@@ -74,14 +73,13 @@ internal fun HomeDiscovery(
     val scale = LocalDensity.current.fontScale.coerceAtLeast(1f)
     val colors = MaterialTheme.colorScheme
     val filtering = ContentFilter.active
-    val filterLabel = if (filtering) "屏蔽已开启" else "内容屏蔽"
-    BoxWithConstraints(Modifier.fillMaxWidth()) {
+    BoxWithConstraints(Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
         val wide = maxWidth >= 660.dp * scale
         val expanded = maxWidth >= 840.dp * scale
         val searchIconOnly = maxWidth < 300.dp * scale
         val inset = 12.dp
         var menu by remember(wide) { mutableStateOf(false) }
-        AliStageHeader {
+        AliStageHeader(Modifier.widthIn(max = 744.dp * scale)) {
             Row(
                 Modifier.fillMaxWidth().padding(start = inset + 4.dp, end = inset, top = 8.dp, bottom = 4.dp),
                 horizontalArrangement = Arrangement.spacedBy(if (wide) 8.dp else 2.dp),
@@ -94,7 +92,7 @@ internal fun HomeDiscovery(
                     if (searchIconOnly) BiliHeaderAction(Icons.Outlined.Search, "搜索", onSearch)
                     else BiliSearchEntry(
                         if (wide) "搜索视频、直播、番剧或 UP 主" else "搜索视频或链接", onSearch,
-                        Modifier.widthIn(max = 420.dp * scale).fillMaxWidth(),
+                        Modifier.fillMaxWidth(),
                         shortcutHint = if (wide) searchShortcutHint else null,
                     )
                 }
@@ -117,7 +115,7 @@ internal fun HomeDiscovery(
                         if (!wide) {
                             HorizontalDivider()
                             HomeMenuEntry("刷新", Icons.Outlined.Refresh, enabled = !vm.feed.loading) { menu = false; vm.refresh() }
-                            HomeMenuEntry(filterLabel, Icons.Outlined.FilterList) { menu = false; onFilters() }
+                            HomeMenuEntry("内容筛选", Icons.Outlined.FilterList) { menu = false; onFilters() }
                         }
                     }
                 }
@@ -126,11 +124,11 @@ internal fun HomeDiscovery(
                 Modifier.fillMaxWidth().padding(horizontal = inset),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                HomeChannelTabs(vm, Modifier.weight(1f).wrapContentWidth(Alignment.Start).widthIn(max = 284.dp * scale),
+                HomeChannelTabs(vm, Modifier.weight(1f).padding(end = if (wide) 16.dp else 4.dp),
                     underline = true)
                 if (wide) {
                     BiliHeaderAction(Icons.Outlined.Refresh, "刷新", vm::refresh, enabled = !vm.feed.loading)
-                    BiliHeaderAction(Icons.Outlined.FilterList, filterLabel, onFilters,
+                    BiliHeaderAction(Icons.Outlined.FilterList, "内容筛选", onFilters,
                         Modifier.semantics { stateDescription = if (filtering) "已开启" else "未开启" },
                         showLabel = true, tonal = filtering)
                     VerticalDivider(Modifier.padding(horizontal = 6.dp).height(18.dp), color = colors.outlineVariant)

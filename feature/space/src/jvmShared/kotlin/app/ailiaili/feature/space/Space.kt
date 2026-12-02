@@ -80,6 +80,9 @@ import app.ailiaili.core.designsystem.AliStagePageHeader
 import app.ailiaili.core.designsystem.BiliBadge
 import app.ailiaili.core.designsystem.BiliBadgeStyle
 import app.ailiaili.core.designsystem.BiliBadgeTone
+import app.ailiaili.core.designsystem.AliStageNotice
+import app.ailiaili.core.designsystem.rememberContentFilterEditor
+import androidx.compose.material.icons.filled.FilterList
 import app.ailiaili.core.designsystem.ContentFilter
 import app.ailiaili.core.designsystem.FilterAutoLoad
 import app.ailiaili.core.designsystem.BiliEmptyState
@@ -99,7 +102,7 @@ import app.ailiaili.core.designsystem.MetricStat
 import app.ailiaili.core.designsystem.MetricTone
 import app.ailiaili.core.designsystem.VideoCard
 import app.ailiaili.core.designsystem.appViewModel
-import app.ailiaili.core.designsystem.rememberFilteredVideos
+import app.ailiaili.core.designsystem.rememberFilteredEntries
 import app.ailiaili.core.model.FavFolder
 import app.ailiaili.core.model.SpaceCollection
 import app.ailiaili.core.model.SpaceInfo
@@ -147,7 +150,7 @@ class SpaceViewModel(private val mid: Long) : ViewModel() {
      * 页面多处读取共享同一份结果，滚动重组不再逐条过滤。
      */
     val visibleItems: List<VideoItem> by androidx.compose.runtime.derivedStateOf {
-        if (!ContentFilter.active) items else items.filter { ContentFilter.allows(it) }
+        if (!ContentFilter.active) items else items.filter { ContentFilter.allows(it.withOwner(ownerName())) }
     }
     var videosReady by mutableStateOf(false)
     var videoError by mutableStateOf<String?>(null)
@@ -573,7 +576,10 @@ fun SpaceRoute(
     val showSearch = searchHint != null && (searchOpen || query.isNotEmpty())
     val activeSearch = vm.videoSearch.takeIf { vm.section == SpaceSection.Videos }
     val waitingForSearch = vm.section == SpaceSection.Videos && activeSearch == null && videoQuery.isNotBlank()
-    val searchItems = rememberFilteredVideos(activeSearch?.items.orEmpty())
+    val ownerName = vm.ownerName()
+    val searchItems = key(ownerName) {
+        rememberFilteredEntries(activeSearch?.items.orEmpty()) { ContentFilter.allows(it.withOwner(ownerName)) }
+    }
     val localQuery = query.trim().takeUnless { vm.section == SpaceSection.Videos }.orEmpty()
     val refresh = if (activeSearch != null) vm::refreshVideoSearch else vm::reload
     val refreshing = if (activeSearch != null) activeSearch.loading && activeSearch.items.isNotEmpty() else vm.refreshing
@@ -619,8 +625,9 @@ fun SpaceRoute(
                 if (total <= 0 || last < total - 4) return@collect
                 when (vm.section) {
                     SpaceSection.Videos -> {
-                        if (activeSearch == null) vm.loadMore()
-                        else if (activeSearch.error == null) vm.loadMoreVideoSearch()
+                        if (activeSearch == null) {
+                            if (vm.visibleItems.isNotEmpty()) vm.loadMore()
+                        } else if (searchItems.isNotEmpty() && activeSearch.error == null) vm.loadMoreVideoSearch()
                     }
                     SpaceSection.Dynamic -> vm.loadMorePosts()
                     SpaceSection.Collections -> if (vm.opened != null) vm.loadMoreCollection() else vm.loadMoreCollections()
@@ -761,17 +768,18 @@ private fun LazyGridScope.homeSections(
     item(key = "home-video-title", span = { GridItemSpan(maxLineSpan) }) {
         BiliSectionHeader(
             title = "最新投稿",
-            action = if (vm.visibleItems.size > 4) "全部" else null,
+            action = if (vm.visibleItems.size > 4 || vm.items.isNotEmpty() && vm.hasMore) "全部" else null,
             onAction = { vm.select(SpaceSection.Videos) },
         )
     }
     when {
         !vm.videosReady -> item(key = "home-video-loading", span = { GridItemSpan(maxLineSpan) }) { CenterProgress() }
         vm.visibleItems.isEmpty() -> item(key = "home-video-empty", span = { GridItemSpan(maxLineSpan) }) {
-            EmptyLine(
-                vm.videoError ?: if (ContentFilter.active) "投稿都被屏蔽规则隐藏了" else "该 UP 主暂无投稿",
-                onRetry = if (vm.videoError != null) vm::reload else null,
-            )
+            when {
+                vm.videoError != null -> EmptyLine(vm.videoError.orEmpty(), vm::reload)
+                vm.items.isEmpty() -> EmptyLine("该 UP 主暂无投稿")
+                else -> FilteredUploadsNotice()
+            }
         }
         else -> gridItems(vm.visibleItems.take(4), key = { "home-${it.stableKey}" }) { item ->
             VideoCard(item.withOwner(vm.ownerName()), onVideo, onAuthor = {}, Modifier.withItemMotion { animateItem() })
@@ -846,7 +854,7 @@ private fun LazyGridScope.videoSections(
         }
         if (searchItems.isEmpty() && !search.loading && search.error == null) {
             item(key = "video-search-empty", span = { GridItemSpan(maxLineSpan) }) {
-                EmptyLine(if (search.items.isEmpty()) "没有匹配的投稿" else "匹配的投稿已被屏蔽")
+                if (search.items.isEmpty()) EmptyLine("没有匹配的投稿") else FilteredUploadsNotice()
             }
         }
         val localMatches = if (search.failedPage == 1 && search.items.isEmpty()) {
@@ -876,10 +884,16 @@ private fun LazyGridScope.videoSections(
     when {
         !vm.videosReady -> item(key = "video-loading", span = { GridItemSpan(maxLineSpan) }) { CenterProgress() }
         vm.visibleItems.isEmpty() -> item(key = "video-empty", span = { GridItemSpan(maxLineSpan) }) {
-            EmptyLine(
-                vm.videoError ?: if (ContentFilter.active) "投稿都被屏蔽规则隐藏了" else "该 UP 主暂无投稿",
-                onRetry = if (vm.videoError != null) vm::reload else null,
-            )
+            Column {
+                when {
+                    vm.videoError != null -> EmptyLine(vm.videoError.orEmpty(), vm::reload)
+                    vm.items.isEmpty() -> EmptyLine("该 UP 主暂无投稿")
+                    else -> FilteredUploadsNotice()
+                }
+                if (vm.items.isNotEmpty() && vm.hasMore && vm.videoError == null) {
+                    BiliPaginationFooter(vm.loadingMore, null, vm::loadMore)
+                }
+            }
         }
         else -> {
             gridItems(vm.visibleItems, key = { it.stableKey + it.title }) { item ->
@@ -1134,6 +1148,13 @@ private fun CenterProgress() {
     Box(Modifier.fillMaxWidth().padding(vertical = 32.dp), contentAlignment = Alignment.Center) {
         BiliLoadingState()
     }
+}
+
+@Composable
+private fun FilteredUploadsNotice() {
+    val manageFilters = rememberContentFilterEditor()
+    AliStageNotice("没有符合筛选条件的投稿", ContentFilter.summary(), Icons.Filled.FilterList,
+        actionLabel = "调整内容筛选", onAction = manageFilters)
 }
 
 @Composable

@@ -45,6 +45,7 @@ import app.ailiaili.core.designsystem.VideoListRow
 import app.ailiaili.core.designsystem.smoothWheelScroll
 import app.ailiaili.core.designsystem.BiliFloatButton
 import app.ailiaili.core.designsystem.ContentFilter
+import app.ailiaili.core.designsystem.rememberContentFilterEditor
 import app.ailiaili.core.designsystem.FilterAutoLoad
 import app.ailiaili.core.designsystem.shellBottomClearance
 import androidx.compose.material3.Surface
@@ -235,6 +236,7 @@ fun RegionRoute(
     val reducedMotion = app.ailiaili.core.designsystem.LocalAliReducedMotion.current
     var listMode by rememberSaveable(tid) { mutableStateOf(false) }
     val shown = app.ailiaili.core.designsystem.rememberFilteredVideos(vm.items)
+    val manageFilters = rememberContentFilterEditor()
     val canLoadMore = vm.hasMore && vm.error == null
     val footer: (@Composable () -> Unit)? = if (vm.hasMore && vm.items.isNotEmpty()) {
         { BiliPaginationFooter(vm.loadingMore, vm.error, vm::loadMore) }
@@ -277,7 +279,8 @@ fun RegionRoute(
             ) {
                 when {
                     shown.isEmpty() -> Column(Modifier.fillMaxWidth()) {
-                        AliStageNotice("这些视频已被屏蔽", ContentFilter.summary(), Icons.Filled.FilterList)
+                        AliStageNotice("本页没有符合筛选条件的视频", ContentFilter.summary(), Icons.Filled.FilterList,
+                            actionLabel = "调整内容筛选", onAction = manageFilters)
                         footer?.invoke()
                     }
                     listMode -> AliStageBody {
