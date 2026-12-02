@@ -66,6 +66,8 @@ actual class PlayerEngine actual constructor(private val preview: Boolean) {
     @Volatile private var live = false
     private var speed = 1f
     private var rateTransition: PlaybackRateTransition? = null
+    private var splitAudioDelayUs = 0L
+    private var splitRatePrimed = false
     @Volatile private var volumeLevel = 1f
 
     /** 已自然播完：此时对 input 发 seek 无效（只改 Time 不重建画面），必须重建 Media。 */
@@ -210,6 +212,8 @@ actual class PlayerEngine actual constructor(private val preview: Boolean) {
     private fun applySeek(seek: QueuedSeek) {
         synchronized(gate) {
             if (dead || seek.mediaTag != loadedTag || seekCommand.latest !== seek) return
+            splitRatePrimed = false
+            setSplitAudioDelay(media, 0L)
             suspendAudioObservation()
             val target = playbackSeekTarget(seek.target, clock.durationMs)
             val confirmed = pendingSeek.get()?.confirmedPosition ?: clock.positionMs
@@ -284,6 +288,7 @@ actual class PlayerEngine actual constructor(private val preview: Boolean) {
             suspendAudioObservation()
             val player = media
             if (player == null || !clock.playing || live || isSeekPending || volumeLevel <= 0f) {
+                setSplitAudioDelay(player, 0L)
                 applyPlaybackRate(player, speed)
                 return
             }
@@ -294,10 +299,19 @@ actual class PlayerEngine actual constructor(private val preview: Boolean) {
     }
 
     private fun advancePlaybackRate(player: EmbeddedMediaPlayer, transition: PlaybackRateTransition, step: Int) {
-        val finished = step == transition.steps || !clock.playing || isSeekPending || volumeLevel <= 0f
-        applyPlaybackRate(player, if (finished) transition.target else transition.rateAt(step))
+        val continuous = clock.playing && !isSeekPending && volumeLevel > 0f
+        val finished = step == transition.steps || !continuous
+        val next = if (finished) transition.target else transition.rateAt(step)
+        if (continuous && monitoredAudioSources != null) {
+            val change = next.coerceAtLeast(1f) - clock.speed.coerceAtLeast(1f)
+            val adjustment = if (splitRatePrimed) change.coerceAtMost(0f) else change
+            val delayUs = splitAudioDelayUs + (adjustment * SPLIT_TRACK_LOOKAHEAD_US).toLong()
+            setSplitAudioDelay(player, delayUs.coerceAtLeast(0L))
+        } else setSplitAudioDelay(player, 0L)
+        applyPlaybackRate(player, next)
         if (finished) {
-            rateTransition = null
+            if (splitAudioDelayUs > 0L) settleSplitAudioDelay(player, transition, splitAudioDelayUs, 1)
+            else rateTransition = null
             suspendAudioObservation()
         } else {
             playbackWorker.schedule({
@@ -306,6 +320,31 @@ actual class PlayerEngine actual constructor(private val preview: Boolean) {
                 }
             }, PlaybackRateTransition.FRAME_INTERVAL_MS, TimeUnit.MILLISECONDS)
         }
+    }
+
+    private fun setSplitAudioDelay(player: EmbeddedMediaPlayer?, delayUs: Long) {
+        if (delayUs == splitAudioDelayUs) return
+        player?.audio()?.setDelay(delayUs)
+        splitAudioDelayUs = delayUs
+    }
+
+    private fun settleSplitAudioDelay(
+        player: EmbeddedMediaPlayer,
+        transition: PlaybackRateTransition,
+        initialUs: Long,
+        step: Int,
+    ) {
+        playbackWorker.schedule({
+            synchronized(gate) {
+                if (dead || rateTransition !== transition) return@synchronized
+                val t = if (clock.playing && !isSeekPending && volumeLevel > 0f) step / 100.0 else 1.0
+                setSplitAudioDelay(player, (initialUs * (1.0 - t * t * (3.0 - 2.0 * t))).toLong())
+                if (splitAudioDelayUs == 0L) {
+                    if (step == 100 && transition.target >= 2f) splitRatePrimed = true
+                    rateTransition = null
+                } else settleSplitAudioDelay(player, transition, initialUs, step + 1)
+            }
+        }, if (step == 1) 1_200L else 110L, TimeUnit.MILLISECONDS)
     }
 
     private fun applyPlaybackRate(player: EmbeddedMediaPlayer?, speed: Float) {
@@ -493,6 +532,8 @@ actual class PlayerEngine actual constructor(private val preview: Boolean) {
         val player = media ?: return
         if (url.isBlank()) return
         rateTransition = null
+        splitRatePrimed = false
+        setSplitAudioDelay(player, 0L)
         val sources = slave?.takeIf { !preview && !live && !audioOnly && it.isNotBlank() }?.let { url to it }
         if (sources != monitoredAudioSources) {
             audioRecovery.reset()
@@ -871,6 +912,7 @@ private class VideoFrameNode(
 }
 
 private const val VOD_CLOCK_BUFFER_MS = 10
+private const val SPLIT_TRACK_LOOKAHEAD_US = 110_000L
 
 private fun openFactory(highQualityAudio: Boolean): MediaPlayerFactory {
     prepareNativeVlc()
