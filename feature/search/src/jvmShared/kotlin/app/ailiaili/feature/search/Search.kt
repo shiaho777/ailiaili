@@ -3,6 +3,9 @@ package app.ailiaili.feature.search
 import app.ailiaili.core.designsystem.withItemMotion
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.ui.semantics.Role
+import app.ailiaili.core.designsystem.aliControlFeedback
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -34,7 +37,6 @@ import androidx.compose.material.icons.filled.Tv
 import androidx.compose.material3.ExperimentalMaterial3Api
 import app.ailiaili.core.designsystem.AliStageBody
 import app.ailiaili.core.designsystem.BiliFilterChip
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -48,6 +50,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -90,6 +93,7 @@ import app.ailiaili.core.designsystem.BiliBadgeTone
 import app.ailiaili.core.designsystem.BiliEmptyState
 import app.ailiaili.core.designsystem.BiliPaginationFooter
 import app.ailiaili.core.designsystem.ContentFilter
+import app.ailiaili.core.designsystem.rememberContentFilterEditor
 import app.ailiaili.core.designsystem.FilterAutoLoad
 import app.ailiaili.core.designsystem.LoadBox
 import app.ailiaili.core.designsystem.LocalWindowForm
@@ -98,7 +102,7 @@ import app.ailiaili.core.designsystem.MetaSpec
 import app.ailiaili.core.designsystem.MetricTone
 import app.ailiaili.core.designsystem.QuickActions
 import app.ailiaili.core.designsystem.VideoGrid
-import app.ailiaili.core.designsystem.appViewModel
+import app.ailiaili.core.designsystem.accountViewModel
 import app.ailiaili.core.model.BangumiItem
 import app.ailiaili.core.model.ContentKind
 import app.ailiaili.core.model.UrlHit
@@ -118,7 +122,7 @@ fun SearchRoute(
     onAuthor: (VideoItem) -> Unit,
     onOpenLink: (UrlHit) -> Unit,
     onBangumi: (BangumiItem) -> Unit = {},
-    vm: SearchViewModel = appViewModel(key = "search-$initial") { SearchViewModel(initial) },
+    vm: SearchViewModel = accountViewModel(key = "search-$initial") { SearchViewModel(initial) },
 ) {
     app.ailiaili.core.designsystem.RegisterPageRefresh(vm::refresh)
     val history by AppGraph.searchHistory.items.collectAsState()
@@ -227,8 +231,11 @@ fun SearchRoute(
                 if (results == null) {
                     SearchDiscovery(history, vm.hot, searchIdleHint(vm.kind), ::submit, AppGraph.searchHistory::remove, AppGraph.searchHistory::clear)
                 } else {
-                    key(results.query) {
-                        SearchResultContent(results, vm, onVideo, onAuthor, onBangumi)
+                    key(results.query.keyword) {
+                        val positions = rememberSaveableStateHolder()
+                        positions.SaveableStateProvider("${results.query.kind.name}-${results.query.order.name}") {
+                            SearchResultContent(results, vm, onVideo, onAuthor, onBangumi)
+                        }
                     }
                 }
             }
@@ -254,6 +261,7 @@ private fun SearchResultContent(
     onAuthor: (VideoItem) -> Unit,
     onBangumi: (BangumiItem) -> Unit,
 ) {
+    val manageFilters = rememberContentFilterEditor()
     val content = results.content
     val kind = results.query.kind
     if (vm.draft.trim() != results.query.keyword) {
@@ -295,22 +303,10 @@ private fun SearchResultContent(
         else -> shown.isEmpty()
     } && !blockedOut
     val updating = results.page > 0 && results.requestedPage == 1
-    if (updating && !empty) {
-        if (results.loading) {
-            LinearProgressIndicator(Modifier.fillMaxWidth().padding(horizontal = 16.dp))
-        } else if (results.error != null) {
-            Row(
-                Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    results.error,
-                    Modifier.weight(1f),
-                    color = MaterialTheme.colorScheme.error,
-                    style = MaterialTheme.typography.bodySmall,
-                )
-                TextButton(onClick = vm::retry) { Text("重试刷新") }
-            }
+    if (updating && !empty && results.error != null) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(results.error, Modifier.weight(1f), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+            TextButton(onClick = vm::retry) { Text("重试刷新") }
         }
     }
     val autoLoadMore = if (content.hasMore && results.error == null) vm::loadMore else null
@@ -332,7 +328,7 @@ private fun SearchResultContent(
         onLoadMore = vm::loadMore,
     )
     LoadBox(
-        loading = results.loading && (results.page == 0 || empty),
+        loading = results.loading && (updating || results.page == 0 || empty),
         error = results.error,
         empty = empty,
         emptyText = searchEmptyMessage(kind),
@@ -346,7 +342,7 @@ private fun SearchResultContent(
                 icon = Icons.Filled.FilterList,
                 modifier = Modifier.fillMaxSize(),
                 action = {
-                    TextButton(onClick = ContentFilter::clear) { Text("清除屏蔽") }
+                    TextButton(onClick = manageFilters) { Text("管理屏蔽规则") }
                     footer?.invoke()
                 },
             )
@@ -384,7 +380,7 @@ internal fun BangumiGrid(
     LazyVerticalGrid(
         columns = GridCells.Adaptive(LocalWindowForm.current.gridMin),
         state = state,
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier.fillMaxSize().smoothWheelScroll(state, app.ailiaili.core.designsystem.LocalWheelSpeed.current),
         contentPadding = PaddingValues(12.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -397,6 +393,13 @@ internal fun BangumiGrid(
 }
 
 @Composable
+private fun Modifier.resultButton(onClick: () -> Unit): Modifier {
+    val interaction = remember { MutableInteractionSource() }
+    return clip(MaterialTheme.shapes.large).aliControlFeedback(interaction, leadingMark = true)
+        .clickable(interaction, indication = null, role = Role.Button, onClick = onClick)
+}
+
+@Composable
 private fun BangumiCard(
     item: BangumiItem,
     onClick: (BangumiItem) -> Unit,
@@ -406,14 +409,15 @@ private fun BangumiCard(
         modifier = modifier.fillMaxWidth(),
         contentPadding = PaddingValues(0.dp),
     ) {
-        Column(Modifier.clickable { onClick(item) }) {
+        Column(Modifier.resultButton { onClick(item) }) {
             Box {
                 AsyncImage(
-                    model = item.cover,
-                    contentDescription = item.title,
+                    model = app.ailiaili.core.model.cdnThumb(item.cover, 480, 640),
+                    contentDescription = null,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .aspectRatio(3f / 4f),
+                        .aspectRatio(3f / 4f)
+                        .background(MaterialTheme.colorScheme.surfaceContainerHigh),
                     contentScale = ContentScale.Crop,
                 )
                 if (item.badge.isNotBlank()) {
@@ -486,8 +490,7 @@ private fun UserSearchList(
                 modifier = Modifier
                     .fillMaxWidth()
                     .withItemMotion { animateItem() }
-                    .clip(MaterialTheme.shapes.large)
-                    .clickable { onUser(user) },
+                    .resultButton { onUser(user) },
                 contentPadding = PaddingValues(12.dp),
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {

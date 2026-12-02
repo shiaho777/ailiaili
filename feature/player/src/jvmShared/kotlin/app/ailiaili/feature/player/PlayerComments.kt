@@ -1,20 +1,15 @@
 package app.ailiaili.feature.player
 
-import app.ailiaili.core.designsystem.AliStagePanel
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import app.ailiaili.core.designsystem.CommentActions
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
@@ -22,27 +17,15 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.automirrored.filled.Reply
-import androidx.compose.material.icons.automirrored.filled.Send
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.PushPin
 import androidx.compose.material.icons.filled.Schedule
-import androidx.compose.material.icons.filled.ThumbDown
-import androidx.compose.material.icons.filled.ThumbUp
-import androidx.compose.material.icons.filled.UnfoldLess
-import androidx.compose.material.icons.filled.UnfoldMore
-import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
@@ -51,13 +34,10 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -65,9 +45,7 @@ import app.ailiaili.core.designsystem.BiliActionItem
 import app.ailiaili.core.designsystem.BiliBadge
 import app.ailiaili.core.designsystem.BiliBadgeStyle
 import app.ailiaili.core.designsystem.BiliBadgeTone
-import app.ailiaili.core.designsystem.CommentEmoteButton
 import app.ailiaili.core.designsystem.CommentDeletion
-import app.ailiaili.core.designsystem.insertAtSelection
 import app.ailiaili.core.designsystem.MetaRow
 import app.ailiaili.core.designsystem.MetaSpec
 import app.ailiaili.core.designsystem.MetricTone
@@ -232,21 +210,13 @@ internal fun CommentBlock(
                     }
                 }
             }
-            Row(
-                Modifier.padding(top = 4.dp).offset(x = (-6).dp),
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                CommentAction(
-                    Icons.Filled.ThumbUp,
-                    formatCount(comment.like.toLong()),
-                    comment.liked,
-                    description = "点赞",
-                ) { onLike(comment) }
-                CommentAction(Icons.Filled.ThumbDown, "", comment.disliked, description = "点踩") { onDislike(comment) }
-                CommentAction(Icons.AutoMirrored.Filled.Reply, "回复", false) { onReply(rootRpid, comment) }
-                deletion?.Button(comment)
-            }
+            CommentActions(
+                comment,
+                onLike = { onLike(comment) },
+                onDislike = { onDislike(comment) },
+                onReply = { onReply(rootRpid, comment) },
+                trailing = { deletion?.Button(comment) },
+            )
             if (!nested && (replies.isNotEmpty() || onExpand != null || (onOpenDetail != null && comment.replyCount > 0))) {
                 Column(
                     Modifier
@@ -311,37 +281,6 @@ internal fun CommentBlock(
 }
 
 @Composable
-internal fun CommentAction(
-    icon: ImageVector,
-    label: String,
-    on: Boolean,
-    description: String? = null,
-    onClick: () -> Unit,
-) {
-    val tint by animateColorAsState(
-        if (on) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-        label = "commentActionTint",
-    )
-    Row(
-        Modifier
-            .clip(MaterialTheme.shapes.small)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 6.dp, vertical = 4.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(
-            icon,
-            contentDescription = description ?: label.ifBlank { null },
-            tint = tint,
-            modifier = Modifier.size(16.dp),
-        )
-        if (label.isNotEmpty()) {
-            Text(label, modifier = Modifier.padding(start = 4.dp), color = tint, fontSize = 13.sp)
-        }
-    }
-}
-
-@Composable
 internal fun Act(
     icon: ImageVector,
     label: String,
@@ -365,107 +304,4 @@ internal fun Act(
         onClick = onClick,
         onLongClick = onLongClick,
     )
-}
-
-@Composable
-internal fun CommentComposer(
-    draft: String,
-    onDraft: (String) -> Unit,
-    replyingTo: String?,
-    expanded: Boolean,
-    sending: Boolean,
-    onToggleExpand: () -> Unit,
-    onCancelReply: () -> Unit,
-    onFocus: (Boolean) -> Unit,
-    onSend: () -> Unit,
-) {
-    val scheme = MaterialTheme.colorScheme
-    var input by remember { mutableStateOf(TextFieldValue(draft, TextRange(draft.length))) }
-    val field = if (input.text == draft) input else TextFieldValue(draft, TextRange(draft.length))
-    fun edit(value: TextFieldValue) {
-        input = value
-        if (value.text != draft) onDraft(value.text)
-    }
-    AliStagePanel(Modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp)) {
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            AnimatedVisibility(visible = replyingTo != null) {
-                Row(
-                    Modifier
-                        .clip(CircleShape)
-                        .background(scheme.primaryContainer)
-                        .padding(start = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(
-                        Icons.AutoMirrored.Filled.Reply,
-                        contentDescription = null,
-                        tint = scheme.onPrimaryContainer,
-                        modifier = Modifier.size(14.dp),
-                    )
-                    Text(
-                        "回复 @${replyingTo.orEmpty()}",
-                        modifier = Modifier.padding(start = 6.dp),
-                        color = scheme.onPrimaryContainer,
-                        style = MaterialTheme.typography.labelMedium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    IconButton(onClick = onCancelReply, modifier = Modifier.size(32.dp)) {
-                        Icon(
-                            Icons.Filled.Close,
-                            contentDescription = "取消回复",
-                            tint = scheme.onPrimaryContainer,
-                            modifier = Modifier.size(16.dp),
-                        )
-                    }
-                }
-            }
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.Bottom,
-            ) {
-                OutlinedTextField(
-                    value = field,
-                    onValueChange = ::edit,
-                    modifier = Modifier
-                        .weight(1f)
-                        .onFocusChanged { onFocus(it.isFocused) },
-                    placeholder = { Text(if (replyingTo == null) "发一条友善的评论" else "回复 @$replyingTo") },
-                    shape = MaterialTheme.shapes.medium,
-                    minLines = if (expanded) 5 else 1,
-                    maxLines = if (expanded) 12 else 4,
-                )
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    CommentEmoteButton(onInsert = { edit(field.insertAtSelection(it)) }, modifier = Modifier.size(36.dp))
-                    IconButton(onClick = onToggleExpand, modifier = Modifier.size(36.dp)) {
-                        Icon(
-                            if (expanded) Icons.Filled.UnfoldLess else Icons.Filled.UnfoldMore,
-                            contentDescription = if (expanded) "收起输入框" else "展开输入框",
-                            tint = scheme.onSurfaceVariant,
-                            modifier = Modifier.size(20.dp),
-                        )
-                    }
-                    FilledIconButton(
-                        onClick = onSend,
-                        enabled = draft.isNotBlank() && !sending,
-                        modifier = Modifier.size(44.dp),
-                    ) {
-                        if (sending) {
-                            CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
-                        } else {
-                            Icon(
-                                Icons.AutoMirrored.Filled.Send,
-                                contentDescription = if (replyingTo == null) "发送" else "回复",
-                                modifier = Modifier.size(20.dp),
-                            )
-                        }
-                    }
-                }
-            }
-        }
-    }
 }

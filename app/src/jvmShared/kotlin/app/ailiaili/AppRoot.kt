@@ -574,7 +574,7 @@ private fun AppShell(openDownloads: Boolean, onDownloadsOpened: () -> Unit) {
                     Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)
                         .then(if (dest != base) Modifier.clearAndSetSemantics {} else Modifier),
                 ) {
-                    if (dest.isTab() || dest is Dest.Space ||
+                    if (dest.isTab() || dest is Dest.Space || dest is Dest.Search ||
                         dest == Dest.Messages || dest == Dest.Favorites || dest == Dest.History ||
                         dest == Dest.Cache || dest == Dest.Downloads
                     ) {

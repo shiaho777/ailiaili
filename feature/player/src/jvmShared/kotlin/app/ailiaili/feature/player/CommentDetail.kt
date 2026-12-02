@@ -1,5 +1,7 @@
 package app.ailiaili.feature.player
 
+import app.ailiaili.core.designsystem.CommentComposer
+import app.ailiaili.core.designsystem.rememberCommentComposerFocus
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
@@ -24,7 +26,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import app.ailiaili.core.designsystem.withItemMotion
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
@@ -48,10 +51,13 @@ import app.ailiaili.core.data.openUrl
 import app.ailiaili.core.designsystem.AvatarPreviewDialog
 import app.ailiaili.core.designsystem.smoothWheelScroll
 import app.ailiaili.core.designsystem.RegisterPageRefresh
-import app.ailiaili.core.designsystem.appViewModel
+import app.ailiaili.core.designsystem.accountViewModel
 import app.ailiaili.core.designsystem.rememberCommentDeletion
 import app.ailiaili.core.designsystem.visibleComments
 import app.ailiaili.core.model.Comment
+import app.ailiaili.core.model.toggleReaction
+import app.ailiaili.core.model.withReactionFrom
+import app.ailiaili.core.model.updateReaction
 import app.ailiaili.core.model.VideoItem
 import kotlinx.coroutines.launch
 
@@ -79,8 +85,6 @@ class CommentDetailViewModel(
     var sending by mutableStateOf(false)
     var replyTarget by mutableStateOf<Comment?>(null)
     var toast by mutableStateOf<String?>(null)
-    var composerExpanded by mutableStateOf(false)
-    var composing by mutableStateOf(false)
 
     init {
         loadPage(reset = true)
@@ -106,7 +110,6 @@ class CommentDetailViewModel(
         sortMode = mode
         // 已有回复立即按新排序重排，不用等网络；分页拉取继续补齐。
         replies = sortReplies(replies)
-        loadPage(reset = true)
     }
 
     private fun sortReplies(list: List<Comment>): List<Comment> = when (sortMode) {
@@ -122,7 +125,7 @@ class CommentDetailViewModel(
 
     fun loadPage(reset: Boolean) {
         if (aid <= 0 || rootRpid <= 0) return
-        if (loading) return
+        if (loading && !reset) return
         val next = if (reset) 1 else nextReplyPage ?: return
         val token = if (reset) ++loadGen else loadGen
         loading = true
@@ -144,33 +147,33 @@ class CommentDetailViewModel(
         }
     }
 
+    private val reacting = mutableSetOf<Long>()
+
+    private fun applyReaction(source: Comment) {
+        if (root?.rpid == source.rpid) root = root?.withReactionFrom(source)
+        replies = replies.updateReaction(source)
+    }
+
     private fun patch(target: Comment, like: Boolean) {
-        val turningOn = if (like) !target.liked else !target.disliked
-        fun one(c: Comment): Comment {
-            if (c.rpid != target.rpid) return c
-            return if (like) {
-                c.copy(
-                    liked = turningOn,
-                    like = (c.like + if (turningOn) 1 else -1).coerceAtLeast(0),
-                    disliked = if (turningOn) false else c.disliked,
-                )
-            } else {
-                c.copy(
-                    disliked = turningOn,
-                    liked = if (turningOn) false else c.liked,
-                    like = if (turningOn && c.liked) (c.like - 1).coerceAtLeast(0) else c.like,
-                )
-            }
+        if (!AppGraph.repo.session.value.loggedIn) {
+            toast = "请先登录"
+            return
         }
-        root = root?.let(::one)
-        replies = replies.map(::one)
+        if (!reacting.add(target.rpid)) return
+        val updated = target.toggleReaction(like)
+        val turningOn = if (like) updated.liked else updated.disliked
+        applyReaction(updated)
         viewModelScope.launch {
             val result = if (like) {
                 AppGraph.repo.commentLike(aid, target.rpid, turningOn)
             } else {
                 AppGraph.repo.commentDislike(aid, target.rpid, turningOn)
             }
-            result.onFailure { toast = it.message ?: "操作失败" }
+            result.onFailure {
+                applyReaction(target)
+                toast = it.message ?: "操作失败"
+            }
+            reacting.remove(target.rpid)
         }
     }
 
@@ -178,8 +181,9 @@ class CommentDetailViewModel(
     fun dislike(target: Comment) = patch(target, like = false)
 
     fun send() {
-        val text = draft.trim()
-        if (text.isEmpty() || sending) return
+        val sentDraft = draft
+        val parent = replyTarget?.rpid ?: rootRpid
+        if (sentDraft.isBlank() || sending) return
         if (!AppGraph.repo.session.value.loggedIn) {
             toast = "请先登录后再回复"
             return
@@ -187,12 +191,12 @@ class CommentDetailViewModel(
         sending = true
         viewModelScope.launch {
             AppGraph.repo.postComment(
-                aid, text,
-                root = rootRpid,
-                parent = replyTarget?.rpid ?: rootRpid,
+                aid, sentDraft.trim(), root = rootRpid, parent = parent,
             ).onSuccess {
-                draft = ""
-                replyTarget = null
+                if (draft == sentDraft && (replyTarget?.rpid ?: rootRpid) == parent) {
+                    draft = ""
+                    replyTarget = null
+                }
                 toast = "已回复"
                 loadPage(reset = true)
             }.onFailure { toast = it.message ?: "回复失败" }
@@ -210,11 +214,16 @@ fun CommentDetailRoute(
     onBack: () -> Unit,
     onSpace: (Long) -> Unit,
     onVideo: (VideoItem) -> Unit,
-    vm: CommentDetailViewModel = appViewModel(key = "cd-$aid-$rootRpid") {
+    vm: CommentDetailViewModel = accountViewModel(key = "cd-$aid-$rootRpid") {
         CommentDetailViewModel(aid, rootRpid, seed)
     },
 ) {
     RegisterPageRefresh { vm.loadPage(reset = true) }
+    val commentFocus = rememberCommentComposerFocus()
+    val replyTo: (Long, Comment) -> Unit = { _, target ->
+        vm.replyTarget = target
+        commentFocus.request()
+    }
     val deletion = rememberCommentDeletion(aid)
     val deletedIds = deletion?.deletedIds.orEmpty()
     val rootDeleted = rootRpid in deletedIds
@@ -270,7 +279,7 @@ fun CommentDetailRoute(
                                 onSpace = onSpace,
                                 onLike = vm::like,
                                 onDislike = vm::dislike,
-                                onReply = { _, target -> vm.replyTarget = target },
+                                onReply = replyTo,
                                 onExpand = null,
                                 onPreviewImage = { urls, index, name -> preview = Triple(urls, index, name) },
                                 onOpenLink = openLink,
@@ -289,11 +298,19 @@ fun CommentDetailRoute(
                             AliStageTabs(
                                 labels = listOf("热门", "最新"),
                                 selected = if (vm.sortMode == 3) 0 else 1,
-                                onSelect = { vm.switchSort(if (it == 0) 3 else 2) },
+                                onSelect = { index ->
+                                    val mode = if (index == 0) 3 else 2
+                                    if (mode != vm.sortMode) {
+                                        val headerIndex = if (vm.root == null) 0 else 1
+                                        if (detailState.firstVisibleItemIndex > headerIndex) detailState.requestScrollToItem(headerIndex)
+                                        vm.switchSort(mode)
+                                    }
+                                },
                                 modifier = Modifier.widthIn(max = 220.dp).weight(1f, fill = false),
                             )
                             Text(
-                                "${visibleReplies.size} 条回复",
+                                if (vm.nextReplyPage != null || vm.loading || vm.error != null) "已加载 ${visibleReplies.size} 条"
+                                else "${visibleReplies.size} 条回复",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.padding(horizontal = 8.dp),
@@ -302,8 +319,8 @@ fun CommentDetailRoute(
                         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                     }
                 }
-                items(visibleReplies, key = { it.rpid }) { reply ->
-                    AliStagePanel(Modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)) {
+                itemsIndexed(visibleReplies, key = { _, reply -> reply.rpid }) { index, reply ->
+                    Column(Modifier.fillMaxWidth().withItemMotion { animateItem() }) {
                         CommentBlock(
                             comment = reply,
                             replies = emptyList(),
@@ -311,13 +328,16 @@ fun CommentDetailRoute(
                             onSpace = onSpace,
                             onLike = vm::like,
                             onDislike = vm::dislike,
-                            onReply = { _, target -> vm.replyTarget = target },
+                            onReply = replyTo,
                             onExpand = null,
                             onPreviewImage = { urls, index, name -> preview = Triple(urls, index, name) },
                             nested = true,
                             onOpenLink = openLink,
                             deletion = deletion,
                         )
+                        if (index < visibleReplies.lastIndex) {
+                            HorizontalDivider(Modifier.padding(start = 38.dp), color = MaterialTheme.colorScheme.outlineVariant)
+                        }
                     }
                 }
                 when {
@@ -340,12 +360,10 @@ fun CommentDetailRoute(
             CommentComposer(
                 draft = vm.draft,
                 onDraft = { vm.draft = it },
-                replyingTo = vm.replyTarget?.name,
-                expanded = vm.composerExpanded,
+                replyingTo = vm.replyTarget?.name?.ifBlank { "用户" },
                 sending = vm.sending,
-                onToggleExpand = { vm.composerExpanded = !vm.composerExpanded },
+                focus = commentFocus,
                 onCancelReply = { vm.replyTarget = null },
-                onFocus = { vm.composing = it },
                 onSend = vm::send,
             )
         }

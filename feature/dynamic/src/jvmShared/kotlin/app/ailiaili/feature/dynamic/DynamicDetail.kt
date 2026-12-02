@@ -1,5 +1,8 @@
 package app.ailiaili.feature.dynamic
 
+import app.ailiaili.core.designsystem.CommentActions
+import app.ailiaili.core.designsystem.CommentComposer
+import app.ailiaili.core.designsystem.rememberCommentComposerFocus
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -18,6 +21,7 @@ import app.ailiaili.core.designsystem.QuickActions
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -34,15 +38,11 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Comment
-import androidx.compose.material.icons.automirrored.filled.Reply
-import androidx.compose.material.icons.filled.ThumbDown
 import androidx.compose.material.icons.filled.ThumbUp
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -61,9 +61,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.LayoutBoundsHolder
 import androidx.compose.ui.layout.layoutBounds
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.ViewModel
@@ -75,18 +73,18 @@ import app.ailiaili.core.designsystem.smoothWheelScroll
 import app.ailiaili.core.designsystem.BiliFilterChip
 import app.ailiaili.core.designsystem.BiliSectionTitle
 import app.ailiaili.core.designsystem.CommentDeletion
-import app.ailiaili.core.designsystem.CommentEmoteButton
-import app.ailiaili.core.designsystem.insertAtSelection
 import app.ailiaili.core.designsystem.LinkifiedText
 import app.ailiaili.core.designsystem.LoadBox
 import app.ailiaili.core.designsystem.MetaRow
 import app.ailiaili.core.designsystem.MetaSpec
 import app.ailiaili.core.designsystem.MetricTone
 import app.ailiaili.core.designsystem.RegisterPageRefresh
-import app.ailiaili.core.designsystem.appViewModel
+import app.ailiaili.core.designsystem.accountViewModel
 import app.ailiaili.core.designsystem.rememberCommentDeletion
 import app.ailiaili.core.designsystem.visibleComments
 import app.ailiaili.core.model.Comment
+import app.ailiaili.core.model.toggleReaction
+import app.ailiaili.core.model.updateReaction
 import app.ailiaili.core.model.DynamicEntry
 import app.ailiaili.core.model.VideoItem
 import app.ailiaili.core.model.formatCount
@@ -222,37 +220,34 @@ class DynamicDetailViewModel(
         }
     }
 
+    private val reacting = mutableSetOf<Long>()
+
+    private fun applyReaction(source: Comment) {
+        comments = comments.updateReaction(source)
+        replyExtra = replyExtra.mapValues { (_, items) -> items.updateReaction(source) }
+    }
+
     fun react(target: Comment, like: Boolean) {
         val post = entry?.post ?: return
         if (!AppGraph.repo.session.value.loggedIn) {
             toast = "请先登录"
             return
         }
-        val turningOn = if (like) !target.liked else !target.disliked
-        fun patch(list: List<Comment>): List<Comment> = list.map { c ->
-            if (c.rpid != target.rpid) c else if (like) {
-                c.copy(
-                    liked = turningOn,
-                    like = (c.like + if (turningOn) 1 else -1).coerceAtLeast(0),
-                    disliked = if (turningOn) false else c.disliked,
-                )
-            } else {
-                c.copy(
-                    disliked = turningOn,
-                    liked = if (turningOn) false else c.liked,
-                    like = if (turningOn && c.liked) (c.like - 1).coerceAtLeast(0) else c.like,
-                )
-            }
-        }
-        comments = patch(comments)
-        replyExtra = replyExtra.mapValues { (_, v) -> patch(v) }
+        if (!reacting.add(target.rpid)) return
+        val updated = target.toggleReaction(like)
+        val turningOn = if (like) updated.liked else updated.disliked
+        applyReaction(updated)
         viewModelScope.launch {
             val result = if (like) {
                 AppGraph.repo.commentLike(post.oid, target.rpid, turningOn, post.commentType)
             } else {
                 AppGraph.repo.commentDislike(post.oid, target.rpid, turningOn, post.commentType)
             }
-            result.onFailure { toast = it.message ?: "操作失败" }
+            result.onFailure {
+                applyReaction(target)
+                toast = it.message ?: "操作失败"
+            }
+            reacting.remove(target.rpid)
         }
     }
 
@@ -282,8 +277,10 @@ class DynamicDetailViewModel(
 
     fun send() {
         val post = entry?.post ?: return
-        val text = draft.trim()
-        if (text.isEmpty() || sending) return
+        val sentDraft = draft
+        val root = replyRoot
+        val parent = replyTarget?.rpid ?: 0L
+        if (sentDraft.isBlank() || sending) return
         if (!AppGraph.repo.session.value.loggedIn) {
             toast = "请先登录后再评论"
             return
@@ -291,14 +288,13 @@ class DynamicDetailViewModel(
         sending = true
         viewModelScope.launch {
             AppGraph.repo.postComment(
-                post.oid, text,
-                root = replyRoot,
-                parent = replyTarget?.rpid ?: 0,
-                type = post.commentType,
+                post.oid, sentDraft.trim(), root = root, parent = parent, type = post.commentType,
             ).onSuccess {
-                draft = ""
-                replyRoot = 0
-                replyTarget = null
+                if (draft == sentDraft && replyRoot == root && (replyTarget?.rpid ?: 0L) == parent) {
+                    draft = ""
+                    replyRoot = 0
+                    replyTarget = null
+                }
                 toast = "已发送"
                 loadComments(reset = true)
             }.onFailure { toast = it.message ?: "发送失败" }
@@ -315,7 +311,7 @@ fun DynamicDetailRoute(
     onBack: () -> Unit,
     onAuthor: (Long) -> Unit,
     onVideo: (VideoItem) -> Unit,
-    vm: DynamicDetailViewModel = appViewModel(key = "dyn-$id") { DynamicDetailViewModel(id, seed) },
+    vm: DynamicDetailViewModel = accountViewModel(key = "dyn-$id") { DynamicDetailViewModel(id, seed) },
 ) {
     val haptic = LocalHapticFeedback.current
     RegisterPageRefresh(vm::reload)
@@ -351,7 +347,9 @@ fun DynamicDetailRoute(
         }
     }) { padding ->
         AliStageBody(Modifier.padding(padding).imePadding(), maxWidth = 820.dp) {
+            val commentFocus = rememberCommentComposerFocus()
             LoadBox(
+                modifier = Modifier.weight(1f),
                 loading = vm.loading,
                 error = vm.error,
                 empty = vm.entry == null,
@@ -485,40 +483,6 @@ fun DynamicDetailRoute(
                                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
                             }
                         }
-                        item(key = "composer") {
-                            AliStagePanel(Modifier.fillMaxWidth(), contentPadding = PaddingValues(12.dp)) {
-                                var input by remember(vm) { mutableStateOf(TextFieldValue(vm.draft, TextRange(vm.draft.length))) }
-                                val field = if (input.text == vm.draft) input else TextFieldValue(vm.draft, TextRange(vm.draft.length))
-                                fun edit(value: TextFieldValue) {
-                                    input = value
-                                    vm.draft = value.text
-                                }
-                                OutlinedTextField(
-                                    value = field,
-                                    onValueChange = ::edit,
-                                    modifier = Modifier.fillMaxWidth(),
-                                    placeholder = {
-                                        Text(if (vm.replyTarget != null) "回复 @${vm.replyTarget?.name}" else "写下你的评论…")
-                                    },
-                                    minLines = 2,
-                                    maxLines = 6,
-                                )
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    CommentEmoteButton(onInsert = { edit(field.insertAtSelection(it)) })
-                                    if (vm.replyTarget != null) {
-                                        TextButton(onClick = {
-                                            vm.replyTarget = null
-                                            vm.replyRoot = 0
-                                        }) { Text("取消回复") }
-                                    }
-                                    Spacer(Modifier.weight(1f))
-                                    FilledTonalButton(
-                                        onClick = vm::send,
-                                        enabled = !vm.sending && vm.draft.isNotBlank(),
-                                    ) { Text(if (vm.sending) "发送中…" else "发送") }
-                                }
-                            }
-                        }
                         items(visibleComments, key = { it.rpid }) { c ->
                             val replies = vm.replyExtra[c.rpid] ?: c.replies
                             val visibleReplies = deletion.visibleComments(replies)
@@ -546,7 +510,7 @@ fun DynamicDetailRoute(
                                     onReply = { target ->
                                         vm.replyRoot = c.rpid
                                         vm.replyTarget = target
-                                        showComments()
+                                        commentFocus.request()
                                     },
                                     onAuthor = onAuthor,
                                     onVideo = onVideo,
@@ -574,6 +538,18 @@ fun DynamicDetailRoute(
                     item(key = "bottom") { Spacer(Modifier.height(24.dp)) }
                 }
             }
+            if ((currentPost?.oid ?: 0L) > 0) CommentComposer(
+                draft = vm.draft,
+                onDraft = { vm.draft = it },
+                replyingTo = vm.replyTarget?.name?.ifBlank { "用户" },
+                sending = vm.sending,
+                focus = commentFocus,
+                onCancelReply = {
+                    vm.replyTarget = null
+                    vm.replyRoot = 0L
+                },
+                onSend = vm::send,
+            )
         }
     }
 }
@@ -595,39 +571,7 @@ private fun PostCommentBlock(
 ) {
     Column(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         CommentLine(comment, onAuthor, onVideo, onPreview, compact = false, deletion = deletion)
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Row(
-                Modifier.clickable { onLike(comment) },
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(3.dp),
-            ) {
-                Icon(
-                    Icons.Filled.ThumbUp,
-                    contentDescription = "点赞",
-                    modifier = Modifier.size(15.dp),
-                    tint = if (comment.liked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Text(
-                    formatCount(comment.like.toLong()).ifBlank { "赞" },
-                    fontSize = 12.sp,
-                    color = if (comment.liked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            Icon(
-                Icons.Filled.ThumbDown,
-                contentDescription = "点踩",
-                modifier = Modifier.size(15.dp).clickable { onDislike(comment) },
-                tint = if (comment.disliked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Row(
-                Modifier.clickable { onReply(comment) },
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(3.dp),
-            ) {
-                Icon(Icons.AutoMirrored.Filled.Reply, null, Modifier.size(15.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text("回复", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-        }
+        CommentActions(comment, { onLike(comment) }, { onDislike(comment) }, { onReply(comment) })
         if (replies.isNotEmpty() || canExpand || replyFooter != null) {
             Column(
                 Modifier
@@ -640,6 +584,7 @@ private fun PostCommentBlock(
                 replies.forEachIndexed { index, reply ->
                     if (index > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
                     CommentLine(reply, onAuthor, onVideo, onPreview, compact = true, deletion = deletion)
+                    CommentActions(reply, { onLike(reply) }, { onDislike(reply) }, { onReply(reply) })
                 }
                 if (canExpand) {
                     TextButton(onClick = onExpand) { Text("展开回复", fontSize = 12.sp) }
@@ -695,12 +640,12 @@ private fun CommentLine(
                 )
             }
             if (comment.pictures.isNotEmpty()) {
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     val urls = comment.pictures.map { it.url }
                     urls.forEachIndexed { index, url ->
                         AsyncImage(
-                            model = url,
-                            contentDescription = "评论图片",
+                            model = app.ailiaili.core.model.cdnThumb(url, 180),
+                            contentDescription = "查看评论图片 ${index + 1}，共 ${urls.size} 张",
                             modifier = Modifier
                                 .size(72.dp)
                                 .clip(MaterialTheme.shapes.small)

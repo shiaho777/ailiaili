@@ -4,6 +4,10 @@ Use these notes to prepare [GitHub Releases](https://github.com/shiaho777/ailiai
 
 ## Unreleased branch changes
 
+- Keep search results, loaded pages, and scroll positions when revisiting a category or video sort order for the current keyword.
+- Edit content filters from Home or a fully blocked list. Apply keyword changes, individual removals, or a blocklist import together. Match blocked creators by UID when both profiles supply one.
+- Focus the comment composer when replying on videos, activity posts, and reply threads. Keep the next draft while sending, and restore the previous reaction if a like or dislike fails. Changing the order of loaded replies retains their pages.
+
 - Open private conversations at the latest message and keep the reading position during refresh. Select and copy text, insert emoji at the cursor, and retry a failed emoji panel. The compact composer groups emoji and image actions.
 - Keep download batch actions relevant to the selected filter. Show transferred bytes even when the total is unknown, and play the saved video directly while retrying missing subtitles or danmaku.
 - Start the player transition immediately. Honor reduced motion in wheel scrolling, jump-to-top actions, download progress and shared loading states. Improve success and warning badge contrast in light and dark themes.

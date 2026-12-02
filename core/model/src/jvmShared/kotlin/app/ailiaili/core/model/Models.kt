@@ -585,6 +585,28 @@ data class Comment(
     val pictures: List<CommentPicture> = emptyList(),
 )
 
+fun Comment.toggleReaction(likeAction: Boolean): Comment {
+    val nextLiked = likeAction && !liked
+    val nextDisliked = !likeAction && !disliked
+    val delta = when {
+        nextLiked == liked -> 0
+        nextLiked -> 1
+        else -> -1
+    }
+    return copy(liked = nextLiked, disliked = nextDisliked, like = (like + delta).coerceAtLeast(0))
+}
+
+fun Comment.withReactionFrom(source: Comment): Comment =
+    copy(liked = source.liked, disliked = source.disliked, like = source.like)
+
+fun List<Comment>.updateReaction(source: Comment): List<Comment> = map { comment ->
+    when {
+        comment.rpid == source.rpid -> comment.withReactionFrom(source)
+        comment.replies.isEmpty() -> comment
+        else -> comment.copy(replies = comment.replies.updateReaction(source))
+    }
+}
+
 data class CommentPage(
     val items: List<Comment>,
     val total: Int,

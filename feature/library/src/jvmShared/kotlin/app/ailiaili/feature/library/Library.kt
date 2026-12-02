@@ -38,6 +38,7 @@ import app.ailiaili.core.designsystem.BiliBadgeStyle
 import app.ailiaili.core.designsystem.BiliEmptyState
 import app.ailiaili.core.designsystem.BiliBadgeTone
 import app.ailiaili.core.designsystem.ContentFilter
+import app.ailiaili.core.designsystem.rememberContentFilterEditor
 import app.ailiaili.core.designsystem.MetaRow
 import app.ailiaili.core.designsystem.MetaSpec
 import app.ailiaili.core.designsystem.MetricTone
@@ -177,6 +178,7 @@ private fun LibrarySignIn(title: String, subtitle: String, icon: ImageVector, on
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun HistoryRoute(onBack: () -> Unit, onVideo: (VideoItem) -> Unit, onAuthor: (VideoItem) -> Unit, onLogin: () -> Unit) {
+    val manageFilters = rememberContentFilterEditor()
     val session by AppGraph.repo.session.collectAsState()
     if (!session.loggedIn) {
         LibrarySignIn("历史", "登录后同步视频和直播的观看记录。", Icons.Filled.History, onBack, onLogin)
@@ -299,7 +301,7 @@ fun HistoryRoute(onBack: () -> Unit, onVideo: (VideoItem) -> Unit, onAuthor: (Vi
                 { if (vm.hasMore) vm.loadMore() else vm.reload() },
             ) {
                 if (shown.isEmpty()) {
-                    FilteredEmptyState()
+                    FilteredEmptyState(manageFilters)
                 } else {
                     LazyColumn(
                         Modifier.fillMaxSize()
@@ -547,6 +549,7 @@ fun FavVideosRoute(
     onLogin: () -> Unit,
     onPlayAll: (List<VideoItem>) -> Unit = {},
 ) {
+    val manageFilters = rememberContentFilterEditor()
     val session by AppGraph.repo.session.collectAsState()
     if (!session.loggedIn) {
         LibrarySignIn(title, "登录后查看这个收藏夹。", Icons.Filled.Folder, onBack, onLogin)
@@ -627,7 +630,7 @@ fun FavVideosRoute(
                         { vm.load() },
                     ) {
                         if (shown.isEmpty()) {
-                            FilteredEmptyState()
+                            FilteredEmptyState(manageFilters)
                         } else if (editing) {
                             val favEditState = androidx.compose.foundation.lazy.rememberLazyListState()
                             LazyColumn(
@@ -730,6 +733,7 @@ fun WatchLaterRoute(
     onLogin: () -> Unit,
     onPlayAll: (List<VideoItem>) -> Unit = {},
 ) {
+    val manageFilters = rememberContentFilterEditor()
     val session by AppGraph.repo.session.collectAsState()
     if (!session.loggedIn) {
         LibrarySignIn("稍后再看", "登录后继续观看你保存的视频。", Icons.Filled.Schedule, onBack, onLogin)
@@ -793,7 +797,7 @@ fun WatchLaterRoute(
             )
             LoadBox(vm.loading, vm.error, vm.items.isEmpty(), "稍后再看是空的", vm::reload) {
                 if (shown.isEmpty() && ContentFilter.active) {
-                    FilteredEmptyState()
+                    FilteredEmptyState(manageFilters)
                 } else {
                     val laterState = androidx.compose.foundation.lazy.rememberLazyListState()
                     LazyColumn(
@@ -940,14 +944,14 @@ private fun EditBar(
 }
 
 @Composable
-private fun FilteredEmptyState() {
+private fun FilteredEmptyState(manageFilters: () -> Unit) {
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         BiliEmptyState(
             title = "这些内容已被屏蔽",
-            message = "当前屏蔽词：${ContentFilter.summary()}",
+            message = ContentFilter.summary(),
             icon = Icons.Filled.FilterList,
             action = {
-                FilledTonalButton(onClick = { ContentFilter.clear() }) { Text("清除屏蔽") }
+                TextButton(onClick = manageFilters) { Text("管理屏蔽规则") }
             },
         )
     }

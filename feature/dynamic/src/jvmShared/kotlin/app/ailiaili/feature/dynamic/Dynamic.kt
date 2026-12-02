@@ -72,6 +72,7 @@ import app.ailiaili.core.designsystem.BiliBadgeStyle
 import app.ailiaili.core.designsystem.BiliBadgeTone
 import app.ailiaili.core.designsystem.BiliEmptyState
 import app.ailiaili.core.designsystem.ContentFilter
+import app.ailiaili.core.designsystem.rememberContentFilterEditor
 import app.ailiaili.core.designsystem.FilterAutoLoad
 import app.ailiaili.core.designsystem.AliStageIconButton
 import app.ailiaili.core.designsystem.AliStagePageHeader
@@ -468,6 +469,7 @@ private fun DynamicScreen(
     onLogin: () -> Unit,
     onPost: (app.ailiaili.core.model.DynamicEntry) -> Unit,
 ) {
+    val manageFilters = rememberContentFilterEditor()
     app.ailiaili.core.designsystem.RegisterPageRefresh(vm::refresh)
     val navBottom = shellBottomClearance()
     val haptic = LocalHapticFeedback.current
@@ -705,9 +707,7 @@ private fun DynamicScreen(
                                 icon = Icons.Filled.FilterList,
                                 modifier = Modifier.fillMaxSize(),
                                 action = {
-                                    androidx.compose.material3.TextButton(onClick = { ContentFilter.clear() }) {
-                                        Text("清除屏蔽")
-                                    }
+                                    androidx.compose.material3.TextButton(onClick = manageFilters) { Text("管理屏蔽规则") }
                                 },
                             )
                         } else {
@@ -783,9 +783,7 @@ private fun DynamicScreen(
                             icon = Icons.Filled.FilterList,
                             modifier = Modifier.fillMaxSize(),
                             action = {
-                                androidx.compose.material3.TextButton(onClick = { ContentFilter.clear() }) {
-                                    Text("清除屏蔽")
-                                }
+                                androidx.compose.material3.TextButton(onClick = manageFilters) { Text("管理屏蔽规则") }
                             },
                         )
                     } else VideoGrid(

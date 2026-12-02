@@ -3,13 +3,6 @@ package app.ailiaili.feature.home
 import androidx.compose.foundation.layout.widthIn
 import app.ailiaili.core.designsystem.AliStageIconButton
 import app.ailiaili.core.designsystem.AliStagePanel
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.EnterTransition
-import androidx.compose.animation.ExitTransition
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -29,7 +22,6 @@ import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.PlayCircle
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
@@ -41,7 +33,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -56,9 +47,9 @@ import app.ailiaili.core.designsystem.BiliFloatButton
 import app.ailiaili.core.designsystem.BiliHeaderAction
 import app.ailiaili.core.designsystem.BiliPaginationFooter
 import app.ailiaili.core.designsystem.ContentFilter
+import app.ailiaili.core.designsystem.rememberContentFilterEditor
 import app.ailiaili.core.designsystem.FilterAutoLoad
 import app.ailiaili.core.designsystem.BiliPageHeader
-import app.ailiaili.core.designsystem.BiliRuleChip
 import app.ailiaili.core.designsystem.LocalAliReducedMotion
 import app.ailiaili.core.designsystem.LoadBox
 import app.ailiaili.core.designsystem.shellBottomClearance
@@ -97,7 +88,6 @@ fun HomeRoute(
     val settings by AppGraph.repo.settings.collectAsState()
     LaunchedEffect(settings.recommendSource) { vm.onSourceChanged() }
     var unread by remember(session.dedeUserId) { mutableIntStateOf(0) }
-    var importingBlocks by remember(session.dedeUserId) { mutableStateOf(false) }
     LaunchedEffect(session.dedeUserId, session.loggedIn) {
         if (!session.loggedIn) return@LaunchedEffect
         while (true) {
@@ -134,10 +124,7 @@ fun HomeRoute(
                 },
             )
             HomeDiscovery(onSearch, onOpenLink, onHistory, onOffline)
-            var filterOpen by remember { mutableStateOf(false) }
-            LaunchedEffect(ContentFilter.title, ContentFilter.up) {
-                ContentFilter.persist()
-            }
+            val manageFilters = rememberContentFilterEditor()
             Row(
                 Modifier.widthIn(max = 490.dp).fillMaxWidth().padding(horizontal = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -147,112 +134,9 @@ fun HomeRoute(
                 AliStageIconButton(
                     Icons.Filled.FilterList,
                     if (ContentFilter.active) "内容屏蔽已开启" else "内容屏蔽",
-                    onClick = { filterOpen = !filterOpen },
-                    emphasized = ContentFilter.active || filterOpen,
+                    onClick = manageFilters,
+                    emphasized = ContentFilter.active,
                 )
-            }
-            AnimatedVisibility(
-                visible = filterOpen,
-                enter = if (reducedMotion) EnterTransition.None else expandVertically() + fadeIn(),
-                exit = if (reducedMotion) ExitTransition.None else shrinkVertically() + fadeOut(),
-            ) {
-                AliStagePanel(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
-                    contentPadding = PaddingValues(12.dp),
-                ) {
-                    if (ContentFilter.blockedUps.isNotEmpty()) {
-                        Text(
-                            "已屏蔽的 UP 主",
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            style = MaterialTheme.typography.labelMedium,
-                        )
-                        androidx.compose.foundation.lazy.LazyRow(
-                            modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            items(ContentFilter.blockedUps) { rule ->
-                                BiliRuleChip(
-                                    label = rule.name.ifBlank { "UID ${rule.mid}" },
-                                    onRemove = { ContentFilter.removeBlockedUp(rule) },
-                                )
-                            }
-                        }
-                    }
-                    if (ContentFilter.blockedTitles.isNotEmpty()) {
-                        Text(
-                            "已屏蔽的标题",
-                            modifier = Modifier.padding(top = 10.dp),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            style = MaterialTheme.typography.labelMedium,
-                        )
-                        androidx.compose.foundation.lazy.LazyRow(
-                            modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            items(ContentFilter.blockedTitles) { blocked ->
-                                BiliRuleChip(
-                                    label = blocked.take(24),
-                                    onRemove = { ContentFilter.removeBlockedTitle(blocked) },
-                                )
-                            }
-                        }
-                    }
-                    Text(
-                        "命中任意关键词就隐藏，多个词用空格或逗号分开",
-                        modifier = Modifier.padding(top = if (ContentFilter.blockedUps.isEmpty() && ContentFilter.blockedTitles.isEmpty()) 0.dp else 10.dp),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        style = MaterialTheme.typography.bodySmall,
-                    )
-                    OutlinedTextField(
-                        value = ContentFilter.title,
-                        onValueChange = { ContentFilter.title = it },
-                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-                        singleLine = true,
-                        label = { Text("标题关键词") },
-                        shape = MaterialTheme.shapes.medium,
-                    )
-                    OutlinedTextField(
-                        value = ContentFilter.up,
-                        onValueChange = { ContentFilter.up = it },
-                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-                        singleLine = true,
-                        label = { Text("UP 主名称") },
-                        shape = MaterialTheme.shapes.medium,
-                    )
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                        if (ContentFilter.active) {
-                            TextButton(onClick = {
-                                ContentFilter.clear()
-                                filterOpen = false
-                            }) { Text("清除屏蔽") }
-                        }
-                        if (session.loggedIn) {
-                            TextButton(
-                                enabled = !importingBlocks,
-                                onClick = {
-                                    val uid = session.dedeUserId
-                                    importingBlocks = true
-                                    scope.launch {
-                                        AppGraph.repo.blockedUsers().onSuccess { rules ->
-                                            if (AppGraph.repo.session.value.dedeUserId == uid) {
-                                                val count = ContentFilter.importBlockedUps(rules)
-                                                app.ailiaili.core.designsystem.QuickActions.showToast(
-                                                    if (count > 0) "已导入 $count 个屏蔽项" else "没有可添加的屏蔽项",
-                                                )
-                                            }
-                                        }.onFailure {
-                                            app.ailiaili.core.designsystem.QuickActions.showToast(it.message ?: "导入黑名单失败")
-                                        }
-                                        importingBlocks = false
-                                    }
-                                },
-                            ) { Text(if (importingBlocks) "导入中…" else "导入 B 站黑名单") }
-                        }
-                        if (ContentFilter.active) {
-                            TextButton(onClick = ContentFilter::clear) { Text("清除全部屏蔽") }
-                        }
-                    }
-                }
             }
             // 直播分区浏览：热门 + 官方大分区，横向滚动选择。
             if (vm.tab == HomeTab.Live && vm.liveAreas.isNotEmpty()) {
@@ -323,7 +207,7 @@ fun HomeRoute(
                 Box(Modifier.padding(horizontal = 12.dp, vertical = 4.dp)) { resumeCard() }
             }
             PullToRefreshBox(
-                isRefreshing = feed.refreshing,
+                isRefreshing = feed.refreshing && feed.items.isNotEmpty(),
                 onRefresh = vm::refresh,
                 modifier = Modifier.fillMaxSize(),
             ) {
@@ -335,7 +219,7 @@ fun HomeRoute(
                             icon = Icons.Filled.FilterList,
                             modifier = Modifier.fillMaxSize(),
                             action = {
-                                TextButton(onClick = { ContentFilter.clear() }) { Text("清除屏蔽") }
+                                TextButton(onClick = manageFilters) { Text("管理屏蔽规则") }
                                 footer?.invoke()
                             },
                         )
@@ -361,7 +245,7 @@ fun HomeRoute(
                                     icon = Icons.Filled.KeyboardArrowUp,
                                     label = "回到顶部",
                                     modifier = Modifier.align(Alignment.BottomEnd).padding(end = 12.dp, bottom = 16.dp + navBottom),
-                                    onClick = { scope.launch { grid.scrollToItem(0) } },
+                                    onClick = { scope.launch { if (reducedMotion) grid.scrollToItem(0) else grid.animateScrollToItem(0) } },
                                 )
                             }
                         }

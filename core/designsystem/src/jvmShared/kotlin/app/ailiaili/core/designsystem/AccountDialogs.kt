@@ -14,12 +14,7 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.EmojiEmotions
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -105,15 +100,9 @@ fun TextFieldValue.insertAtSelection(text: String): TextFieldValue {
 }
 
 @Composable
-fun CommentEmoteButton(onInsert: (String) -> Unit, modifier: Modifier = Modifier) {
+internal fun CommentEmoteDialog(onInsert: (String) -> Unit, onDismiss: () -> Unit) {
     val session by AppGraph.repo.session.collectAsState()
     val uid = session.dedeUserId
-    var open by remember(uid) { mutableStateOf(false) }
-    IconButton(onClick = { open = true }, modifier = modifier) {
-        Icon(Icons.Filled.EmojiEmotions, "插入表情", tint = MaterialTheme.colorScheme.onSurfaceVariant)
-    }
-    if (!open) return
-
     var emotes by remember(uid) { mutableStateOf<List<Pair<String, String>>?>(null) }
     var error by remember(uid) { mutableStateOf<String?>(null) }
     var attempt by remember { mutableIntStateOf(0) }
@@ -127,7 +116,7 @@ fun CommentEmoteButton(onInsert: (String) -> Unit, modifier: Modifier = Modifier
         }
     }
     AliStageDialog(
-        onDismissRequest = { open = false },
+        onDismissRequest = onDismiss,
         title = { Text("评论表情") },
         text = {
             when {
@@ -145,7 +134,7 @@ fun CommentEmoteButton(onInsert: (String) -> Unit, modifier: Modifier = Modifier
                         Box(
                             Modifier.size(44.dp).clickable {
                                 onInsert(shortCode)
-                                open = false
+                                onDismiss()
                             },
                             contentAlignment = Alignment.Center,
                         ) {
@@ -155,6 +144,6 @@ fun CommentEmoteButton(onInsert: (String) -> Unit, modifier: Modifier = Modifier
                 }
             }
         },
-        confirmButton = { TextButton(onClick = { open = false }) { Text("关闭") } },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("关闭") } },
     )
 }

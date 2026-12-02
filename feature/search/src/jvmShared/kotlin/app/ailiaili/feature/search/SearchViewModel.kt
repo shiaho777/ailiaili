@@ -1,6 +1,7 @@
 package app.ailiaili.feature.search
 
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
@@ -70,9 +71,11 @@ class SearchViewModel(initial: String) : ViewModel() {
         private set
     var hot by mutableStateOf<List<String>>(emptyList())
         private set
-    internal var results by mutableStateOf<SearchResults?>(null)
-        private set
-    private var loadJob: Job? = null
+    private var keyword by mutableStateOf("")
+    private val pages = mutableStateMapOf<SearchQuery, SearchResults>()
+    private val requests = mutableMapOf<SearchQuery, Job>()
+    private val query get() = SearchQuery(keyword, kind, if (kind == ContentKind.Video) order else SearchOrder.Relevance)
+    internal val results get() = pages[query]
     private var hotJob: Job? = null
     private var initialLink: String? = null
 
@@ -90,10 +93,7 @@ class SearchViewModel(initial: String) : ViewModel() {
 
     fun editDraft(value: String) {
         draft = value
-        if (value.isEmpty()) {
-            loadJob?.cancel()
-            results = null
-        }
+        if (value.isEmpty()) changeKeyword("")
     }
 
     fun search(word: String) {
@@ -104,20 +104,21 @@ class SearchViewModel(initial: String) : ViewModel() {
         }
         draft = keyword
         AppGraph.searchHistory.add(keyword)
-        startSearch(SearchQuery(keyword, kind, order))
+        changeKeyword(keyword)
+        load(results ?: SearchResults(query), page = 1)
     }
 
     fun selectKind(next: ContentKind) {
         if (next == kind) return
         kind = next
         AppGraph.repo.updateSettings { it.copy(lastSearchKind = next) }
-        results?.query?.let { startSearch(it.copy(kind = next, order = order)) }
+        loadIfMissing()
     }
 
     internal fun selectOrder(next: SearchOrder) {
         if (next == order || kind != ContentKind.Video) return
         order = next
-        results?.query?.let { startSearch(it.copy(order = next)) }
+        loadIfMissing()
     }
 
     fun refresh() {
@@ -142,15 +143,25 @@ class SearchViewModel(initial: String) : ViewModel() {
         load(current)
     }
 
-    private fun startSearch(query: SearchQuery) = load(SearchResults(query))
+    private fun changeKeyword(next: String) {
+        if (keyword == next) return
+        requests.values.forEach { it.cancel() }
+        requests.clear()
+        pages.clear()
+        keyword = next
+    }
+
+    private fun loadIfMissing() {
+        if (keyword.isNotEmpty() && results == null) load(SearchResults(query))
+    }
 
     private fun load(current: SearchResults, page: Int = current.nextPage) {
-        loadJob?.cancel()
-        results = current.copy(loading = true, error = null, requestedPage = page)
-        loadJob = viewModelScope.launch {
-            val query = current.query
-            val result = AppGraph.repo.search(query.keyword, page, query.kind, query.order.value)
-            if (isActive) results = current.receive(page, result)
+        val target = current.query
+        requests[target]?.cancel()
+        pages[target] = current.copy(loading = true, error = null, requestedPage = page)
+        requests[target] = viewModelScope.launch {
+            val result = AppGraph.repo.search(target.keyword, page, target.kind, target.order.value)
+            if (isActive) pages[target] = current.receive(page, result)
         }
     }
 }

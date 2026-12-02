@@ -1,5 +1,7 @@
 package app.ailiaili.feature.player
 
+import app.ailiaili.core.designsystem.CommentComposer
+import app.ailiaili.core.designsystem.rememberCommentComposerFocus
 import androidx.compose.ui.backhandler.BackHandler
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
@@ -205,6 +207,8 @@ import app.ailiaili.core.designsystem.VideoListRow
 import app.ailiaili.core.designsystem.LocalWindowForm
 import app.ailiaili.core.model.CacheEntry
 import app.ailiaili.core.model.Comment
+import app.ailiaili.core.model.toggleReaction
+import app.ailiaili.core.model.updateReaction
 import app.ailiaili.core.model.Danmaku
 import app.ailiaili.core.model.FavFolder
 import app.ailiaili.core.model.PlayInfo
@@ -532,8 +536,9 @@ fun PlayerRoute(
     var playbackOptionsOpen by remember { mutableStateOf(false) }
     var playbackInfoOpen by remember { mutableStateOf(false) }
     var danmakuSettingsOpen by remember { mutableStateOf(false) }
-    var draft by remember { mutableStateOf("") }
-    var composerExpanded by remember { mutableStateOf(false) }
+    var draft by remember(detail?.aid) { mutableStateOf("") }
+    var sendingComment by remember(detail?.aid) { mutableStateOf(false) }
+    val commentFocus = rememberCommentComposerFocus()
     // 弹幕发送：输入条开合、草稿、类型/颜色、在途标记。
     var dmBarOpen by remember { mutableStateOf(false) }
     var clearScreen by remember { mutableStateOf(false) }
@@ -1232,13 +1237,9 @@ fun PlayerRoute(
         }
     }
 
-    fun patchComment(rpid: Long, block: (Comment) -> Comment) {
-        fun walk(list: List<Comment>): List<Comment> = list.map { item ->
-            val self = if (item.rpid == rpid) block(item) else item
-            self.copy(replies = walk(self.replies))
-        }
-        comments = walk(comments)
-        replyExtra = replyExtra.mapValues { (_, list) -> walk(list) }
+    fun applyCommentReaction(source: Comment) {
+        comments = comments.updateReaction(source)
+        replyExtra = replyExtra.mapValues { (_, items) -> items.updateReaction(source) }
     }
 
     fun reactComment(target: Comment, like: Boolean) {
@@ -1248,24 +1249,10 @@ fun PlayerRoute(
             return
         }
         if (aid <= 0 || target.rpid <= 0 || target.rpid in reacting) return
-        val turningOn = if (like) !target.liked else !target.disliked
-        val snapshot = target
+        val updated = target.toggleReaction(like)
+        val turningOn = if (like) updated.liked else updated.disliked
         reacting = reacting + target.rpid
-        patchComment(target.rpid) { current ->
-            if (like) {
-                current.copy(
-                    liked = turningOn,
-                    like = (current.like + if (turningOn) 1 else -1).coerceAtLeast(0),
-                    disliked = if (turningOn) false else current.disliked,
-                )
-            } else {
-                current.copy(
-                    disliked = turningOn,
-                    liked = if (turningOn) false else current.liked,
-                    like = if (turningOn && current.liked) (current.like - 1).coerceAtLeast(0) else current.like,
-                )
-            }
-        }
+        applyCommentReaction(updated)
         scope.launch {
             val result = if (like) {
                 AppGraph.repo.commentLike(aid, target.rpid, turningOn)
@@ -1273,10 +1260,10 @@ fun PlayerRoute(
                 AppGraph.repo.commentDislike(aid, target.rpid, turningOn)
             }
             result.onFailure {
-                patchComment(target.rpid) { current ->
-                    current.copy(liked = snapshot.liked, disliked = snapshot.disliked, like = snapshot.like)
+                if (detail?.aid == aid) {
+                    applyCommentReaction(target)
+                    toast = it.message ?: "操作失败"
                 }
-                error = it.message
             }
             reacting = reacting - target.rpid
         }
@@ -3567,32 +3554,35 @@ fun PlayerRoute(
                         }
                         if (AppGraph.repo.session.value.loggedIn && (detail?.aid ?: 0) > 0) {
                             val replying = replyTarget
-                            var sending by remember { mutableStateOf(false) }
                             val send: () -> Unit = send@{
                                 val aid = detail?.aid ?: return@send
-                                if (draft.isBlank() || sending) return@send
+                                val sentDraft = draft
+                                if (sentDraft.isBlank() || sendingComment) return@send
                                 val root = replyRoot
                                 val parent = replying?.rpid ?: 0L
-                                sending = true
+                                sendingComment = true
                                 scope.launch {
-                                    AppGraph.repo.postComment(aid, draft, root, parent).onSuccess {
-                                        draft = ""
-                                        replyTarget = null
-                                        replyRoot = 0L
+                                    val result = AppGraph.repo.postComment(aid, sentDraft.trim(), root, parent)
+                                    if (detail?.aid != aid) return@launch
+                                    result.onSuccess {
+                                        if (draft == sentDraft && replyRoot == root && (replyTarget?.rpid ?: 0L) == parent) {
+                                            draft = ""
+                                            replyTarget = null
+                                            replyRoot = 0L
+                                        }
                                         haptic.performHapticFeedback(HapticFeedbackType.Confirm)
                                         toast = if (root > 0) "已回复" else "已发送"
                                         loadComments(aid, commentMode)
                                     }.onFailure { toast = it.message ?: "发送失败" }
-                                    sending = false
+                                    sendingComment = false
                                 }
                             }
                             CommentComposer(
                                 draft = draft,
                                 onDraft = { draft = it },
                                 replyingTo = replying?.name?.ifBlank { "用户" },
-                                expanded = composerExpanded,
-                                sending = sending,
-                                onToggleExpand = { composerExpanded = !composerExpanded },
+                                sending = sendingComment,
+                                focus = commentFocus,
                                 onCancelReply = {
                                     replyTarget = null
                                     replyRoot = 0L
@@ -3681,6 +3671,7 @@ fun PlayerRoute(
                                     } else {
                                         replyRoot = root
                                         replyTarget = target
+                                        commentFocus.request()
                                     }
                                 },
                                 onPreviewImage = { urls, picIndex, name ->

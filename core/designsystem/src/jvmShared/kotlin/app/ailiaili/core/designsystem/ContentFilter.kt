@@ -9,8 +9,22 @@ import app.ailiaili.core.data.AppGraph
 import app.ailiaili.core.model.AppSettings
 import app.ailiaili.core.model.BlockedUp
 import app.ailiaili.core.model.VideoItem
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
+
+internal data class ContentRules(
+    val title: String = "",
+    val up: String = "",
+    val blockedUps: List<BlockedUp> = emptyList(),
+    val blockedTitles: List<String> = emptyList(),
+) {
+    fun withImportedUps(incoming: List<BlockedUp>): ContentRules {
+        val known = blockedUps.mapTo(mutableSetOf()) { it.mid }
+        val additions = incoming.asSequence().filter { it.mid > 0 && known.add(it.mid) }
+            .take((200 - blockedUps.size).coerceAtLeast(0))
+            .map { it.copy(name = it.name.trim().take(80)) }
+            .toList()
+        return copy(blockedUps = blockedUps + additions)
+    }
+}
 
 /**
  * 全站视频列表共用的屏蔽。
@@ -22,37 +36,29 @@ import kotlinx.coroutines.launch
  * 精确规则会写回设置，重启不丢。列表页只负责用 [allows] 过滤。
  */
 object ContentFilter {
-    var title by mutableStateOf("")
-    var up by mutableStateOf("")
-
-    var blockedUps by mutableStateOf<List<BlockedUp>>(emptyList())
-        private set
-    var blockedTitles by mutableStateOf<List<String>>(emptyList())
+    internal var rules by mutableStateOf(ContentRules())
         private set
 
     val active: Boolean
         get() = titleTerms.isNotEmpty() || upTerms.isNotEmpty() ||
-            blockedUps.isNotEmpty() || blockedTitles.isNotEmpty()
+            rules.blockedUps.isNotEmpty() || rules.blockedTitles.isNotEmpty()
 
     // 分词结果做派生缓存：allows() 在长列表里逐项调用，
     // 不能每条视频都重新 split 一遍关键词字符串。
-    private val titleTerms: List<String> by androidx.compose.runtime.derivedStateOf { split(title) }
-    private val upTerms: List<String> by androidx.compose.runtime.derivedStateOf { split(up) }
+    private val titleTerms: List<String> by androidx.compose.runtime.derivedStateOf { split(rules.title) }
+    private val upTerms: List<String> by androidx.compose.runtime.derivedStateOf { split(rules.up) }
 
     /** 启动时从设置恢复一次。不要在设置变化时反复调用，否则会打断正在输入的关键词。 */
     fun load(settings: AppSettings) {
-        title = settings.filterTitleKeyword
-        up = settings.filterUpKeyword
-        blockedUps = settings.blockedUps
-        blockedTitles = settings.blockedTitles
+        rules = ContentRules(settings.filterTitleKeyword, settings.filterUpKeyword, settings.blockedUps, settings.blockedTitles)
     }
 
     fun allows(item: VideoItem): Boolean {
         if (!active) return true
         if (titleTerms.any { item.title.contains(it, ignoreCase = true) }) return false
         if (upTerms.any { item.author.contains(it, ignoreCase = true) }) return false
-        if (blockedUps.any { rule -> matchesUp(rule, item) }) return false
-        if (blockedTitles.any { it == item.title }) return false
+        if (rules.blockedUps.any { rule -> matchesUp(rule, item) }) return false
+        if (rules.blockedTitles.any { it == item.title }) return false
         return true
     }
 
@@ -60,92 +66,51 @@ object ContentFilter {
         val safeMid = mid.coerceAtLeast(0)
         val safeName = name.trim().take(80)
         if (safeMid <= 0 && safeName.isBlank()) return
-        if (blockedUps.any { rule -> if (safeMid > 0) rule.mid == safeMid else rule.name == safeName }) return
-        blockedUps = blockedUps + BlockedUp(safeMid, safeName)
-        save()
-    }
-
-    fun importBlockedUps(rules: List<BlockedUp>): Int {
-        val existing = blockedUps.map { it.mid }.toMutableSet()
-        val additions = rules.filter { it.mid > 0 && existing.add(it.mid) }
-            .take((200 - blockedUps.size).coerceAtLeast(0))
-            .map { it.copy(name = it.name.trim().take(80)) }
-        if (additions.isNotEmpty()) {
-            blockedUps = blockedUps + additions
-            save()
+        if (rules.blockedUps.any { rule -> if (safeMid > 0) rule.mid == safeMid else rule.name == safeName }) return
+        if (rules.blockedUps.size >= 200) {
+            QuickActions.showToast("已屏蔽 200 位 UP 主，请先移除部分规则")
+            return
         }
-        return additions.size
+        applyRules(rules.copy(blockedUps = rules.blockedUps + BlockedUp(safeMid, safeName)))
     }
 
     fun blockTitle(title: String) {
         val safe = title.trim().take(200)
-        if (safe.isBlank() || safe in blockedTitles) return
-        blockedTitles = blockedTitles + safe
-        save()
-    }
-
-    fun removeBlockedUp(rule: BlockedUp) {
-        blockedUps = blockedUps - rule
-        save()
-    }
-
-    fun removeBlockedTitle(title: String) {
-        blockedTitles = blockedTitles - title
-        save()
-    }
-
-    /**
-     * 关键词输入防抖落盘。防抖协程必须活在这里（独立作用域），不能挂在页面组合上：
-     * 页面切走会取消 LaunchedEffect，输入后 300ms 内切页就静默丢字。
-     */
-    fun persist() {
-        persistJob?.cancel()
-        persistJob = persistScope.launch {
-            kotlinx.coroutines.delay(300)
-            save()
+        if (safe.isBlank() || safe in rules.blockedTitles) return
+        if (rules.blockedTitles.size >= 200) {
+            QuickActions.showToast("已屏蔽 200 个标题，请先移除部分规则")
+            return
         }
+        applyRules(rules.copy(blockedTitles = rules.blockedTitles + safe))
     }
 
-    private val persistScope = kotlinx.coroutines.CoroutineScope(
-        kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Default,
-    )
-    private var persistJob: kotlinx.coroutines.Job? = null
-
-    fun clear() {
-        title = ""
-        up = ""
-        blockedUps = emptyList()
-        blockedTitles = emptyList()
-        save()
+    internal fun applyRules(updated: ContentRules) {
+        if (updated == rules) return
+        AppGraph.repo.updateSettings {
+            it.copy(
+                filterTitleKeyword = updated.title,
+                filterUpKeyword = updated.up,
+                blockedUps = updated.blockedUps,
+                blockedTitles = updated.blockedTitles,
+            )
+        }
+        rules = updated
     }
 
     fun summary(): String {
         if (!active) return "未屏蔽任何内容"
         val parts = buildList {
-            if (titleTerms.isNotEmpty()) add("标题含「${titleTerms.joinToString(" / ")}」")
-            if (upTerms.isNotEmpty()) add("UP 含「${upTerms.joinToString(" / ")}」")
-            if (blockedUps.isNotEmpty()) add("${blockedUps.size} 个 UP")
-            if (blockedTitles.isNotEmpty()) add("${blockedTitles.size} 个标题")
+            val keywords = titleTerms.size + upTerms.size
+            if (keywords > 0) add("${keywords} 个关键词")
+            if (rules.blockedUps.isNotEmpty()) add("${rules.blockedUps.size} 位 UP 主")
+            if (rules.blockedTitles.isNotEmpty()) add("${rules.blockedTitles.size} 个标题")
         }
-        return "已屏蔽 " + parts.joinToString(" · ")
+        return "当前规则：" + parts.joinToString(" · ")
     }
 
     private fun matchesUp(rule: BlockedUp, item: VideoItem): Boolean {
-        if (rule.mid > 0 && item.ownerMid > 0 && rule.mid == item.ownerMid) return true
+        if (rule.mid > 0 && item.ownerMid > 0) return rule.mid == item.ownerMid
         return rule.name.isNotBlank() && rule.name == item.author
-    }
-
-    private fun save() {
-        runCatching {
-            AppGraph.repo.updateSettings {
-                it.copy(
-                    filterTitleKeyword = title,
-                    filterUpKeyword = up,
-                    blockedUps = blockedUps,
-                    blockedTitles = blockedTitles,
-                )
-            }
-        }
     }
 
     private fun split(raw: String): List<String> =
@@ -161,8 +126,8 @@ object ContentFilter {
  */
 @Composable
 fun rememberFilteredVideos(items: List<VideoItem>): List<VideoItem> {
-    val rulesKey = listOf(ContentFilter.title, ContentFilter.up, ContentFilter.blockedUps, ContentFilter.blockedTitles)
-    return androidx.compose.runtime.remember(items, rulesKey) {
+    val rules = ContentFilter.rules
+    return androidx.compose.runtime.remember(items, rules) {
         if (!ContentFilter.active) items else items.filter { ContentFilter.allows(it) }
     }
 }
@@ -173,8 +138,8 @@ fun <T> rememberFilteredEntries(
     items: List<T>,
     allows: (T) -> Boolean,
 ): List<T> {
-    val rulesKey = listOf(ContentFilter.title, ContentFilter.up, ContentFilter.blockedUps, ContentFilter.blockedTitles)
-    return androidx.compose.runtime.remember(items, rulesKey) {
+    val rules = ContentFilter.rules
+    return androidx.compose.runtime.remember(items, rules) {
         if (!ContentFilter.active) items else items.filter(allows)
     }
 }
