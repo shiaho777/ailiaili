@@ -14,7 +14,7 @@ import app.ailiaili.core.network.JSONObject
  * 首次运行只建立基准、不打角标，避免第一次打开满屏红点。
  */
 class DynamicSeenStore(private val file: AppFile) {
-    private val map = mutableMapOf<Long, String>()
+    private val map = mutableMapOf<String, String>()
     private var dirty = false
 
     fun load() {
@@ -25,21 +25,21 @@ class DynamicSeenStore(private val file: AppFile) {
             val keys = o.keys()
             while (keys.hasNext()) {
                 val key = keys.next()
-                val mid = key.toLongOrNull() ?: continue
                 val bvid = o.optString(key)
-                if (mid > 0 && bvid.isNotBlank()) map[mid] = bvid
+                if ('/' in key && bvid.isNotBlank()) map[key] = bvid
             }
         }
     }
 
     /** 某个 UP 上次看到的最新 bvid；没有基准时返回 null。 */
-    fun seen(mid: Long): String? = if (mid <= 0) null else map[mid]?.takeIf { it.isNotBlank() }
+    fun seen(uid: Long, mid: Long): String? = map["$uid/$mid"]
 
     /** 只改内存，批量更新后调用 [flush] 落盘。 */
-    fun put(mid: Long, bvid: String) {
-        if (mid <= 0 || bvid.isBlank()) return
-        if (map[mid] == bvid) return
-        map[mid] = bvid
+    fun put(uid: Long, mid: Long, bvid: String) {
+        if (uid <= 0 || mid <= 0 || bvid.isBlank()) return
+        val key = "$uid/$mid"
+        if (map[key] == bvid) return
+        map[key] = bvid
         dirty = true
     }
 
@@ -48,7 +48,7 @@ class DynamicSeenStore(private val file: AppFile) {
         runCatching {
             file.parentFile?.mkdirs()
             val o = JSONObject()
-            map.forEach { (mid, bvid) -> o.put(mid.toString(), bvid) }
+            map.forEach { (key, bvid) -> o.put(key, bvid) }
             file.writeTextAtomic(o.toString(2))
             dirty = false
         }

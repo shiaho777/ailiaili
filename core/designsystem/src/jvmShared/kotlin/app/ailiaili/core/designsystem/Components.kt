@@ -39,6 +39,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -85,7 +86,7 @@ inline fun <reified VM : ViewModel> accountViewModel(
     key: String,
     noinline create: () -> VM,
 ): VM {
-    val uid = app.ailiaili.core.data.AppGraph.repo.session.value.dedeUserId.orEmpty()
+    val uid = app.ailiaili.core.data.AppGraph.repo.session.collectAsState().value.dedeUserId.orEmpty()
     return viewModel(key = "$key@$uid") { create() }
 }
 

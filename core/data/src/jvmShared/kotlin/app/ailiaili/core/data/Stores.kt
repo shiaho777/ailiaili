@@ -522,6 +522,15 @@ class OfflineCache(private val root: AppFile) {
         }
     }.sortedByDescending { it.storedAtMs }.distinctBy { it.key }
 
+    fun savedEntry(request: DownloadRequest, videoPath: String): CacheEntry? {
+        for (base in roots()) {
+            val title = AppFile(base, cacheFolderName(request.bvid))
+            val entry = readEntry(AppFile(title, request.cid.toString()))
+            if (entry?.videoPath == videoPath && entry.key == request.key) return entry
+        }
+        return null
+    }
+
     private fun readEntry(folder: AppFile): CacheEntry? = runCatching {
         val meta = AppFile(folder, "meta.json")
         if (!meta.isFile()) return null
@@ -543,6 +552,7 @@ class OfflineCache(private val root: AppFile) {
             storedBytes = listOfNotNull(video, audio, merged).distinctBy { it.absolutePath }.sumOf { it.length() } +
                 (primary.parentFile?.let { AppFile(it, "playback.json").length() } ?: 0L),
             episodeId = data.optLong("episodeId"),
+            durationMs = data.optLong("durationMs"),
         )
     }.getOrNull()
 
@@ -609,6 +619,7 @@ class OfflineCache(private val root: AppFile) {
                 .put("bvid", request.bvid)
                 .put("cid", request.cid)
                 .put("episodeId", request.epId)
+                .put("durationMs", info.durationMs)
                 .put("title", request.title)
                 .put("cover", request.cover)
                 .put("qn", info.actualQn)

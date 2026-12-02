@@ -221,6 +221,7 @@ import app.ailiaili.core.model.LivePlayInfo
 import app.ailiaili.core.network.LiveDanmaku
 import app.ailiaili.core.model.LiveRoomInfo
 import app.ailiaili.core.player.PlaybackListener
+import app.ailiaili.core.player.playbackResumePosition
 import app.ailiaili.core.player.PlayerEngine
 import app.ailiaili.core.player.playbackSeekTarget
 import app.ailiaili.core.model.PlayerScale
@@ -1019,12 +1020,12 @@ fun PlayerRoute(
                     listening = false
                     toast = "这条视频没有可用的音轨"
                 }
-                val durationMs = durationSec * 1000L
+                val durationMs = (durationSec * 1000L).takeIf { it > 0 } ?: got.durationMs
                 val remembered = if (seek == null) AppGraph.playbackMemory.read(targetBvid, cid) else 0L
-                val resume = remembered in 5_000 until (durationMs - 15_000).coerceAtLeast(5_000)
+                val resume = playbackResumePosition(remembered, durationMs)
                 val startAt = seek?.let { if (durationMs > 0) it.coerceAtMost(durationMs - 1_000) else it }
-                    ?: if (resume) remembered else 0L
-                if (resume && seek == null) {
+                    ?: resume
+                if (resume > 0 && seek == null) {
                     undoAt = 0L
                     hint = "已回到上次看到的位置"
                 }
@@ -1470,7 +1471,7 @@ fun PlayerRoute(
             delay(3_000)
         }
     }
-    LaunchedEffect(bvid, liveRoom, local?.bvid, attempt) {
+    LaunchedEffect(bvid, liveRoom, local?.videoPath, attempt) {
         if (liveRoom != null || local != null) listening = false
         coroutineScope {
             val ready = launch(ioDispatcher) { engine.prepare() }
@@ -1479,7 +1480,7 @@ fun PlayerRoute(
                     ready.join()
                     // 离线续播：按 bvid+cid 读在线时记下的进度（下载时已存 cid）。
                     val remembered = if (local.cid > 0) AppGraph.playbackMemory.read(local.bvid, local.cid) else 0L
-                    val startAt = remembered.takeIf { it >= 5_000 } ?: 0L
+                    val startAt = playbackResumePosition(remembered, local.durationMs)
                     engine.setMediaInfo(local.title, "")
                     engine.playFiles(local.videoPath, local.audioPath, startAt)
                     startedBvid = local.bvid
@@ -1488,6 +1489,20 @@ fun PlayerRoute(
                     pendingPlaybackVisit = PendingPlaybackVisit(startedTag)
                     recordStartedPlayback()
                     if (startAt > 0) hint = "已回到上次看到的位置"
+                    if (local.durationMs <= 0 && remembered >= 5_000) {
+                        val tag = startedTag
+                        launch {
+                            val duration = kotlinx.coroutines.withTimeoutOrNull(5_000) {
+                                while (engine.duration <= 0 && engine.mediaTag == tag) delay(50)
+                                engine.duration
+                            } ?: return@launch
+                            val target = playbackResumePosition(remembered, duration)
+                            if (target > 0 && engine.mediaTag == tag && engine.currentPosition < 5_000) {
+                                engine.seekTo(target)
+                                hint = "已回到上次看到的位置"
+                            }
+                        }
+                    }
                     // 播的是合流 MP4：正常播了 5 秒才清原始双流，坏了还能回退。
                     if (local.videoPath.endsWith(".mp4") && local.audioPath == null) {
                         val mediaTag = engine.mediaTag
@@ -3298,8 +3313,7 @@ fun PlayerRoute(
                                 }.onFailure { toast = it.message ?: "稍后再看失败" }
                             }
                         }
-                        Act(Icons.Filled.Share, "分享", Modifier.weight(1f)) {
-                            val url = "https://www.bilibili.com/video/$bvid"
+                        VideoShareAction(bvid, detail?.bvid, Modifier.weight(1f)) { url ->
                             val message = shareText("分享", url)
                             if (message.isNotEmpty()) toast = message
                         }
@@ -4349,5 +4363,13 @@ private fun VideoHeader(
                 metrics.forEach { MetaRow(listOf(MetaSpec(it.icon, "${it.value} ${it.label}", it.tone))) }
             }
         }
+    }
+}
+
+@Composable
+internal fun VideoShareAction(initialBvid: String, currentBvid: String?, modifier: Modifier, share: (String) -> Unit) {
+    Act(Icons.Filled.Share, "分享", modifier) {
+        val bvid = currentBvid ?: initialBvid
+        share("https://www.bilibili.com/video/$bvid")
     }
 }

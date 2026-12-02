@@ -60,8 +60,9 @@ object AppGraph {
                 cache.download(request, info, http, cancellation, progress)
             },
             removePartial = cache::discard,
-            saveExtras = { request, info, entry ->
-                cachePlaybackExtras(repo, request, info, entry) {
+            savedEntry = cache::savedEntry,
+            saveExtras = { request, entry ->
+                cachePlaybackExtras(repo, request, entry) {
                     downloads.network.value == DownloadNetwork.Available
                 }
             },

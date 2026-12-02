@@ -84,6 +84,8 @@ import app.ailiaili.core.designsystem.MetaSpec
 import app.ailiaili.core.designsystem.MetricTone
 import app.ailiaili.core.designsystem.VideoGrid
 import app.ailiaili.core.designsystem.appViewModel
+import app.ailiaili.core.designsystem.BiliPaginationFooter
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import app.ailiaili.core.designsystem.smoothWheelScroll
 import app.ailiaili.core.designsystem.shellBottomClearance
 import app.ailiaili.core.model.FollowUser
@@ -94,8 +96,24 @@ import app.ailiaili.core.model.matchesSearch
 import coil3.compose.AsyncImage
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import app.ailiaili.core.data.BiliRepository
+import app.ailiaili.core.data.DynamicSeenStore
+import androidx.compose.runtime.key
 
-class DynamicViewModel : ViewModel() {
+class DynamicViewModel(
+    private val repo: BiliRepository = AppGraph.repo,
+    private val seenStore: DynamicSeenStore = AppGraph.dynamicSeen,
+) : ViewModel() {
+    private val account = repo.session.value.dedeUserId
+    private var refreshOnReturn = false
+
+    private fun activeAccount(): Boolean {
+        val session = repo.session.value
+        val active = session.loggedIn && session.dedeUserId == account
+        if (!active) refreshOnReturn = true
+        return active
+    }
+
     var users by mutableStateOf<List<FollowUser>>(emptyList())
     var usersHasMore by mutableStateOf(false)
     var selected by mutableStateOf<FollowUser?>(null)
@@ -135,40 +153,39 @@ class DynamicViewModel : ViewModel() {
     private val seen = mutableSetOf<String>()
 
     fun loadFeedEntries(reset: Boolean) {
-        if (!AppGraph.repo.session.value.loggedIn) return
+        if (!activeAccount()) return
         if (!reset && (!feedHasMore || feedLoading)) return
         val current = if (reset) ++feedTicket else feedTicket
         feedLoading = true
+        feedError = null
         if (reset) {
-            feedError = null
             feedOffset = null
             feedSeen.clear()
             feedHasMore = false
         }
         viewModelScope.launch {
-            val result = AppGraph.repo.dynamicFeed(if (reset) null else feedOffset)
+            val result = repo.dynamicFeed(if (reset) null else feedOffset)
             if (current != feedTicket) return@launch
             feedLoading = false
+            if (!activeAccount()) return@launch
             result.onSuccess { page ->
                 val previous = feedOffset
                 feedOffset = page.nextOffset
                 val fresh = page.entries.filter { feedSeen.add(it.id) }
                 entries = if (reset) fresh else entries + fresh
-                feedHasMore = !page.nextOffset.isNullOrBlank() && page.nextOffset != previous
-                if (entries.isEmpty()) feedError = "关注的 UP 最近没有动态"
+                feedHasMore = page.hasMore && !page.nextOffset.isNullOrBlank() && page.nextOffset != previous
                 // 视频投稿部分继续喂未读角标与最近更新排序。
                 val videos = entries.mapNotNull { it.video }
                 updateUnread(videos)
                 updateUserActivity(videos)
             }.onFailure {
-                if (entries.isEmpty()) feedError = it.message
-                feedHasMore = false
+                feedError = it.message ?: "动态加载失败"
             }
         }
     }
 
     fun refresh() {
-        if (!AppGraph.repo.session.value.loggedIn) {
+        if (!activeAccount()) {
             users = emptyList()
             items = emptyList()
             liveNow = emptyList()
@@ -177,9 +194,10 @@ class DynamicViewModel : ViewModel() {
             return
         }
         viewModelScope.launch {
-            val mid = AppGraph.repo.session.value.dedeUserId?.toLongOrNull()
-                ?: AppGraph.repo.userState().getOrNull()?.mid
+            val mid = repo.session.value.dedeUserId?.toLongOrNull()
+                ?: repo.userState().getOrNull()?.mid
                 ?: 0L
+            if (!activeAccount()) return@launch
             if (mid <= 0) {
                 error = "请先登录后查看动态"
                 return@launch
@@ -187,14 +205,15 @@ class DynamicViewModel : ViewModel() {
             selfMid = mid
             refreshLive()
             val usersTicketNow = ++usersTicket
-            AppGraph.repo.followings(mid, 1).onSuccess { page ->
-                if (usersTicketNow != usersTicket) return@onSuccess
+            repo.followings(mid, 1).onSuccess { page ->
+                if (usersTicketNow != usersTicket || !activeAccount()) return@onSuccess
                 users = page.items
                 usersPage = 1
                 usersHasMore = page.hasMore
                 if (selected != null && page.items.none { it.mid == selected?.mid }) selected = null
                 sortUsers()
             }
+            if (!activeAccount() || usersTicketNow != usersTicket) return@launch
             if (selected == null) loadFeedEntries(reset = true) else loadFeed(reset = true)
         }
     }
@@ -205,11 +224,12 @@ class DynamicViewModel : ViewModel() {
      * 已加载过就只做两次轻量刷新，不动右栏列表和滚动位置。
      */
     fun onEnter() {
-        if (!AppGraph.repo.session.value.loggedIn) {
+        if (!activeAccount()) {
             refresh()
             return
         }
-        if (users.isEmpty()) {
+        if (refreshOnReturn || users.isEmpty()) {
+            refreshOnReturn = false
             refresh()
             return
         }
@@ -230,10 +250,11 @@ class DynamicViewModel : ViewModel() {
         liveBusy = true
         if (showLoading) liveLoading = true
         viewModelScope.launch {
-            val result = AppGraph.repo.followingLive()
+            val result = repo.followingLive()
             liveBusy = false
             if (current != liveTicket) return@launch
             liveLoading = false
+            if (!activeAccount()) return@launch
             // 失败保留上一次列表：主播下播后接口返回空列表会正常覆盖，
             // 网络抖动则不该把看板清空。
             result.onSuccess { liveNow = it }
@@ -248,10 +269,11 @@ class DynamicViewModel : ViewModel() {
      */
     fun refreshUnreadBadges() {
         if (unreadBusy || users.isEmpty() || selected != null) return
-        if (!AppGraph.repo.session.value.loggedIn) return
+        if (!activeAccount()) return
         unreadBusy = true
         viewModelScope.launch {
-            AppGraph.repo.dynamics(null).onSuccess { page ->
+            repo.dynamics(null).onSuccess { page ->
+                if (!activeAccount()) return@onSuccess
                 updateUnread(page.items)
                 updateUserActivity(page.items)
             }
@@ -279,8 +301,8 @@ class DynamicViewModel : ViewModel() {
         val ticketNow = usersTicket
         usersLoading = true
         viewModelScope.launch {
-            AppGraph.repo.followings(selfMid, next).onSuccess { page ->
-                if (ticketNow != usersTicket) return@onSuccess
+            repo.followings(selfMid, next).onSuccess { page ->
+                if (ticketNow != usersTicket || !activeAccount()) return@onSuccess
                 usersPage = next
                 val known = users.map { it.mid }.toSet()
                 users = users + page.items.filter { it.mid !in known }
@@ -318,9 +340,10 @@ class DynamicViewModel : ViewModel() {
         }
         viewModelScope.launch {
             if (up == null) {
-                val result = AppGraph.repo.dynamics(if (reset) null else offset)
+                val result = repo.dynamics(if (reset) null else offset)
                 if (current != ticket) return@launch
                 loading = false
+                if (!activeAccount()) return@launch
                 result.onSuccess { page ->
                     val previous = offset
                     offset = page.nextOffset
@@ -336,9 +359,10 @@ class DynamicViewModel : ViewModel() {
                 }
             } else {
                 val page = if (reset) 1 else upPage
-                val result = AppGraph.repo.spaceVideos(up.mid, page)
+                val result = repo.spaceVideos(up.mid, page)
                 if (current != ticket) return@launch
                 loading = false
+                if (!activeAccount()) return@launch
                 result.onSuccess { got ->
                     upPage = page + 1
                     val fresh = got.items.filter { it.bvid.isNotBlank() && seen.add(it.bvid) }
@@ -372,9 +396,9 @@ class DynamicViewModel : ViewModel() {
         users.forEach { user ->
             val ordered = byOwner[user.mid] ?: return@forEach
             val top = ordered.first().bvid
-            val seen = AppGraph.dynamicSeen.seen(user.mid)
+            val seen = seenStore.seen(selfMid, user.mid)
             if (seen == null) {
-                AppGraph.dynamicSeen.put(user.mid, top)
+                seenStore.put(selfMid, user.mid, top)
                 next.remove(user.mid)
             } else {
                 val seenIndex = ordered.indexOfFirst { it.bvid == seen }
@@ -382,7 +406,7 @@ class DynamicViewModel : ViewModel() {
                 if (count > 0) next[user.mid] = count else next.remove(user.mid)
             }
         }
-        AppGraph.dynamicSeen.flush()
+        seenStore.flush()
         unread = next
     }
 
@@ -414,9 +438,9 @@ class DynamicViewModel : ViewModel() {
     /** 点开某个 UP（只看 TA 的投稿）= 已读：清角标，并把基准推到 TA 当前最新一条。 */
     private fun clearUnread(user: FollowUser) {
         items.firstOrNull { it.ownerMid == user.mid && it.bvid.isNotBlank() }?.let {
-            AppGraph.dynamicSeen.put(user.mid, it.bvid)
+            seenStore.put(selfMid, user.mid, it.bvid)
         }
-        AppGraph.dynamicSeen.flush()
+        seenStore.flush()
         if (unread.containsKey(user.mid)) unread = unread - user.mid
     }
 }
@@ -427,10 +451,24 @@ fun DynamicRoute(
     onAuthor: (VideoItem) -> Unit,
     onLogin: () -> Unit,
     onPost: (app.ailiaili.core.model.DynamicEntry) -> Unit = {},
-    vm: DynamicViewModel = appViewModel { DynamicViewModel() },
+) {
+    val session by AppGraph.repo.session.collectAsState()
+    key(session.loggedIn, session.dedeUserId) {
+        val vm = appViewModel(key = "dynamic-${session.loggedIn}-${session.dedeUserId}") { DynamicViewModel() }
+        DynamicScreen(vm, session.loggedIn, onVideo, onAuthor, onLogin, onPost)
+    }
+}
+
+@Composable
+private fun DynamicScreen(
+    vm: DynamicViewModel,
+    loggedIn: Boolean,
+    onVideo: (VideoItem) -> Unit,
+    onAuthor: (VideoItem) -> Unit,
+    onLogin: () -> Unit,
+    onPost: (app.ailiaili.core.model.DynamicEntry) -> Unit,
 ) {
     app.ailiaili.core.designsystem.RegisterPageRefresh(vm::refresh)
-    val session by AppGraph.repo.session.collectAsState()
     val navBottom = shellBottomClearance()
     val haptic = LocalHapticFeedback.current
     val userRow = rememberLazyListState()
@@ -438,13 +476,13 @@ fun DynamicRoute(
     // 只盯窄屏的话，宽屏关注列表永远只有第一页。
     val userColumn = androidx.compose.foundation.lazy.rememberLazyListState()
     var userQuery by remember { mutableStateOf("") }
-    var feedQuery by rememberSaveable(session.dedeUserId) { mutableStateOf("") }
+    var feedQuery by rememberSaveable { mutableStateOf("") }
     val query = feedQuery.trim()
-    LaunchedEffect(session.loggedIn) { vm.onEnter() }
+    LaunchedEffect(loggedIn) { vm.onEnter() }
     // 看板每分钟刷新一次；未读角标慢一拍（每 2 分钟），避免多打一次动态接口。
     // 切到别的页面时 DynamicRoute 离开组合，协程自动取消，不会在后台空转。
-    LaunchedEffect(session.loggedIn) {
-        if (!session.loggedIn) return@LaunchedEffect
+    LaunchedEffect(loggedIn) {
+        if (!loggedIn) return@LaunchedEffect
         var tick = 0
         while (true) {
             delay(60_000)
@@ -465,9 +503,9 @@ fun DynamicRoute(
     }
     Column(Modifier.fillMaxSize()) {
         AliStagePageHeader("动态") {
-            if (session.loggedIn) AliStageIconButton(Icons.Filled.Refresh, "刷新", vm::refresh)
+            if (loggedIn) AliStageIconButton(Icons.Filled.Refresh, "刷新", vm::refresh)
         }
-        if (!session.loggedIn) {
+        if (!loggedIn) {
             Box(
                 Modifier.fillMaxSize().padding(start = 14.dp, top = 16.dp, end = 14.dp, bottom = navBottom),
                 contentAlignment = Alignment.TopCenter,
@@ -637,13 +675,13 @@ fun DynamicRoute(
                 val shownEntries = app.ailiaili.core.designsystem.rememberFilteredEntries(source) { entryAllowed(it) }
                 val feedBlocked = query.isEmpty() && source.isNotEmpty() && shownEntries.isEmpty() && ContentFilter.active
                 FilterAutoLoad(
-                    shownEmpty = query.isEmpty() && (feedBlocked || videoOnly && shownEntries.isEmpty()),
-                    hasMore = vm.feedHasMore,
+                    shownEmpty = query.isEmpty() && (vm.entries.isEmpty() || feedBlocked || videoOnly && shownEntries.isEmpty()),
+                    hasMore = vm.feedHasMore && vm.feedError == null,
                     loading = vm.feedLoading,
                     onLoadMore = vm::loadMore,
                 )
                 PullToRefreshBox(
-                    isRefreshing = vm.feedLoading && vm.entries.isNotEmpty(),
+                    isRefreshing = vm.feedLoading && !vm.feedHasMore && vm.entries.isNotEmpty(),
                     onRefresh = vm::refresh,
                     modifier = Modifier.fillMaxSize(),
                 ) {
@@ -656,9 +694,11 @@ fun DynamicRoute(
                             videoOnly -> "关注的 UP 还没有新视频"
                             else -> "关注的 UP 还没有新动态"
                         },
-                        vm::refresh,
+                        if (vm.feedHasMore) vm::loadMore else vm::refresh,
                     ) {
-                        if (feedBlocked) {
+                        if (feedBlocked && vm.feedError != null) {
+                            BiliPaginationFooter(vm.feedLoading, vm.feedError, if (vm.feedHasMore) vm::loadMore else vm::refresh)
+                        } else if (feedBlocked) {
                             BiliEmptyState(
                                 title = "这一页都被屏蔽了",
                                 message = ContentFilter.summary(),
@@ -671,10 +711,10 @@ fun DynamicRoute(
                                 },
                             )
                         } else {
-                            val gridState = androidx.compose.runtime.key(videoOnly) {
+                            val gridState = key(videoOnly) {
                                 androidx.compose.foundation.lazy.grid.rememberLazyGridState()
                             }
-                            if (vm.feedHasMore && query.isEmpty()) {
+                            if (vm.feedHasMore && vm.feedError == null && query.isEmpty()) {
                                 androidx.compose.runtime.LaunchedEffect(gridState, shownEntries.size) {
                                     androidx.compose.runtime.snapshotFlow {
                                         gridState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
@@ -704,6 +744,11 @@ fun DynamicRoute(
                                         onPost = onPost,
                                         modifier = Modifier.withItemMotion { animateItem() },
                                     )
+                                }
+                                if (vm.feedError != null && query.isEmpty()) {
+                                    item(span = { GridItemSpan(maxLineSpan) }) {
+                                        BiliPaginationFooter(vm.feedLoading, vm.feedError, if (vm.feedHasMore) vm::loadMore else vm::refresh)
+                                    }
                                 }
                             }
                         }

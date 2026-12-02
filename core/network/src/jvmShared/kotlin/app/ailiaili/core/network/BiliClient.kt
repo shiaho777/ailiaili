@@ -9,6 +9,8 @@ import app.ailiaili.core.model.BlockedUp
 import app.ailiaili.core.model.Comment
 import app.ailiaili.core.model.CommentPage
 import app.ailiaili.core.model.ContentKind
+import app.ailiaili.core.model.searchHasMore
+import app.ailiaili.core.model.pageSize
 import app.ailiaili.core.model.Danmaku
 import app.ailiaili.core.model.DynamicPage
 import app.ailiaili.core.model.FavFolder
@@ -79,7 +81,7 @@ class BiliClient(
      */
     private val sessionLock = kotlinx.coroutines.sync.Mutex()
     /** 同 URL 的并发 GET 合并成一次真实请求（快速切页/双栏同时打开不再重复打接口）。 */
-    private val getFlight = SingleFlight<String, String?>()
+    private val getFlight = SingleFlight<Pair<Session, String>, String?>()
     /** 低频变化的只读接口短缓存；播放地址/动态/评论等实时接口绝不进这里。 */
     private val readCache = ShortTtlCache<String, String>()
     private val followedSeasons = ShortTtlCache<String, ItemPage<BangumiItem>>()
@@ -258,7 +260,7 @@ class BiliClient(
         order: String = "",
     ): Result<SearchPage> = api {
         ensureBuvid()
-        var extraFt = if (kind == ContentKind.Bangumi) mediaFt(keyword, page) else emptyList()
+        var extraFt = if (kind == ContentKind.Bangumi) mediaFt(keyword, page) else null
         val params = mutableMapOf(
             "search_type" to kind.searchType(),
             "keyword" to keyword,
@@ -287,7 +289,7 @@ class BiliClient(
             if (resp.data?.has("v_voucher") == true) {
                 return SearchPage(emptyList(), emptyList(), false, blocked = true)
             }
-            return decodeSearchSuccess(kind, page, resp.data, extraFt)
+            return decodeSearchSuccess(kind, page, resp.data, extraFt?.items.orEmpty(), extraFt?.hasMore ?: false)
         }
 
         val primary = attempt(kind.signed(), kind.searchReferer() ?: REFERER)
@@ -385,7 +387,7 @@ class BiliClient(
         referer = "https://www.bilibili.com/bangumi/play/ss$seasonId",
     ).onSuccess { followRevision.incrementAndGet() }
 
-    private suspend fun mediaFt(keyword: String, page: Int): List<BangumiItem> = runCatching {
+    private suspend fun mediaFt(keyword: String, page: Int): ItemPage<BangumiItem>? = runCatching {
         val resp = get(
             "https://api.bilibili.com/x/web-interface/search/type",
             mutableMapOf(
@@ -397,9 +399,11 @@ class BiliClient(
             referer = "https://search.bilibili.com/",
             transportRetry = false,
         )
-        if (resp.code != 0) emptyList()
-        else resp.data?.arr("result")?.objects().orEmpty().mapNotNull(::parseBangumiItem)
-    }.getOrDefault(emptyList())
+        val data = resp.data?.takeIf { resp.code == 0 } ?: return@runCatching null
+        val items = data.arr("result")?.objects().orEmpty().mapNotNull(::parseBangumiItem)
+        val total = data.int("numResults")
+        ItemPage(items, searchHasMore(items.size, page, ContentKind.Bangumi.pageSize(), total), total.toLong())
+    }.getOrNull()
 
     suspend fun resolveShortLink(link: UrlHit.ShortLink): Result<UrlHit> = api {
         expandShortLink(link, http::redirectLocation)
@@ -599,12 +603,14 @@ class BiliClient(
     /** 字幕轨列表（CC + AI）。未登录时 AI 字幕通常不可见，接口给什么用什么。 */
     suspend fun subtitles(bvid: String, cid: Long): Result<List<app.ailiaili.core.model.SubtitleTrack>> = api {
         ensureBuvid()
-        val data = get(
+        val response = get(
             "https://api.bilibili.com/x/player/wbi/v2",
             mutableMapOf("bvid" to bvid, "cid" to cid.toString()),
             sign = true,
             cacheTtlMs = 10 * 60_000,
-        ).data ?: return@api emptyList()
+        )
+        if (response.code != 0) error(friendly(response.code, response.message ?: "字幕加载失败"))
+        val data = response.data ?: error("字幕列表加载失败")
         data.obj("subtitle")?.arr("subtitles")?.objects().orEmpty().mapNotNull { s ->
             val url = normalizeUrl(s.str("subtitle_url"))
             if (url.isBlank()) return@mapNotNull null
@@ -881,7 +887,7 @@ class BiliClient(
         app.ailiaili.core.model.DynamicFeed(
             entries = entries,
             nextOffset = data.str("offset").ifBlank { null },
-            hasMore = data.optBoolean("has_more") || data.int("has_more") == 1,
+            hasMore = !data.has("has_more") || data.optBoolean("has_more") || data.int("has_more") == 1,
         )
     }
 
@@ -2178,14 +2184,15 @@ class BiliClient(
         bodyKey: String = "data",
         cacheTtlMs: Long = 0L,
         transportRetry: Boolean = true,
+        requestSession: Session = session(),
     ): Resp {
+        val account = "${requestSession.loggedIn}|${requestSession.dedeUserId.orEmpty()}"
         // 缓存键用原始参数（不含 wts/w_rid 签名时间戳），同参数的两次调用才能命中；
         // 带上账号标识：只带 loggedIn 布尔的话，A 退登换 B（同为已登录）会命中
         // A 的缓存（如 AI 字幕轨），TTL 内串号。
-        val cacheKey = if (cacheTtlMs > 0) {
+        val cacheKey = if (cacheTtlMs > 0 && (!requestSession.loggedIn || !requestSession.dedeUserId.isNullOrBlank())) {
             val base = params.entries.sortedBy { it.key }.joinToString("&") { "${it.key}=${it.value}" }
-            val s = session()
-            "${s.loggedIn}|${s.dedeUserId.orEmpty()}|$url?$base"
+            "$account|$url?$base"
         } else {
             null
         }
@@ -2203,7 +2210,7 @@ class BiliClient(
                 return parseResp(cached, bodyKey)
             }
         }
-        val text = getFlight.run(full) { text(full, referer, transportRetry) }
+        val text = getFlight.run(requestSession to full) { text(full, referer, transportRetry, requestSession.cookieHeader()) }
             ?: return Resp(-1, "网络请求失败", null)
         val trimmed = text.trimStart()
         val resp = parseResp(trimmed, bodyKey)
@@ -2211,7 +2218,10 @@ class BiliClient(
             wbiImg = null
             wbiSub = null
             wbiAt = 0L
-            return get(url, params, sign = true, referer = referer, retry = false, bodyKey = bodyKey, transportRetry = transportRetry)
+            return get(
+                url, params, sign = true, referer = referer, retry = false, bodyKey = bodyKey,
+                cacheTtlMs = cacheTtlMs, transportRetry = transportRetry, requestSession = requestSession,
+            )
         }
         if (cacheKey != null && resp.code == 0 && cacheTtlMs > 0) {
             readCache.put(cacheKey, trimmed, cacheTtlMs)
@@ -2247,10 +2257,15 @@ class BiliClient(
      * 实时接口（播放地址/动态/评论/私信/搜索）传 transportRetry=false：
      * 限流时重试只会加剧风控，一次失败直接交给上层降级链。
      */
-    private suspend fun text(url: String, referer: String, transportRetry: Boolean = true): String? {
+    private suspend fun text(
+        url: String,
+        referer: String,
+        transportRetry: Boolean = true,
+        cookie: String = session().cookieHeader(),
+    ): String? {
         val attempts = if (transportRetry) 3 else 1
         repeat(attempts) { attempt ->
-            val outcome = textOnce(url, referer)
+            val outcome = textOnce(url, referer, cookie)
             if (outcome != null) return outcome
             if (attempt < attempts - 1) {
                 kotlinx.coroutines.delay(retryBackoffMs(attempt, kotlin.random.Random.nextDouble(-0.2, 0.2)))
@@ -2260,8 +2275,8 @@ class BiliClient(
     }
 
     /** 单次 GET。返回 null 表示瞬时失败值得重试；非瞬时失败原样返回响应体。 */
-    private fun textOnce(url: String, referer: String): String? = runCatching {
-        val resp = http.get(url, defaultHeaders(referer, session().cookieHeader()))
+    private fun textOnce(url: String, referer: String, cookie: String): String? = runCatching {
+        val resp = http.get(url, defaultHeaders(referer, cookie))
         val body = resp.bodyText
         when {
             resp.isSuccessful -> body
@@ -2529,7 +2544,7 @@ class BiliClient(
         val ids = sessions.map { it.talkerId }.distinct().joinToString(",")
         val data = runCatching {
             val url = "https://api.vc.bilibili.com/account/v1/user/cards?uids=$ids"
-            val text = textOnce(url, referer) ?: return sessions
+            val text = textOnce(url, referer, session().cookieHeader()) ?: return sessions
             JSONObject(text).optJSONArray("data")
         }.getOrNull() ?: return sessions
         val names = mutableMapOf<Long, Pair<String, String>>()

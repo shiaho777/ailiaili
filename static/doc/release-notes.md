@@ -4,6 +4,12 @@ Use these notes to prepare [GitHub Releases](https://github.com/shiaho777/ailiai
 
 ## Unreleased branch changes
 
+- Keep activity feeds and unread markers separate for each account, and retry a failed activity page in place.
+- Keep the next chat draft while sending. Retry failed text and image messages from the conversation.
+- Restart completed offline videos from the beginning and share the video currently selected in the playback queue.
+- Keep successful Watch Later removals when another removal fails, and clear both video and live history tabs together.
+- Continue season searches while either catalog has more results. Retry missing offline subtitles and danmaku without downloading the video again.
+
 - Open b23.tv share links from Home and Search. Show a retry option if resolution fails.
 - Keep playback open after adding downloads and offer a View queue action in the confirmation.
 

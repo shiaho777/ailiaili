@@ -1134,6 +1134,7 @@ data class CacheEntry(
     val storedAtMs: Long = 0L,
     val storedBytes: Long = 0L,
     val episodeId: Long = 0L,
+    val durationMs: Long = 0L,
 ) {
     val key: String get() = "$bvid/$cid"
 }

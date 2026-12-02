@@ -103,36 +103,55 @@ import app.ailiaili.core.designsystem.QuickActions
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
+import androidx.compose.runtime.derivedStateOf
 
 class ListViewModel(private val loader: suspend () -> Result<List<VideoItem>>) : ViewModel() {
-    var items by mutableStateOf<List<VideoItem>>(emptyList())
+    private var rows by mutableStateOf(emptyList<VideoItem>())
+    private var pending by mutableStateOf(emptySet<String>())
+    val items by derivedStateOf { rows.filterNot { it.stableKey in pending } }
     var loading by mutableStateOf(true)
     var error by mutableStateOf<String?>(null)
+    private var loadJob: Job? = null
+    private var clearing = false
+
     init { reload() }
+
     fun reload() {
+        if (pending.isNotEmpty() || clearing) return
+        loadJob?.cancel()
         loading = true
         error = null
-        viewModelScope.launch {
-            loader().onSuccess { items = it; loading = false }.onFailure { loading = false; error = it.message }
+        loadJob = viewModelScope.launch {
+            val result = loader()
+            if (!isActive) return@launch
+            result.onSuccess { rows = it }.onFailure { error = it.message }
+            loading = false
         }
     }
-    fun remove(item: VideoItem) { items = items.filterNot { it.stableKey == item.stableKey } }
 
     fun delete(item: VideoItem, remote: suspend () -> Result<Unit>) {
-        val before = items
-        remove(item)
+        val key = item.stableKey
+        if (clearing || key in pending) return
+        loadJob?.cancel()
+        loading = false
+        pending = pending + key
         viewModelScope.launch {
-            // 乐观删除失败要回滚：否则本地没了、云端还在，且无任何提示。
-            runCatching { remote() }.getOrElse { Result.failure(it) }.onFailure {
-                items = before
-                error = it.message ?: "删除失败，已恢复"
-            }
+            runCatching { remote().getOrThrow() }
+                .onSuccess { rows = rows.filterNot { it.stableKey == key } }
+                .onFailure { QuickActions.showToast(it.message ?: "移除失败") }
+            pending = pending - key
         }
     }
 
     fun deleteAll(remote: suspend () -> Result<Unit>) {
+        if (clearing) return
+        loadJob?.cancel()
+        loading = false
+        clearing = true
         viewModelScope.launch {
-            remote().onSuccess { items = emptyList() }.onFailure { error = it.message }
+            runCatching { remote().getOrThrow() }.onSuccess { rows = emptyList() }
+                .onFailure { QuickActions.showToast(it.message ?: "清空失败") }
+            clearing = false
         }
     }
 }
@@ -171,9 +190,10 @@ fun HistoryRoute(onBack: () -> Unit, onVideo: (VideoItem) -> Unit, onAuthor: (Vi
     val liveListState = rememberLazyListState()
     val historyQuery = if (live) liveQuery else videoQuery
     val historyState = if (live) liveListState else videoListState
-    val vm = app.ailiaili.core.designsystem.accountViewModel(key = if (live) "history-live" else "history-video") {
-        HistoryViewModel(live)
-    }
+    val videoHistory = app.ailiaili.core.designsystem.accountViewModel(key = "history-video") { HistoryViewModel(false) }
+    val liveHistory = app.ailiaili.core.designsystem.accountViewModel(key = "history-live") { HistoryViewModel(true) }
+    val vm = if (live) liveHistory else videoHistory
+    LaunchedEffect(vm) { vm.onEnter() }
     app.ailiaili.core.designsystem.RegisterPageRefresh(vm::reload)
     var editing by remember { mutableStateOf(false) }
     var picked by remember { mutableStateOf(setOf<String>()) }
@@ -189,7 +209,7 @@ fun HistoryRoute(onBack: () -> Unit, onVideo: (VideoItem) -> Unit, onAuthor: (Vi
                     confirmClear = false
                     editing = false
                     picked = emptySet()
-                    vm.clear()
+                    vm.clear(if (live) videoHistory else liveHistory)
                 }) { Text("清空") }
             },
             dismissButton = { TextButton(onClick = { confirmClear = false }) { Text("取消") } },

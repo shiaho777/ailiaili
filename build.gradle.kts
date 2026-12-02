@@ -17,6 +17,8 @@ tasks.register("verifyJvm") {
         ":core:data:jvmTest",
         ":core:designsystem:jvmTest",
         ":core:player:jvmTest",
+        ":feature:library:jvmTest",
+        ":feature:messages:jvmTest",
         ":feature:player:jvmTest",
         ":feature:search:jvmTest",
         ":app:jvmTest",

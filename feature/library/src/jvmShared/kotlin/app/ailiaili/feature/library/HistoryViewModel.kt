@@ -12,8 +12,12 @@ import app.ailiaili.core.model.VideoItem
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import app.ailiaili.core.data.BiliRepository
 
-internal class HistoryViewModel(private val live: Boolean) : ViewModel() {
+internal class HistoryViewModel(
+    private val live: Boolean,
+    private val repo: BiliRepository = AppGraph.repo,
+) : ViewModel() {
     var items by mutableStateOf<List<VideoItem>>(emptyList())
         private set
     var loading by mutableStateOf(true)
@@ -28,10 +32,15 @@ internal class HistoryViewModel(private val live: Boolean) : ViewModel() {
     private var mutating = false
     private val removed = mutableSetOf<String>()
 
-    init { reload() }
+    private var initialized = false
+
+    fun onEnter() {
+        if (!initialized) reload()
+    }
 
     fun reload() {
         if (mutating) return
+        initialized = true
         request?.cancel()
         page = 1
         cursor = null
@@ -48,7 +57,7 @@ internal class HistoryViewModel(private val live: Boolean) : ViewModel() {
         loading = true
         error = null
         request = viewModelScope.launch {
-            val result = if (live) AppGraph.repo.liveHistory(cursor) else AppGraph.repo.history(page)
+            val result = if (live) repo.liveHistory(cursor) else repo.history(page)
             if (!isActive) return@launch
             result.onSuccess { batch ->
                 val incoming = batch.items.filterNot { it.stableKey in removed }
@@ -70,7 +79,7 @@ internal class HistoryViewModel(private val live: Boolean) : ViewModel() {
             var failures = 0
             for (item in selected) {
                 val id = if (item.isLive) item.roomId else item.aid
-                if (id > 0 && AppGraph.repo.deleteHistory(id, live = item.isLive).isSuccess) {
+                if (id > 0 && repo.deleteHistory(id, live = item.isLive).isSuccess) {
                     removed.add(item.stableKey)
                     items = items.filterNot { it.stableKey == item.stableKey }
                 } else {
@@ -82,13 +91,28 @@ internal class HistoryViewModel(private val live: Boolean) : ViewModel() {
         }
     }
 
-    fun clear() {
+    private fun emptied() {
+        request?.cancel()
+        initialized = true
+        page = 1
+        cursor = null
+        items = emptyList()
+        hasMore = false
+        error = null
+        loading = false
+        removed.clear()
+    }
+
+    fun clear(otherTab: HistoryViewModel) {
         if (mutating) return
         mutating = true
         viewModelScope.launch {
-            val result = AppGraph.repo.clearHistory()
+            val result = repo.clearHistory()
             mutating = false
-            result.onSuccess { reload() }.onFailure { QuickActions.showToast(it.message ?: "清空历史失败") }
+            result.onSuccess {
+                emptied()
+                otherTab.emptied()
+            }.onFailure { QuickActions.showToast(it.message ?: "清空历史失败") }
         }
     }
 }

@@ -82,7 +82,12 @@ import app.ailiaili.core.designsystem.smoothWheelScroll
 import app.ailiaili.core.model.MsgItem
 import app.ailiaili.core.model.MsgSession
 import coil3.compose.AsyncImage
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import app.ailiaili.core.data.BiliRepository
+import app.ailiaili.core.data.PickedImage
+import kotlinx.coroutines.Job
+import app.ailiaili.core.designsystem.BiliPaginationFooter
 
 class InboxViewModel : ViewModel() {
     var items by mutableStateOf<List<MsgSession>>(emptyList())
@@ -99,7 +104,22 @@ class InboxViewModel : ViewModel() {
     }
 }
 
-class ChatViewModel(private val talkerId: Long) : ViewModel() {
+internal sealed interface OutgoingMessage {
+    data class Text(val value: String) : OutgoingMessage
+    data class Image(val file: PickedImage) : OutgoingMessage
+}
+
+internal class FailedMessage(val message: OutgoingMessage, val reason: String)
+
+class ChatViewModel(
+    private val talkerId: Long,
+    private val repo: BiliRepository = AppGraph.repo,
+) : ViewModel() {
+    internal var failures by mutableStateOf(emptyList<FailedMessage>())
+        private set
+    private var historyJob: Job? = null
+    private val account = repo.session.value.dedeUserId
+    private fun activeAccount() = account == repo.session.value.dedeUserId
     var items by mutableStateOf<List<MsgItem>>(emptyList())
     var draft by mutableStateOf("")
     var loading by mutableStateOf(true)
@@ -111,13 +131,20 @@ class ChatViewModel(private val talkerId: Long) : ViewModel() {
     init { reload() }
     fun reload() {
         loading = true
-        viewModelScope.launch {
-            AppGraph.repo.msgHistory(talkerId)
+        historyJob?.cancel()
+        historyJob = viewModelScope.launch {
+            val result = repo.msgHistory(talkerId)
+            if (!isActive) return@launch
+            if (!activeAccount()) {
+                loading = false
+                return@launch
+            }
+            result
                 .onSuccess { got ->
                     items = got
                     error = null
                     // 已读回执：推到最新一条，服务端未读数才会清。尽力而为，失败静默。
-                    got.maxOfOrNull { it.seqno }?.let { AppGraph.repo.ackMsg(talkerId, it) }
+                    got.maxOfOrNull { it.seqno }?.let { repo.ackMsg(talkerId, it) }
                 }
                 .onFailure { error = it.message }
             loading = false
@@ -125,15 +152,34 @@ class ChatViewModel(private val talkerId: Long) : ViewModel() {
     }
     fun send() {
         val text = draft.trim()
-        if (text.isEmpty() || sending) return
-        sending = true
-        error = null
+        if (text.isEmpty() || sending || uploading || !activeAccount()) return
+        draft = ""
+        deliver(OutgoingMessage.Text(text))
+    }
+
+    internal fun retry(failure: FailedMessage) {
+        if (sending || uploading || failure !in failures || !activeAccount()) return
+        dismiss(failure)
+        deliver(failure.message)
+    }
+
+    internal fun dismiss(failure: FailedMessage) {
+        failures = failures - failure
+    }
+
+    private fun deliver(message: OutgoingMessage) {
+        sending = message is OutgoingMessage.Text
+        uploading = message is OutgoingMessage.Image
         viewModelScope.launch {
-            AppGraph.repo.sendMsg(talkerId, text).onSuccess {
-                draft = ""
-                reload()
-            }.onFailure { error = it.message }
+            val result = when (message) {
+                is OutgoingMessage.Text -> repo.sendMsg(talkerId, message.value)
+                is OutgoingMessage.Image -> repo.sendMsgImage(talkerId, message.file.bytes, message.file.name)
+            }
+            result.onSuccess { if (activeAccount()) reload() }.onFailure {
+                failures = failures + FailedMessage(message, it.message ?: "发送失败")
+            }
             sending = false
+            uploading = false
         }
     }
 
@@ -141,7 +187,7 @@ class ChatViewModel(private val talkerId: Long) : ViewModel() {
         emoteOpen = !emoteOpen
         if (emoteOpen && emotes.isEmpty()) {
             viewModelScope.launch {
-                AppGraph.repo.msgEmotes().onSuccess { emotes = it }
+                repo.msgEmotes().onSuccess { emotes = it }
             }
         }
     }
@@ -151,15 +197,12 @@ class ChatViewModel(private val talkerId: Long) : ViewModel() {
     }
 
     fun sendImage() {
-        if (uploading) return
+        if (sending || uploading) return
+        uploading = true
         viewModelScope.launch {
-            val picked = runCatching { app.ailiaili.core.data.pickImage() }.getOrNull() ?: return@launch
-            uploading = true
-            error = null
-            AppGraph.repo.sendMsgImage(talkerId, picked.bytes, picked.name)
-                .onSuccess { reload() }
-                .onFailure { error = it.message ?: "图片发送失败" }
+            val picked = runCatching { app.ailiaili.core.data.pickImage() }.getOrNull()
             uploading = false
+            if (picked != null && activeAccount()) deliver(OutgoingMessage.Image(picked))
         }
     }
 }
@@ -447,23 +490,25 @@ fun ChatRoute(talkerId: Long, name: String, onBack: () -> Unit, face: String = "
                     }
                 }
             }
-            vm.error?.let { message ->
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 4.dp)
-                        .clip(MaterialTheme.shapes.medium)
-                        .background(MaterialTheme.colorScheme.errorContainer)
-                        .padding(start = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        message,
-                        modifier = Modifier.weight(1f),
-                        color = MaterialTheme.colorScheme.onErrorContainer,
-                        style = MaterialTheme.typography.bodySmall,
-                    )
-                    TextButton(onClick = vm::reload) { Text("重试") }
+            if (vm.items.isNotEmpty() && vm.error != null) {
+                BiliPaginationFooter(vm.loading, vm.error, vm::reload, retryLabel = "重新加载记录")
+            }
+            if (vm.failures.isNotEmpty()) {
+                LazyColumn(Modifier.fillMaxWidth().heightIn(max = 160.dp)) {
+                    items(vm.failures) { failure ->
+                        val label = when (val message = failure.message) {
+                            is OutgoingMessage.Text -> message.value
+                            is OutgoingMessage.Image -> message.file.name
+                        }
+                        Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                "发送失败 · $label\n${failure.reason}", Modifier.weight(1f), maxLines = 2,
+                                overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.error,
+                            )
+                            TextButton(onClick = { vm.retry(failure) }, enabled = !vm.sending && !vm.uploading) { Text("重新发送") }
+                            TextButton(onClick = { vm.dismiss(failure) }) { Text("移除") }
+                        }
+                    }
                 }
             }
             ChatInputBar(
@@ -622,7 +667,7 @@ private fun ChatInputBar(
                         CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
                     }
                 } else {
-                    AliStageIconButton(Icons.Filled.Image, "发送图片", onSendImage)
+                    AliStageIconButton(Icons.Filled.Image, "发送图片", onSendImage, enabled = !sending)
                 }
                 TextField(
                     value = draft,
@@ -644,7 +689,7 @@ private fun ChatInputBar(
                 )
                 FilledIconButton(
                     onClick = onSend,
-                    enabled = draft.isNotBlank() && !sending,
+                    enabled = draft.isNotBlank() && !sending && !uploading,
                     modifier = Modifier.size(48.dp),
                 ) {
                     if (sending) {

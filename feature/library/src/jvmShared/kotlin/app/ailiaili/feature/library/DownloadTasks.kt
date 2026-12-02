@@ -172,7 +172,7 @@ private fun DownloadTaskCard(task: DownloadTask, network: DownloadNetwork, onDis
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(task.request.title.ifBlank { task.request.bvid }, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        BiliBadge(text = phaseLabel(task.phase, network), style = BiliBadgeStyle.Soft)
+                        BiliBadge(text = if (task.savedVideoPath != null && task.phase == DownloadPhase.Failed) "附加内容未完成" else phaseLabel(task.phase, network), style = BiliBadgeStyle.Soft)
                         BiliBadge(text = qnLabel(task.request.qn), style = BiliBadgeStyle.Outline)
                     }
                 }
@@ -201,7 +201,7 @@ private fun DownloadTaskCard(task: DownloadTask, network: DownloadNetwork, onDis
                         TextButton(onClick = { AppGraph.downloads.pause(task.request.key) }) { Text("暂停") }
                     } else {
                         TextButton(onClick = { AppGraph.downloads.resume(task.request.key) }) {
-                            Text(if (task.phase == DownloadPhase.Failed) "重试" else "继续")
+                            Text(if (task.savedVideoPath != null) "补下附加内容" else if (task.phase == DownloadPhase.Failed) "重试" else "继续")
                         }
                         TextButton(onClick = onDiscard) { Text("移除任务") }
                     }

@@ -50,6 +50,7 @@ data class DownloadTask(
     val total: Long = -1,
     val error: String? = null,
     val bytesPerSecond: Long = 0,
+    val savedVideoPath: String? = null,
 )
 
 class DownloadQueue internal constructor(
@@ -57,7 +58,8 @@ class DownloadQueue internal constructor(
     private val resolve: suspend (DownloadRequest) -> PlayInfo,
     private val transfer: (DownloadRequest, PlayInfo, DownloadCancellation, (DownloadPhase, Long, Long) -> Unit) -> CacheEntry?,
     private val removePartial: (DownloadRequest) -> Unit,
-    private val saveExtras: suspend (DownloadRequest, PlayInfo, CacheEntry) -> Unit = { _, _, _ -> },
+    private val savedEntry: (DownloadRequest, String) -> CacheEntry? = { _, _ -> null },
+    private val saveExtras: suspend (DownloadRequest, CacheEntry) -> Unit = { _, _ -> },
 ) {
     private val scope = CoroutineScope(SupervisorJob() + ioDispatcher)
     private val gate = Any()
@@ -164,37 +166,27 @@ class DownloadQueue internal constructor(
                     replace(row.copy(phase = DownloadPhase.Resolving))
                     row to token
                 }
-                var lastUpdateAt = 0L
-                var lastPhase = DownloadPhase.Resolving
-                var measuredAt = 0L
-                var measuredBytes = 0L
-                var speed = 0L
                 val result = runCatching {
-                    val info = resolve(row.request)
-                    token.check()
-                    val entry = transfer(row.request, info, token) { phase, done, total ->
-                        token.check()
-                        val now = System.nanoTime()
-                        if (phase != lastPhase || done < measuredBytes) {
-                            measuredAt = now
-                            measuredBytes = done
-                            speed = 0L
-                        } else if (now - measuredAt >= 600_000_000L) {
-                            speed = ((done - measuredBytes) * 1_000_000_000.0 / (now - measuredAt)).toLong()
-                            measuredAt = now
-                            measuredBytes = done
-                        }
-                        if (phase != lastPhase || now - lastUpdateAt >= 150_000_000 || done == total) {
-                            synchronized(gate) {
-                                token.check()
-                                replace(row.copy(phase = phase, done = done, total = total, bytesPerSecond = speed))
-                            }
-                            lastPhase = phase
-                            lastUpdateAt = now
-                        }
+                    val saved = row.savedVideoPath?.let { savedEntry(row.request, it) }
+                    val mediaRow = if (saved == null && row.savedVideoPath != null) row.copy(savedVideoPath = null) else row
+                    if (mediaRow !== row) synchronized(gate) {
+                        publish(queue.value.map { if (it.request.key == row.request.key) it.copy(savedVideoPath = null) else it })
                     }
-                    if (entry != null && networkState.value == DownloadNetwork.Available) {
-                        runCatching { saveExtras(row.request, info, entry) }
+                    val entry = saved ?: downloadMedia(mediaRow, token)
+                    val needsExtras = row.request.includeDanmaku || row.request.includeSubtitles
+                    check(entry != null || !needsExtras) { "找不到已缓存的视频" }
+                    if (entry != null) {
+                        if (needsExtras) {
+                            synchronized(gate) {
+                                val current = queue.value.first { it.request.key == row.request.key }
+                                val checkpoint = current.copy(phase = DownloadPhase.Finalizing, savedVideoPath = entry.videoPath)
+                                replace(checkpoint)
+                                publish(queue.value)
+                            }
+                            saveExtras(row.request, entry)
+                        } else if (networkState.value == DownloadNetwork.Available) {
+                            runCatching { saveExtras(row.request, entry) }
+                        }
                     }
                 }
                 synchronized(gate) {
@@ -209,6 +201,10 @@ class DownloadQueue internal constructor(
                             }
                             revision.value++
                         }
+                        current.savedVideoPath != null -> replace(current.copy(
+                            phase = DownloadPhase.Failed,
+                            error = "视频已缓存，" + (result.exceptionOrNull()?.message ?: "附加内容保存失败"),
+                        ))
                         token.isCancelled -> replace(current.copy(
                             phase = if (resumeAfterNetwork) DownloadPhase.Queued else DownloadPhase.Paused,
                         ))
@@ -217,6 +213,37 @@ class DownloadQueue internal constructor(
                         else -> replace(current.copy(phase = DownloadPhase.Failed, error = "下载失败，可重新获取线路后重试"))
                     }
                 }
+            }
+        }
+    }
+
+    private suspend fun downloadMedia(row: DownloadTask, token: DownloadCancellation): CacheEntry? {
+        val info = resolve(row.request)
+        token.check()
+        var lastUpdateAt = 0L
+        var lastPhase = DownloadPhase.Resolving
+        var measuredAt = 0L
+        var measuredBytes = 0L
+        var speed = 0L
+        return transfer(row.request, info, token) { phase, done, total ->
+            token.check()
+            val now = System.nanoTime()
+            if (phase != lastPhase || done < measuredBytes) {
+                measuredAt = now
+                measuredBytes = done
+                speed = 0L
+            } else if (now - measuredAt >= 600_000_000L) {
+                speed = ((done - measuredBytes) * 1_000_000_000.0 / (now - measuredAt)).toLong()
+                measuredAt = now
+                measuredBytes = done
+            }
+            if (phase != lastPhase || now - lastUpdateAt >= 150_000_000 || done == total) {
+                synchronized(gate) {
+                    token.check()
+                    replace(row.copy(phase = phase, done = done, total = total, bytesPerSecond = speed))
+                }
+                lastPhase = phase
+                lastUpdateAt = now
             }
         }
     }
@@ -237,6 +264,7 @@ class DownloadQueue internal constructor(
                 .put("title", request.title).put("cover", request.cover).put("qn", request.qn)
                 .put("epId", request.epId).put("aid", request.aid)
                 .put("includeDanmaku", request.includeDanmaku).put("includeSubtitles", request.includeSubtitles)
+            row.savedVideoPath?.let { item.put("savedVideoPath", it) }
             request.destination?.let { item.put("destination", it) }
             data.put(item)
         }
@@ -255,7 +283,9 @@ class DownloadQueue internal constructor(
                     item.optString("destination").takeIf { item.has("destination") },
                     item.optBoolean("includeDanmaku"), item.optBoolean("includeSubtitles"),
                 )
-                DownloadTask(request, DownloadPhase.Paused)
+                val path = item.optString("savedVideoPath").takeIf { it.isNotBlank() }
+                if (path == null) DownloadTask(request, DownloadPhase.Paused)
+                else DownloadTask(request, DownloadPhase.Failed, error = "视频已缓存，附加内容待重试", savedVideoPath = path)
             }.getOrNull()
         }.distinctBy { it.request.key }
     }

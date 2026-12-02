@@ -7,6 +7,15 @@ import kotlin.test.assertTrue
 
 class SeekWatchdogTest {
     @Test
+    fun resumesOnlyWhenTheSavedPositionLeavesEnoughToWatch() {
+        assertEquals(0L, playbackResumePosition(20_000, 20_000))
+        assertEquals(0L, playbackResumePosition(80_000, 60_000))
+        assertEquals(0L, playbackResumePosition(50_000, 60_000))
+        assertEquals(12_000L, playbackResumePosition(12_000, 60_000))
+        assertEquals(0L, playbackResumePosition(12_000, 0))
+    }
+
+    @Test
     fun settledWithinTolerance() {
         assertTrue(isSeekSettled(60_000, 60_000))
         assertTrue(isSeekSettled(58_500, 60_000))

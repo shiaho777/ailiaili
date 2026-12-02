@@ -44,6 +44,43 @@ class CachedPlaybackTest {
     }
 
     @Test
+    fun successfulDanmakuSurvivesASubtitleFailureAndIsSkippedOnRetry() = kotlinx.coroutines.runBlocking {
+        val tmp = Files.createTempDirectory("playback-extra-retry").toFile()
+        try {
+            val video = tmp.resolve("part.mp4").apply { writeBytes(byteArrayOf(1)) }
+            val request = DownloadRequest("BVfixture", 1, "video", "", 80, includeDanmaku = true, includeSubtitles = true)
+            val entry = CacheEntry(request.bvid, request.title, "", video.path, null, 80, request.cid)
+            val unsupported = java.lang.reflect.Proxy.newProxyInstance(BiliRepository::class.java.classLoader, arrayOf(BiliRepository::class.java)) {
+                _, method, _ -> error(method.name)
+            } as BiliRepository
+            var danmakuCalls = 0
+            var subtitleCalls = 0
+            val repo = object : BiliRepository by unsupported {
+                override suspend fun chapters(bvid: String, cid: Long) = Result.success(emptyList<ViewChapter>())
+                override suspend fun danmakuSegment(cid: Long, segmentIndex: Int): Result<List<Danmaku>> {
+                    danmakuCalls++
+                    return Result.success(listOf(Danmaku(3.0, "text", 1, 0xFFFFFF)))
+                }
+                override suspend fun subtitles(bvid: String, cid: Long): Result<List<SubtitleTrack>> {
+                    subtitleCalls++
+                    if (subtitleCalls == 1) return Result.failure(IllegalStateException("timeout"))
+                    return Result.success(listOf(SubtitleTrack(1, "en", "English", "fixture", false)))
+                }
+                override suspend fun subtitleCues(url: String) = Result.success(listOf(SubtitleCue(1.0, 2.0, "saved")))
+            }
+            val failure = runCatching { cachePlaybackExtras(repo, request, entry) { true } }.exceptionOrNull()
+            assertEquals("字幕保存失败", failure?.message)
+            assertEquals("text", readCachedPlayback(entry).danmaku.single().text)
+            cachePlaybackExtras(repo, request, entry) { true }
+            assertEquals("saved", readCachedPlayback(entry).subtitles.single().cues.single().text)
+            assertEquals(1, danmakuCalls)
+            assertEquals(2, subtitleCalls)
+        } finally {
+            tmp.deleteRecursively()
+        }
+    }
+
+    @Test
     fun savesChaptersOnTheirOwnAndReadsThemInTimelineOrder() {
         val tmp = Files.createTempDirectory("ailiaili-offline-chapters").toFile()
         try {

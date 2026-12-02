@@ -2,7 +2,6 @@ package app.ailiaili.core.data
 
 import app.ailiaili.core.model.CacheEntry
 import app.ailiaili.core.model.Danmaku
-import app.ailiaili.core.model.PlayInfo
 import app.ailiaili.core.model.SubtitleCue
 import app.ailiaili.core.model.SubtitleTrack
 import app.ailiaili.core.model.ViewChapter
@@ -10,6 +9,7 @@ import app.ailiaili.core.network.JSONArray
 import app.ailiaili.core.network.JSONObject
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
 
 data class CachedSubtitle(val track: SubtitleTrack, val cues: List<SubtitleCue>)
@@ -18,6 +18,8 @@ data class CachedPlayback(
     val danmaku: List<Danmaku> = emptyList(),
     val subtitles: List<CachedSubtitle> = emptyList(),
     val chapters: List<ViewChapter> = emptyList(),
+    val danmakuComplete: Boolean = false,
+    val subtitlesComplete: Boolean = false,
 )
 
 fun readCachedPlayback(entry: CacheEntry): CachedPlayback = runCatching {
@@ -47,13 +49,13 @@ fun readCachedPlayback(entry: CacheEntry): CachedPlayback = runCatching {
         val title = row.optString("title").takeIf { it.isNotBlank() } ?: return@mapNotNull null
         if (from < 0 || to < 0) null else ViewChapter(from, to, title)
     }.distinct().sortedBy { it.fromSec }
-    CachedPlayback(comments, subtitles, chapters)
+    CachedPlayback(comments, subtitles, chapters, json.optBoolean("danmakuComplete"), json.optBoolean("subtitlesComplete"))
 }.getOrDefault(CachedPlayback())
 
 internal fun writeCachedPlayback(entry: CacheEntry, assets: CachedPlayback) {
-    if (assets.danmaku.isEmpty() && assets.subtitles.isEmpty() && assets.chapters.isEmpty()) return
-    if (!AppFile(entry.videoPath).isFile()) return
-    val file = cachedPlaybackFile(entry) ?: return
+    if (assets == CachedPlayback()) return
+    check(AppFile(entry.videoPath).isFile()) { "找不到已缓存的视频" }
+    val file = checkNotNull(cachedPlaybackFile(entry)) { "找不到缓存目录" }
     val comments = JSONArray()
     assets.danmaku.forEach {
         comments.put(JSONObject().put("t", it.timeSec).put("s", it.text).put("m", it.mode).put("c", it.color))
@@ -72,46 +74,59 @@ internal fun writeCachedPlayback(entry: CacheEntry, assets: CachedPlayback) {
     assets.chapters.forEach {
         chapters.put(JSONObject().put("from", it.fromSec).put("to", it.toSec).put("title", it.title))
     }
-    file.writeTextAtomic(JSONObject().put("danmaku", comments).put("subtitles", subtitles).put("chapters", chapters).toString())
+    file.writeTextAtomic(JSONObject().put("danmaku", comments).put("subtitles", subtitles).put("chapters", chapters)
+        .put("danmakuComplete", assets.danmakuComplete).put("subtitlesComplete", assets.subtitlesComplete).toString())
 }
 
 internal suspend fun cachePlaybackExtras(
     repo: BiliRepository,
     request: DownloadRequest,
-    info: PlayInfo,
     entry: CacheEntry,
     networkAvailable: () -> Boolean,
 ) = coroutineScope {
+    val previous = readCachedPlayback(entry)
     val chapters = async {
-        if (!networkAvailable()) return@async emptyList()
+        if (previous.chapters.isNotEmpty() || !networkAvailable()) return@async previous.chapters
         withTimeoutOrNull(5_000) {
             repo.chapters(request.bvid, request.cid).getOrDefault(emptyList())
         }.orEmpty()
     }
     val danmaku = async {
-        val saved = mutableListOf<Danmaku>()
-        if (request.includeDanmaku) withTimeoutOrNull(25_000) {
-            val segments = ((info.durationMs.coerceAtLeast(1L) - 1L) / 360_000L + 1L).coerceAtMost(200L)
-            for (segment in 1..segments.toInt()) {
-                if (!networkAvailable()) break
-                saved += repo.danmakuSegment(request.cid, segment).getOrDefault(emptyList())
+        runCatching {
+            if (!request.includeDanmaku || previous.danmakuComplete) return@runCatching previous.danmaku
+            withTimeout(25_000) {
+                val segments = ((entry.durationMs.coerceAtLeast(1L) - 1L) / 360_000L + 1L).coerceAtMost(200L)
+                buildList {
+                    for (segment in 1..segments.toInt()) {
+                        check(networkAvailable())
+                        addAll(repo.danmakuSegment(request.cid, segment).getOrThrow())
+                    }
+                }.distinct()
             }
         }
-        saved.distinct()
     }
     val subtitles = async {
-        val saved = mutableListOf<CachedSubtitle>()
-        if (request.includeSubtitles && networkAvailable()) withTimeoutOrNull(25_000) {
-            val tracks = repo.subtitles(request.bvid, request.cid).getOrDefault(emptyList()).distinctBy { it.lan }
-            for (track in tracks) {
-                if (!networkAvailable()) break
-                val cues = repo.subtitleCues(track.url).getOrDefault(emptyList())
-                if (cues.isNotEmpty()) saved += CachedSubtitle(track.copy(url = ""), cues)
+        runCatching {
+            if (!request.includeSubtitles || previous.subtitlesComplete) return@runCatching previous.subtitles
+            withTimeout(25_000) {
+                check(networkAvailable())
+                repo.subtitles(request.bvid, request.cid).getOrThrow().distinctBy { it.lan }.mapNotNull { track ->
+                    check(networkAvailable())
+                    val cues = repo.subtitleCues(track.url).getOrThrow()
+                    if (cues.isEmpty()) null else CachedSubtitle(track.copy(url = ""), cues)
+                }
             }
         }
-        saved
     }
-    writeCachedPlayback(entry, CachedPlayback(danmaku.await(), subtitles.await(), chapters.await()))
+    val comments = danmaku.await()
+    val tracks = subtitles.await()
+    writeCachedPlayback(entry, CachedPlayback(
+        comments.getOrDefault(previous.danmaku), tracks.getOrDefault(previous.subtitles), chapters.await(),
+        previous.danmakuComplete || request.includeDanmaku && comments.isSuccess,
+        previous.subtitlesComplete || request.includeSubtitles && tracks.isSuccess,
+    ))
+    val failed = listOfNotNull("弹幕".takeIf { comments.isFailure }, "字幕".takeIf { tracks.isFailure })
+    check(failed.isEmpty()) { failed.joinToString("和") + "保存失败" }
 }
 
 private fun cachedPlaybackFile(entry: CacheEntry): AppFile? =
