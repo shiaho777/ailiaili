@@ -1,6 +1,5 @@
 package app.ailiaili.feature.mine
 
-import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -13,6 +12,12 @@ import app.ailiaili.core.designsystem.AliStageIconButton
 import app.ailiaili.core.designsystem.AliStagePageHeader
 import app.ailiaili.core.designsystem.AliStagePanel
 import app.ailiaili.core.designsystem.BiliSectionHeader
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import app.ailiaili.core.designsystem.AliStageDialog
+import app.ailiaili.core.designsystem.aliControlFeedback
 import app.ailiaili.core.designsystem.biliPressScale
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -55,6 +60,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material.icons.filled.Close
 import kotlinx.coroutines.launch
@@ -113,16 +119,33 @@ fun MineRoute(
     val session by AppGraph.repo.session.collectAsState()
     val savedAccounts by AppGraph.repo.accounts.collectAsState()
     var accountMenuOpen by remember { mutableStateOf(false) }
+    var removingUid by remember(session.dedeUserId) { mutableStateOf<String?>(null) }
     var switchingAccount by remember { mutableStateOf(false) }
-    var user by remember { mutableStateOf<UserState?>(null) }
-    var counts by remember { mutableStateOf(MineCounts()) }
-    var folders by remember { mutableStateOf<List<FavFolder>>(emptyList()) }
-    var folderLoading by remember { mutableStateOf(false) }
-    var folderError by remember { mutableStateOf<String?>(null) }
+    var user by remember(session.dedeUserId) { mutableStateOf<UserState?>(null) }
+    var counts by remember(session.dedeUserId) { mutableStateOf(MineCounts()) }
+    var folders by remember(session.dedeUserId) { mutableStateOf<List<FavFolder>>(emptyList()) }
+    var folderLoading by remember(session.dedeUserId) { mutableStateOf(false) }
+    var folderError by remember(session.dedeUserId) { mutableStateOf<String?>(null) }
     var createFolder by remember(session.dedeUserId) { mutableStateOf(false) }
     var refreshTick by remember { mutableIntStateOf(0) }
     var refreshing by remember { mutableStateOf(false) }
     var awaitingProfile by remember(session.sessData) { mutableStateOf(session.loggedIn) }
+
+    savedAccounts.firstOrNull { it.uid == removingUid }?.let { account ->
+        val name = account.name.ifBlank { account.uid }
+        AliStageDialog(
+            onDismissRequest = { removingUid = null },
+            title = { Text("移除账号？") },
+            text = { Text(if (account.uid == session.dedeUserId) "移除「$name」会退出当前登录。" else "下次使用「$name」时需要重新登录。") },
+            confirmButton = {
+                TextButton(onClick = {
+                    removingUid = null
+                    scope.launch { AppGraph.repo.removeAccount(account.uid) }
+                }) { Text("移除") }
+            },
+            dismissButton = { TextButton(onClick = { removingUid = null }) { Text("取消") } },
+        )
+    }
 
     LaunchedEffect(session.loggedIn, session.sessData, refreshTick) {
         refreshing = refreshTick > 0
@@ -369,66 +392,55 @@ fun MineRoute(
                     AliStageMenu(expanded = accountMenuOpen, onDismissRequest = { accountMenuOpen = false }) {
                         savedAccounts.forEach { account ->
                             val isCurrent = account.uid == session.dedeUserId
-                            DropdownMenuItem(
-                                text = {
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        if (account.face.isNotBlank()) {
-                                            AsyncImage(
-                                                app.ailiaili.core.model.cdnThumb(account.face, 48),
-                                                contentDescription = null,
-                                                modifier = Modifier.size(22.dp).clip(CircleShape),
-                                                contentScale = ContentScale.Crop,
-                                            )
-                                            Box(Modifier.width(8.dp))
-                                        }
-                                        Text(
-                                            account.name.ifBlank { "账号 ${account.uid}" },
-                                            modifier = Modifier.weight(1f, fill = false),
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                        if (isCurrent) {
+                            Row(Modifier.widthIn(min = 240.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                DropdownMenuItem(
+                                    modifier = Modifier.weight(1f).semantics { selected = isCurrent },
+                                    text = {
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            if (account.face.isNotBlank()) {
+                                                AsyncImage(
+                                                    app.ailiaili.core.model.cdnThumb(account.face, 48),
+                                                    contentDescription = null,
+                                                    modifier = Modifier.size(22.dp).clip(CircleShape),
+                                                    contentScale = ContentScale.Crop,
+                                                )
+                                                Box(Modifier.width(8.dp))
+                                            }
                                             Text(
-                                                " ✓",
-                                                color = MaterialTheme.colorScheme.primary,
+                                                account.name.ifBlank { "账号 ${account.uid}" },
+                                                modifier = Modifier.weight(1f, fill = false),
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
                                             )
                                         }
-                                    }
-                                },
-                                trailingIcon = {
-                                    Icon(
-                                        Icons.Filled.Close,
-                                        contentDescription = "删除这个账号",
-                                        modifier = Modifier
-                                            .size(16.dp)
-                                            .clickable {
-                                                accountMenuOpen = false
-                                                scope.launch { AppGraph.repo.removeAccount(account.uid) }
-                                            },
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                },
-                                onClick = {
-                                    accountMenuOpen = false
-                                    if (!isCurrent && !switchingAccount) {
-                                        switchingAccount = true
-                                        scope.launch {
-                                            AppGraph.repo.switchAccount(account.uid)
-                                                .onSuccess {
-                                                    app.ailiaili.core.designsystem.QuickActions.showToast(
-                                                        "已切换到 ${account.name.ifBlank { account.uid }}",
-                                                    )
-                                                }
-                                                .onFailure {
-                                                    app.ailiaili.core.designsystem.QuickActions.showToast(
-                                                        it.message ?: "切换失败",
-                                                    )
-                                                }
-                                            switchingAccount = false
+                                    },
+                                    trailingIcon = if (isCurrent) ({ Icon(Icons.Filled.Check, null, tint = MaterialTheme.colorScheme.primary) }) else null,
+                                    onClick = {
+                                        accountMenuOpen = false
+                                        if (!isCurrent && !switchingAccount) {
+                                            switchingAccount = true
+                                            scope.launch {
+                                                AppGraph.repo.switchAccount(account.uid)
+                                                    .onSuccess {
+                                                        app.ailiaili.core.designsystem.QuickActions.showToast(
+                                                            "已切换到 ${account.name.ifBlank { account.uid }}",
+                                                        )
+                                                    }
+                                                    .onFailure {
+                                                        app.ailiaili.core.designsystem.QuickActions.showToast(
+                                                            it.message ?: "切换失败",
+                                                        )
+                                                    }
+                                                switchingAccount = false
+                                            }
                                         }
-                                    }
-                                },
-                            )
+                                    },
+                                )
+                                AliStageIconButton(Icons.Filled.Close, "移除账号：${account.name.ifBlank { account.uid }}", {
+                                    accountMenuOpen = false
+                                    removingUid = account.uid
+                                })
+                            }
                         }
                         HorizontalDivider()
                         DropdownMenuItem(
@@ -578,17 +590,18 @@ private fun Shortcut(
     val colors = MaterialTheme.colorScheme
     Column(
         modifier.biliPressScale(interaction).heightIn(min = 72.dp).clip(RoundedCornerShape(12.dp))
-            .background(colors.surfaceContainer).border(1.dp, colors.outlineVariant.copy(alpha = .64f), RoundedCornerShape(12.dp))
-            .clickable(interactionSource = interaction, indication = LocalIndication.current, onClick = onClick)
+            .background(colors.surfaceContainer)
+            .aliControlFeedback(interaction)
+            .clickable(interactionSource = interaction, indication = null, role = Role.Button, onClick = onClick)
             .padding(horizontal = 5.dp, vertical = 7.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterVertically),
     ) {
         Box(
-            Modifier.size(32.dp).background(colors.primaryContainer, CircleShape),
+            Modifier.size(32.dp),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(icon, null, Modifier.size(18.dp), tint = colors.onPrimaryContainer)
+            Icon(icon, null, Modifier.size(21.dp), tint = colors.primary)
         }
         Text(
             label, color = colors.onSurface, style = MaterialTheme.typography.labelMedium,
@@ -604,7 +617,8 @@ private fun FolderCard(folder: FavFolder, modifier: Modifier = Modifier, onClick
         modifier
             .biliPressScale(interaction)
             .clip(MaterialTheme.shapes.large)
-            .clickable(interactionSource = interaction, indication = LocalIndication.current, onClick = onClick),
+            .aliControlFeedback(interaction)
+            .clickable(interactionSource = interaction, indication = null, role = Role.Button, onClick = onClick),
     ) {
         Box(
             Modifier

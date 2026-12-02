@@ -68,7 +68,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -145,7 +144,6 @@ fun RegionPickerRoute(onPick: (Partition) -> Unit, onSearch: () -> Unit) {
     val navBottom = shellBottomClearance()
     val grid = rememberLazyGridState()
     var query by rememberSaveable { mutableStateOf("") }
-    val focus = LocalFocusManager.current
     val parts = remember(query) {
         val keyword = query.trim()
         PartitionCatalog.all.filter { it.name.contains(keyword, ignoreCase = true) }
@@ -159,7 +157,7 @@ fun RegionPickerRoute(onPick: (Partition) -> Unit, onSearch: () -> Unit) {
             BiliSearchField(
                 value = query,
                 onValueChange = { query = it },
-                onSearch = { focus.clearFocus() },
+                onSearch = null,
                 placeholder = "查找分区",
                 accessibilityLabel = "查找分区",
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 9.dp),

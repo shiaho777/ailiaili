@@ -18,6 +18,7 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.FlowRowOverflow
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -72,6 +73,7 @@ import app.ailiaili.core.designsystem.AliStageDialog
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
 import app.ailiaili.core.designsystem.AliStageMenu
+import app.ailiaili.core.designsystem.AliStageMenuOption
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
@@ -122,7 +124,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerType
@@ -235,6 +239,7 @@ import androidx.compose.ui.input.key.isAltPressed
 import androidx.compose.ui.input.key.isCtrlPressed
 import androidx.compose.ui.input.key.isMetaPressed
 import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import kotlinx.coroutines.CoroutineScope
@@ -356,6 +361,9 @@ fun PlayerRoute(
     var descOpen by remember { mutableStateOf(false) }
     var descReady by remember { mutableStateOf(false) }
     var chrome by remember { mutableStateOf(true) }
+    var topControlFocused by remember { mutableStateOf(false) }
+    var bottomControlFocused by remember { mutableStateOf(false) }
+    val keyboardMode = LocalInputModeManager.current.inputMode == InputMode.Keyboard
     var pointerOverChrome by remember { mutableStateOf(false) }
     val pointerClock = remember { TimeSource.Monotonic.markNow() }
     var lastPointerMotion by remember { mutableLongStateOf(-ChromeHideDelayMs) }
@@ -382,12 +390,12 @@ fun PlayerRoute(
         val current = playerVolumePercent(AppGraph.repo.settings.value.playerVolume)
         setVolume(current + notches.coerceIn(-20, 20) * PlayerVolumeStep, showFeedback = true)
     }
-    fun toggleMute() {
+    fun toggleMute(showFeedback: Boolean = true) {
         val volume = AppGraph.repo.settings.value
         val next = if (playerVolumePercent(volume.playerVolume) > 0) 0 else {
             playerVolumePercent(volume.lastAudiblePlayerVolume).takeIf { it > 0 } ?: 80
         }
-        setVolume(next, showFeedback = true)
+        setVolume(next, showFeedback = showFeedback)
     }
     LaunchedEffect(engine, volumePercent) {
         val gain = playerVolumePercent(AppGraph.repo.settings.value.playerVolume) / 100f
@@ -947,6 +955,7 @@ fun PlayerRoute(
         durationSec: Int = 0,
         forceDash: Boolean = false,
         epId: Long = currentEpId,
+        requestAudioOnly: Boolean = listening,
     ) {
         // 换片复位重取流额度；同片重取流（seek>0 的错误恢复）保留计数防死循环。
         if (targetBvid != startedBvid || cid != startedCid) refetchRetries = 0
@@ -1015,15 +1024,14 @@ fun PlayerRoute(
                         }
                     }
                 }
-                val audioOnly = listening && !got.audioUrl.isNullOrBlank()
-                if (listening && !audioOnly) {
-                    listening = false
+                val audioOnly = requestAudioOnly && !got.audioUrl.isNullOrBlank()
+                if (requestAudioOnly && !audioOnly) {
                     toast = "这条视频没有可用的音轨"
                 }
                 val durationMs = (durationSec * 1000L).takeIf { it > 0 } ?: got.durationMs
                 val remembered = if (seek == null) AppGraph.playbackMemory.read(targetBvid, cid) else 0L
                 val resume = playbackResumePosition(remembered, durationMs)
-                val startAt = seek?.let { if (durationMs > 0) it.coerceAtMost(durationMs - 1_000) else it }
+                val startAt = seek?.let { playbackSeekTarget(it, durationMs) }
                     ?: resume
                 if (resume > 0 && seek == null) {
                     undoAt = 0L
@@ -1052,6 +1060,7 @@ fun PlayerRoute(
                 ensureActive()
                 started
                     .onSuccess {
+                        listening = audioOnly
                         if (targetBvid != startedBvid || cid != startedCid) AppGraph.playbackMemory.begin(targetBvid, cid)
                         startedBvid = targetBvid
                         visitedVideos = visitedVideos + targetBvid
@@ -1643,7 +1652,8 @@ fun PlayerRoute(
     val menusOpen = qualityOpen || speedOpen || audioOpen || volumeMenuOpen ||
         dmBarOpen || subtitleOpen || sleepOpen || abOpen || chaptersOpen || playbackOptionsOpen ||
         playbackInfoOpen || scaleOpen || danmakuSettingsOpen || cacheOpen || queuePanelOpen
-    val usingControls = scrubbing || volumeDragging || menusOpen
+    val usingControls = scrubbing || volumeDragging || menusOpen ||
+        (keyboardMode && (topControlFocused || bottomControlFocused))
     LaunchedEffect(chrome, playing, controlsLocked, usingControls, pointerOverChrome) {
         if (chrome && playing && !controlsLocked && !usingControls && !pointerOverChrome) {
             var wait = ChromeHideDelayMs
@@ -1804,8 +1814,12 @@ fun PlayerRoute(
         )
     }
 
+    val canSwitchListening = !listenSwitching && startedBvid != null &&
+        startedBvid == detail?.bvid && startedCid == playingCid() && startedTag == engine.mediaTag
+
     fun toggleListening() {
-        if (listenSwitching) return
+        val id = startedBvid ?: return
+        if (!canSwitchListening) return
         val position = engine.currentPosition
         listenSwitching = true
         if (listening) {
@@ -1814,15 +1828,10 @@ fun PlayerRoute(
         } else if (engine.playAudioOnly(position)) {
             listening = true
         } else {
-            val id = bvid ?: detail?.bvid
-            val cid = page?.cid ?: detail?.cid ?: 0L
-            if (id.isNullOrBlank() || cid <= 0) {
-                toast = "这条视频没有可用的音轨"
-                listenSwitching = false
-                return
-            }
-            listening = true
-            start(id, cid, seek = position, durationSec = page?.durationSec ?: detail?.durationSec ?: 0, forceDash = true)
+            start(
+                id, startedCid, seek = position, durationSec = page?.durationSec ?: detail?.durationSec ?: 0,
+                forceDash = true, requestAudioOnly = true,
+            )
             return
         }
         scope.launch {
@@ -1831,7 +1840,7 @@ fun PlayerRoute(
         }
     }
 
-    fun togglePlaybackFromKeyboard() {
+    fun togglePlayback() {
         val willPlay = !engine.isPlaying
         if (willPlay) engine.play() else engine.pause()
         playFlash = if (willPlay) FlashKind.Play else FlashKind.Pause
@@ -1883,13 +1892,13 @@ fun PlayerRoute(
             return true
         }
         if (event.key == Key.MediaPlayPause && bare) {
-            togglePlaybackFromKeyboard()
+            togglePlayback()
             return true
         }
         val bindings = if (desktop) settings.desktopShortcuts else emptyMap()
         val action = event.desktopShortcut(bindings, ignoreShift = !desktop)
         when (action) {
-            DesktopShortcut.PlayPause -> if (liveRoom == null) togglePlaybackFromKeyboard()
+            DesktopShortcut.PlayPause -> togglePlayback()
             DesktopShortcut.SeekBackward -> seekByKeyboard(-keyboardSeekMs)
             DesktopShortcut.SeekForward -> beginSeekHold(event.key)
             DesktopShortcut.VolumeUp -> if (rightBoost) hint = changeHoldSpeed(1) else stepVolume(1)
@@ -1934,7 +1943,7 @@ fun PlayerRoute(
         DesktopMiniPlayer(
             title = title,
             playingState = playingState,
-            onTogglePlay = ::togglePlaybackFromKeyboard,
+            onTogglePlay = ::togglePlayback,
             onRestore = ::restoreMiniPlayer,
             onClose = {
                 restoreMiniPlayer()
@@ -1966,7 +1975,11 @@ fun PlayerRoute(
             .fillMaxSize()
             .focusRequester(focus)
             .onFocusChanged { state -> if (!state.hasFocus) cancelSeekHold() }
-            .onPreviewKeyEvent(::handlePlayerKey)
+            .onPreviewKeyEvent { event ->
+                if (event.key == Key.Tab && event.type == KeyEventType.KeyDown && !controlsLocked && !inPip) chrome = true
+                false
+            }
+            .onKeyEvent(::handlePlayerKey)
             .focusable()
             .background(if (fullscreen) Color.Black else MaterialTheme.colorScheme.background)
             .then(
@@ -2480,7 +2493,8 @@ fun PlayerRoute(
                 shadeHeight = topShade,
                 reducedMotion = reducedMotion,
                 hideImmediately = controlsLocked || inPip,
-                modifier = Modifier.align(Alignment.TopStart),
+                modifier = Modifier.align(Alignment.TopStart)
+                    .onFocusChanged { topControlFocused = it.hasFocus }.focusGroup(),
             ) {
                 PlayerTopControls(
                     title = title.takeIf { fullscreen && !compactChrome },
@@ -2518,11 +2532,11 @@ fun PlayerRoute(
                             PlayerControlLabel(qnLabel(info?.actualQn ?: settings.defaultQn), { qualityOpen = true }, active = qualityOpen)
                             AliStageMenu(expanded = qualityOpen, onDismissRequest = { qualityOpen = false }) {
                                 (info?.qualities.orEmpty()).forEach { q ->
-                                    DropdownMenuItem(
-                                        text = { Text(q.label) },
+                                    AliStageMenuOption(
+                                        label = q.label, selected = q.qn == info?.actualQn,
                                         onClick = {
                                             qualityOpen = false
-                                            val d = detail ?: return@DropdownMenuItem
+                                            val d = detail ?: return@AliStageMenuOption
                                             val cid = page?.cid ?: d.cid
                                             runCatching { haptic.performHapticFeedback(HapticFeedbackType.Confirm) }
                                             scope.launch {
@@ -2545,8 +2559,8 @@ fun PlayerRoute(
                             }, active = speedOpen)
                             AliStageMenu(expanded = speedOpen, onDismissRequest = { speedOpen = false }) {
                                 speeds.forEach { value ->
-                                    DropdownMenuItem(
-                                        text = { Text(speedLabel(value)) },
+                                    AliStageMenuOption(
+                                        label = speedLabel(value), selected = value == speed,
                                         onClick = {
                                             speedOpen = false
                                             speed = value
@@ -2590,15 +2604,9 @@ fun PlayerRoute(
                                 )
                                 HorizontalDivider()
                                 subtitleChoices.forEach { track ->
-                                    DropdownMenuItem(
-                                        text = {
-                                            Text(
-                                                track.label + if (track.ai) "（AI）" else "",
-                                                fontWeight = if (track.lan == (selectedCachedSubtitle?.track?.lan ?: subtitleLan)) {
-                                                    FontWeight.SemiBold
-                                                } else FontWeight.Normal,
-                                            )
-                                        },
+                                    AliStageMenuOption(
+                                        label = track.label + if (track.ai) "（AI）" else "",
+                                        selected = settings.subtitleEnabled && track.lan == (selectedCachedSubtitle?.track?.lan ?: subtitleLan),
                                         onClick = {
                                             subtitleOpen = false
                                             subtitleLan = track.lan
@@ -2652,8 +2660,8 @@ fun PlayerRoute(
                             )
                             AliStageMenu(expanded = qualityOpen, onDismissRequest = { qualityOpen = false }) {
                                 liveInfo.qualities.forEach { quality ->
-                                    DropdownMenuItem(
-                                        text = { Text(quality.label) },
+                                    AliStageMenuOption(
+                                        label = quality.label, selected = quality.qn == liveInfo.currentQn,
                                         onClick = {
                                             qualityOpen = false
                                             scope.launch {
@@ -2709,7 +2717,8 @@ fun PlayerRoute(
                 shadeHeight = bottomShade,
                 reducedMotion = reducedMotion,
                 hideImmediately = controlsLocked || inPip,
-                modifier = Modifier.align(Alignment.BottomCenter),
+                modifier = Modifier.align(Alignment.BottomCenter)
+                    .onFocusChanged { bottomControlFocused = it.hasFocus }.focusGroup(),
             ) {
                 PlayerTransport(
                     engine = engine,
@@ -2724,12 +2733,7 @@ fun PlayerRoute(
                             ended = false
                         }
                     },
-                    onTogglePlay = {
-                        val willPlay = !engine.isPlaying
-                        if (willPlay) engine.play() else engine.pause()
-                        playFlash = if (willPlay) FlashKind.Play else FlashKind.Pause
-                        playFlashTick++
-                    },
+                    onTogglePlay = ::togglePlayback,
                     volumeControl = {
                         PlayerVolumeControl(
                             percent = volumePercent,
@@ -2739,7 +2743,7 @@ fun PlayerRoute(
                                 volumeMenuOpen = open
                                 if (open) dmBarOpen = false
                             },
-                            onMute = ::toggleMute,
+                            onMute = { toggleMute(showFeedback = false) },
                             onVolumeChange = { setVolume(it) },
                             sliderInteraction = volumeInteraction,
                             reducedMotion = reducedMotion,
@@ -2822,7 +2826,7 @@ fun PlayerRoute(
                                 if (liveRoom == null && local == null && inf != null) {
                                     DropdownMenuItem(
                                         text = { Text(if (listening) "返回视频画面" else "听视频") },
-                                        enabled = !listenSwitching,
+                                        enabled = canSwitchListening,
                                         onClick = {
                                             playbackOptionsOpen = false
                                             toggleListening()
@@ -2874,8 +2878,8 @@ fun PlayerRoute(
                             if (inf != null && inf.audioQualities.size > 1) {
                                 AliStageMenu(expanded = audioOpen, onDismissRequest = { audioOpen = false }) {
                                     inf.audioQualities.forEach { quality ->
-                                        DropdownMenuItem(
-                                            text = { Text(quality.label) },
+                                        AliStageMenuOption(
+                                            label = quality.label, selected = quality.id == inf.audioQn,
                                             onClick = {
                                                 audioOpen = false
                                                 val pos = engine.currentPosition

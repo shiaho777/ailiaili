@@ -15,6 +15,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -29,6 +31,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -62,17 +65,32 @@ fun VideoListRow(
     meta: (@Composable () -> Unit)? = null,
     panel: Boolean = false,
     coverProgress: Float? = null,
+    checked: Boolean? = null,
+    videoActions: Boolean = true,
     trailing: (@Composable RowScope.() -> Unit)? = null,
 ) {
     val interaction = remember { MutableInteractionSource() }
     var menuOpen by remember(title, author) { mutableStateOf(false) }
     val colors = MaterialTheme.colorScheme
     val shape = MaterialTheme.shapes.medium
+    val hasVideoActions = videoActions && (aid > 0 || author.isNotBlank() || ownerMid > 0 || title.isNotBlank())
+    val hasMenu = extraMenuItems != null || hasVideoActions
+    val input = if (checked != null) {
+        Modifier.toggleable(checked, interaction, indication = null, role = Role.Checkbox) { onClick() }
+    } else {
+        Modifier.combinedClickable(
+            interactionSource = interaction,
+            indication = null,
+            onClick = onClick,
+            onLongClick = onLongClick ?: if (hasMenu) ({ menuOpen = true }) else null,
+        )
+    }
     val background by animateColorAsState(
         when {
-            selected -> if (panel) colors.primaryContainer else colors.primary.copy(alpha = .10f)
+            checked ?: selected -> if (panel) colors.primaryContainer else colors.primary.copy(alpha = .10f)
             else -> Color.Transparent
         },
+        animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
         label = "videoListRowBg",
     )
     Row(
@@ -82,22 +100,14 @@ fun VideoListRow(
             .biliPressScale(interaction, pressedScale = 0.985f)
             .then(if (panel) Modifier.aliMaterial(AliMaterial.Panel, shape) else Modifier.clip(shape))
             .background(background)
-            .combinedClickable(
-                interactionSource = interaction,
-                indication = androidx.compose.foundation.LocalIndication.current,
-                onClick = onClick,
-                // 安卓没有右键：长按未被页面占用（编辑态等）时兜底打开菜单，
-                // 否则「屏蔽此 UP/标题」在安卓列表页不可达。
-                onLongClick = onLongClick ?: {
-                    if (!app.ailiaili.core.data.isDesktopHost()) menuOpen = true
-                },
-            )
-            .secondaryClick { menuOpen = true }
+            .aliControlFeedback(interaction, leadingMark = true)
+            .then(input)
+            .then(if (hasMenu) Modifier.secondaryClick { menuOpen = true } else Modifier)
             .padding(horizontal = 8.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        leading?.invoke()
+        if (checked != null) Checkbox(checked = checked, onCheckedChange = null) else leading?.invoke()
         if (cover.isNotBlank() || coverPlaceholder) {
             var coverLoading by remember(cover) { mutableStateOf(cover.isNotBlank()) }
             Box(
@@ -116,7 +126,7 @@ fun VideoListRow(
                             (coverWidth.value * 2).toInt(),
                             (coverWidth.value * 2 * 10 / 16).toInt(),
                         ),
-                        contentDescription = title,
+                        contentDescription = null,
                         modifier = Modifier.matchParentSize(),
                         contentScale = ContentScale.Crop,
                         onState = { state ->
@@ -159,9 +169,9 @@ fun VideoListRow(
             meta?.invoke()
         }
         trailing?.invoke(this)
-        AliStageMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+        AliStageMenu(expanded = hasMenu && menuOpen, onDismissRequest = { menuOpen = false }) {
             extraMenuItems?.invoke { menuOpen = false }
-            if (aid > 0) {
+            if (videoActions && aid > 0) {
                 val inLater = aid in QuickActions.laterAids
                 DropdownMenuItem(
                     text = { Text(if (inLater) "已在稍后再看" else "稍后再看") },
@@ -171,7 +181,7 @@ fun VideoListRow(
                     },
                 )
             }
-            if (author.isNotBlank() || ownerMid > 0) {
+            if (videoActions && (author.isNotBlank() || ownerMid > 0)) {
                 DropdownMenuItem(
                     text = { Text("屏蔽此 UP 主") },
                     onClick = {
@@ -180,7 +190,7 @@ fun VideoListRow(
                     },
                 )
             }
-            if (title.isNotBlank()) {
+            if (videoActions && title.isNotBlank()) {
                 DropdownMenuItem(
                     text = { Text("屏蔽此标题") },
                     onClick = {

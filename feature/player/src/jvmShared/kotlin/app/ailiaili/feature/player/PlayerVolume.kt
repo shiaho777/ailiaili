@@ -39,9 +39,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.InputMode
-import androidx.compose.ui.input.pointer.PointerEventType
-import androidx.compose.ui.input.pointer.PointerType
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -132,7 +129,6 @@ internal fun PlayerVolumeControl(
                     Icons.Filled.ExpandMore,
                     "调节音量",
                     { onMenuOpen(!menuOpen) },
-                    modifier = Modifier.size(36.dp),
                     selected = menuOpen,
                     overVideo = true,
                 )
@@ -155,8 +151,6 @@ private fun VolumeSlider(
     interaction: MutableInteractionSource,
     inline: Boolean,
 ) {
-    var preview by remember { mutableStateOf<Int?>(null) }
-    val dragging by interaction.collectIsDraggedAsState()
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         AliStageSeekBar(
             value = percent / 100f,
@@ -168,31 +162,12 @@ private fun VolumeSlider(
                 .semantics {
                     contentDescription = "音量"
                     stateDescription = "$percent%"
-                }
-                .pointerInput(Unit) {
-                    awaitPointerEventScope {
-                        while (true) {
-                            val event = awaitPointerEvent()
-                            when (event.type) {
-                                PointerEventType.Move, PointerEventType.Enter -> {
-                                    val mouse = event.changes.firstOrNull { it.type == PointerType.Mouse }
-                                    if (mouse != null) {
-                                        val inset = 10.dp.toPx()
-                                        preview = playerVolumePercent(
-                                            (mouse.position.x - inset) / (size.width - 2 * inset).coerceAtLeast(1f),
-                                        )
-                                    }
-                                }
-                                PointerEventType.Exit -> preview = null
-                            }
-                        }
-                    }
                 },
         )
-        val text = if (dragging) percent else preview ?: percent
         Text(
-            "$text%",
-            modifier = Modifier.width(36.dp),
+            "$percent%",
+            modifier = Modifier.widthIn(min = 36.dp),
+            maxLines = 1,
             color = if (inline) AliColors.StageInk else MaterialTheme.colorScheme.onSurface,
             style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
         )

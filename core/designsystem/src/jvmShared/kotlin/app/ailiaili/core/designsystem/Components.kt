@@ -1,12 +1,9 @@
 package app.ailiaili.core.designsystem
 
-import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsFocusedAsState
-import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -181,19 +178,17 @@ fun VideoCard(
     var previewCover by remember(item.cover) { mutableStateOf(false) }
     var menuOpen by remember(item.stableKey) { mutableStateOf(false) }
     val interaction = remember { MutableInteractionSource() }
-    val focused by interaction.collectIsFocusedAsState()
-    val hovered by interaction.collectIsHoveredAsState()
     val colors = MaterialTheme.colorScheme
     val authorStyle = MaterialTheme.typography.labelMedium
     val authorHeight = with(LocalDensity.current) { maxOf(18.dp, authorStyle.lineHeight.toDp()) }
     Column(
         modifier.fillMaxWidth()
             .biliPressScale(interaction, pressedScale = .98f)
-            .aliMaterial(AliMaterial.Panel, MaterialTheme.shapes.medium, tinted = focused)
-            .background(if (hovered) colors.onSurface.copy(alpha = .04f) else Color.Transparent)
+            .aliMaterial(AliMaterial.Panel, MaterialTheme.shapes.medium)
+            .aliControlFeedback(interaction, leadingMark = true)
             .combinedClickable(
                 interactionSource = interaction,
-                indication = LocalIndication.current,
+                indication = null,
                 onClick = { onClick(item) },
                 onLongClick = {
                     // 安卓没有右键/悬停：长按必须能打开菜单（稍后再看/屏蔽），
@@ -222,8 +217,8 @@ fun VideoCard(
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
-            val authorLink = if (item.author.isNotBlank()) {
-                Modifier.clip(RoundedCornerShape(50)).clickable(enabled = item.ownerMid > 0) { onAuthor(item) }
+            val authorLink = if (item.author.isNotBlank() && item.ownerMid > 0) {
+                Modifier.clip(RoundedCornerShape(50)).clickable(onClickLabel = "查看作者主页") { onAuthor(item) }
             } else Modifier
             Row(
                 modifier = Modifier.height(authorHeight).then(authorLink),
@@ -351,7 +346,7 @@ private fun VideoCover(item: VideoItem) {
     ) {
         AsyncImage(
             model = image,
-            contentDescription = item.title,
+            contentDescription = null,
             modifier = Modifier.matchParentSize(),
             contentScale = ContentScale.Crop,
             onState = { state ->

@@ -16,7 +16,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import app.ailiaili.core.designsystem.AliStageDialog
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import app.ailiaili.core.designsystem.BiliFilterChip
 import androidx.compose.material3.Icon
@@ -242,7 +241,7 @@ fun HistoryRoute(onBack: () -> Unit, onVideo: (VideoItem) -> Unit, onAuthor: (Vi
                     picked = emptySet()
                     historyState.requestScrollToItem(0)
                 },
-                onSearch = vm::loadMore,
+                onSearch = null,
                 placeholder = if (live) "搜索直播观看记录" else "搜索视频观看记录",
                 accessibilityLabel = "搜索观看记录",
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
@@ -275,16 +274,13 @@ fun HistoryRoute(onBack: () -> Unit, onVideo: (VideoItem) -> Unit, onAuthor: (Vi
             }
             EditBar(
                 editing = editing,
-                selectionCount = picked.size,
-                allSelected = shown.isNotEmpty() && picked.size == shown.size,
-                canDelete = picked.isNotEmpty(),
+                items = shown,
+                picked = picked,
                 onEdit = {
                     editing = !editing
                     if (!editing) picked = emptySet()
                 },
-                onToggleAll = {
-                    picked = if (picked.size == shown.size) emptySet() else shown.map { it.stableKey }.toSet()
-                },
+                onSelect = { picked = it },
                 onDelete = {
                     vm.delete(shown.filter { it.stableKey in picked })
                     picked = emptySet()
@@ -326,7 +322,7 @@ fun HistoryRoute(onBack: () -> Unit, onVideo: (VideoItem) -> Unit, onAuthor: (Vi
                         items(groupItems, key = { it.stableKey }) { item ->
                         val state = rememberSwipeToDismissBoxState(
                             confirmValueChange = { value ->
-                                if (value == SwipeToDismissBoxValue.EndToStart) drop(item)
+                                if (!editing && value == SwipeToDismissBoxValue.EndToStart) drop(item)
                                 false
                             },
                         )
@@ -334,6 +330,7 @@ fun HistoryRoute(onBack: () -> Unit, onVideo: (VideoItem) -> Unit, onAuthor: (Vi
                             state = state,
                             modifier = Modifier.withItemMotion { animateItem() },
                             enableDismissFromStartToEnd = false,
+                            enableDismissFromEndToStart = !editing,
                             backgroundContent = {
                                 Box(
                                     Modifier
@@ -356,7 +353,7 @@ fun HistoryRoute(onBack: () -> Unit, onVideo: (VideoItem) -> Unit, onAuthor: (Vi
                                 aid = if (item.isLive) 0 else item.aid,
                                 badge = item.durationText,
                                 coverProgress = progress?.fraction,
-                                selected = editing && isPicked,
+                                checked = if (editing) isPicked else null,
                                 coverWidth = 104.dp,
                                 panel = true,
                                 modifier = Modifier.background(MaterialTheme.colorScheme.background),
@@ -371,16 +368,6 @@ fun HistoryRoute(onBack: () -> Unit, onVideo: (VideoItem) -> Unit, onAuthor: (Vi
                                     {
                                         editing = true
                                         picked = picked + item.stableKey
-                                    }
-                                },
-                                leading = if (!editing) null else {
-                                    {
-                                        Checkbox(
-                                            checked = isPicked,
-                                            onCheckedChange = {
-                                                picked = if (isPicked) picked - item.stableKey else picked + item.stableKey
-                                            },
-                                        )
                                     }
                                 },
                                 meta = {
@@ -474,7 +461,7 @@ fun FavoritesRoute(onBack: () -> Unit, onLogin: () -> Unit, onOpen: (FavFolder) 
         AliStageBody(Modifier.padding(padding), maxWidth = 840.dp) {
             val matches = remember(folders, query) { folders.filter { it.title.ifBlank { "收藏夹" }.contains(query.trim(), ignoreCase = true) } }
             BiliSearchField(
-                value = query, onValueChange = { query = it }, onSearch = {},
+                value = query, onValueChange = { query = it }, onSearch = null,
                 placeholder = "查找收藏夹", accessibilityLabel = "查找收藏夹",
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp),
             )
@@ -499,6 +486,7 @@ fun FavoritesRoute(onBack: () -> Unit, onLogin: () -> Unit, onOpen: (FavFolder) 
                             modifier = Modifier.withItemMotion { animateItem() },
                             coverWidth = 104.dp,
                             coverPlaceholder = false,
+                            videoActions = false,
                             panel = true,
                             extraMenuItems = if (folder.isDefault) null else { close ->
                                 DropdownMenuItem(
@@ -618,16 +606,14 @@ fun FavVideosRoute(
             val shown = app.ailiaili.core.designsystem.rememberFilteredVideos(vm.items)
             EditBar(
                 editing = editing,
-                selectionCount = picked.size,
-                allSelected = shown.isNotEmpty() && picked.size == shown.size,
-                canDelete = picked.isNotEmpty() && !vm.mutating && !vm.loading,
+                items = shown,
+                picked = picked,
+                canDelete = !vm.mutating && !vm.loading,
                 onEdit = {
                     editing = !editing
                     if (!editing) picked = emptySet()
                 },
-                onToggleAll = {
-                    picked = if (picked.size == shown.size) emptySet() else shown.map { it.stableKey }.toSet()
-                },
+                onSelect = { picked = it },
                 onDelete = {
                     val aids = shown.filter { it.stableKey in picked }.map { it.aid }
                     vm.remove(aids) { picked = emptySet() }
@@ -671,15 +657,9 @@ fun FavVideosRoute(
                                         onClick = toggle,
                                         modifier = Modifier.withItemMotion { animateItem() },
                                         badge = item.durationText,
-                                        selected = item.stableKey in picked,
+                                        checked = item.stableKey in picked,
                                         coverWidth = 104.dp,
                                         panel = true,
-                                        leading = {
-                                            Checkbox(
-                                                checked = item.stableKey in picked,
-                                                onCheckedChange = { toggle() },
-                                            )
-                                        },
                                         meta = {
                                             MetaRow(
                                                 items = listOfNotNull(
@@ -793,16 +773,13 @@ fun WatchLaterRoute(
             val shown = app.ailiaili.core.designsystem.rememberFilteredVideos(vm.items)
             EditBar(
                 editing = editing,
-                selectionCount = picked.size,
-                allSelected = shown.isNotEmpty() && picked.size == shown.size,
-                canDelete = picked.isNotEmpty(),
+                items = shown,
+                picked = picked,
                 onEdit = {
                     editing = !editing
                     if (!editing) picked = emptySet()
                 },
-                onToggleAll = {
-                    picked = if (picked.size == shown.size) emptySet() else shown.map { it.stableKey }.toSet()
-                },
+                onSelect = { picked = it },
                 onDelete = {
                     shown.filter { it.stableKey in picked }.forEach { item ->
                         vm.delete(item) {
@@ -847,7 +824,7 @@ fun WatchLaterRoute(
                                 )
                             },
                             badge = item.durationText,
-                            selected = editing && item.stableKey in picked,
+                            checked = if (editing) item.stableKey in picked else null,
                             coverWidth = 104.dp,
                             panel = true,
                             onClick = { if (editing) toggle() else onVideo(item) },
@@ -856,9 +833,6 @@ fun WatchLaterRoute(
                                 toggle()
                             },
                             modifier = Modifier.withItemMotion { animateItem() },
-                            leading = if (!editing) null else {
-                                { Checkbox(checked = item.stableKey in picked, onCheckedChange = { toggle() }) }
-                            },
                             meta = {
                                 MetaRow(
                                     items = listOfNotNull(
@@ -898,11 +872,11 @@ fun WatchLaterRoute(
 @Composable
 private fun EditBar(
     editing: Boolean,
-    selectionCount: Int,
-    allSelected: Boolean,
-    canDelete: Boolean,
+    items: List<VideoItem>,
+    picked: Set<String>,
+    canDelete: Boolean = true,
     onEdit: () -> Unit,
-    onToggleAll: () -> Unit,
+    onSelect: (Set<String>) -> Unit,
     onDelete: () -> Unit,
     onClear: (() -> Unit)? = null,
 ) {
@@ -925,13 +899,16 @@ private fun EditBar(
             },
         )
         if (editing) {
-            BiliAssistChip(
-                label = if (allSelected) "取消全选" else "全选",
-                onClick = onToggleAll,
-                leadingIcon = {
-                    Icon(Icons.Filled.DoneAll, contentDescription = null, modifier = Modifier.size(18.dp))
-                },
-            )
+            val visibleKeys = remember(items) { items.mapTo(mutableSetOf()) { it.stableKey } }
+            val selectionCount = picked.count { it in visibleKeys }
+            val allSelected = visibleKeys.isNotEmpty() && selectionCount == visibleKeys.size
+            if (visibleKeys.isNotEmpty()) {
+                BiliAssistChip(
+                    label = if (allSelected) "取消全选" else "全选",
+                    onClick = { onSelect(if (allSelected) emptySet() else visibleKeys) },
+                    leadingIcon = { Icon(Icons.Filled.DoneAll, null, Modifier.size(18.dp)) },
+                )
+            }
             if (onClear != null) {
                 BiliAssistChip(
                     label = "清空",
@@ -948,7 +925,7 @@ private fun EditBar(
             )
             FilledTonalButton(
                 onClick = onDelete,
-                enabled = canDelete,
+                enabled = canDelete && selectionCount > 0,
                 colors = ButtonDefaults.filledTonalButtonColors(
                     containerColor = MaterialTheme.colorScheme.errorContainer,
                     contentColor = MaterialTheme.colorScheme.onErrorContainer,

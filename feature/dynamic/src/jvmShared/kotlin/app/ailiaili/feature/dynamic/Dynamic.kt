@@ -558,7 +558,7 @@ private fun DynamicScreen(
                         BiliSearchField(
                             value = userQuery,
                             onValueChange = { userQuery = it },
-                            onSearch = {},
+                            onSearch = null,
                             placeholder = "搜索已关注的 UP",
                             accessibilityLabel = "搜索已关注的 UP",
                             modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),

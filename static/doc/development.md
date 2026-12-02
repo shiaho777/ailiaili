@@ -44,6 +44,8 @@ Put shared JVM UI and behavior in `jvmShared`. Keep platform implementations in 
 
 Use `BiliPaginationFooter` for list pagination that can fail after content is visible. Retain the loaded items and retry the same page. Keep the search field draft separate from the submitted query used for pagination and refresh.
 
+- For custom clickable, selectable and toggleable controls, pass the same interaction source to the control and `aliControlFeedback`. Use the leading focus mark on rows. Over video, keep pointer feedback on the glyph and use the playback accent for keyboard focus. Use `AliStageMenuOption` for mutually exclusive choices.
+- Give `BiliSearchField` an `onSearch` callback when submitting a query performs an action. Pass `null` for live filters. In a batch-edit list, pass the row’s `checked` value to `VideoListRow` so the row owns the checkbox action.
 - Use the shared Ali stage header, tabs, and seek bar for the feed, search, activity, profile, and player. Keep playback state outside the shared controls.
 - Use `AliMaterial` for panels, navigation, popups, and playback controls. Reserve shadows for floating elements and use the ambient background on page canvases. Use `BiliSearchEntry` and `BiliHeaderAction` for discovery controls. Cache size-dependent gradients and markers in the draw phase. Keep scrolling lists and video chrome free of backdrop blur and frame snapshots.
 - Use `aliScreenTransition` for tab and route changes and give each animated page an opaque background. Keep tab scroll state in a saveable state holder. Use shared press feedback on navigation and preserve keyboard focus indicators. Respect `LocalAliReducedMotion`.

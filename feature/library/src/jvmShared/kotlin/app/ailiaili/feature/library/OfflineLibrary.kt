@@ -24,7 +24,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.unit.dp
 import app.ailiaili.core.data.AppGraph
 import app.ailiaili.core.designsystem.AliStageBody
@@ -62,7 +61,6 @@ fun CacheRoute(onBack: () -> Unit, openQueue: Boolean = false, onPlay: (CacheEnt
     var taskFilter by rememberSaveable { mutableStateOf(DownloadTaskFilter.All) }
     val queueList = rememberLazyListState()
     val scope = rememberCoroutineScope()
-    val focus = LocalFocusManager.current
     val list = rememberLazyListState()
     val settings by AppGraph.repo.settings.collectAsState()
     val tasks by AppGraph.downloads.tasks.collectAsState()
@@ -111,7 +109,7 @@ fun CacheRoute(onBack: () -> Unit, openQueue: Boolean = false, onPlay: (CacheEnt
                 BiliSearchField(
                     value = query,
                     onValueChange = { query = it; list.requestScrollToItem(0) },
-                    onSearch = { focus.clearFocus() },
+                    onSearch = null,
                     placeholder = "搜索标题或 BV 号",
                     accessibilityLabel = "搜索离线缓存",
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
@@ -147,6 +145,7 @@ fun CacheRoute(onBack: () -> Unit, openQueue: Boolean = false, onPlay: (CacheEnt
                             title = entry.title.ifBlank { entry.bvid },
                             cover = entry.cover,
                             onClick = { onPlay(entry) },
+                            videoActions = false,
                             panel = true,
                             coverWidth = 104.dp,
                             meta = {

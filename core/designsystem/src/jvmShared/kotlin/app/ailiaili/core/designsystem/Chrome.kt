@@ -3,9 +3,7 @@ package app.ailiaili.core.designsystem
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -250,13 +248,8 @@ private fun BiliNavigationItem(
     val selection = palette.primaryContainer
     val haptic = LocalHapticFeedback.current
     val interaction = remember { MutableInteractionSource() }
-    val hovered by interaction.collectIsHoveredAsState()
     val fill = animateColorAsState(
-        targetValue = when {
-            selected -> selection
-            hovered -> palette.surfaceContainerHigh.copy(alpha = .70f)
-            else -> selection.copy(alpha = 0f)
-        },
+        targetValue = if (selected) selection else selection.copy(alpha = 0f),
         animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
         label = "navigation-selection",
     )
@@ -264,10 +257,11 @@ private fun BiliNavigationItem(
         .heightIn(min = if (horizontal) 48.dp else 50.dp)
         .clip(RoundedCornerShape(24.dp))
         .background(fill.value)
+        .aliControlFeedback(interaction, leadingMark = horizontal)
         .selectable(
             selected = selected,
             interactionSource = interaction,
-            indication = LocalIndication.current,
+            indication = null,
             role = Role.Tab,
             onClick = {
                 if (!selected) haptic.performHapticFeedback(HapticFeedbackType.SegmentTick)
@@ -353,8 +347,9 @@ fun BiliHeaderAction(
     Row(
         modifier.heightIn(min = BiliToolbarControlHeight)
             .biliPressScale(interaction)
-            .aliMaterial(AliMaterial.Floating, MaterialTheme.shapes.small)
-            .clickable(interaction, LocalIndication.current, enabled = enabled, role = Role.Button, onClick = activate)
+            .aliMaterial(AliMaterial.Inset, MaterialTheme.shapes.small)
+            .aliControlFeedback(interaction)
+            .clickable(interaction, indication = null, enabled = enabled, role = Role.Button, onClick = activate)
             .padding(horizontal = 13.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),

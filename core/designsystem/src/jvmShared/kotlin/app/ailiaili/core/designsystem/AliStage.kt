@@ -2,12 +2,9 @@ package app.ailiaili.core.designsystem
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
-import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -170,7 +167,8 @@ fun AliStageTabs(
             val interaction = remember { MutableInteractionSource() }
             Box(
                 Modifier.weight(1f).heightIn(min = 44.dp).clip(MaterialTheme.shapes.small)
-                    .selectable(active, interaction, LocalIndication.current, role = Role.Tab) {
+                    .aliControlFeedback(interaction, focusColor = if (onMedia) aliPlaybackAccent() else colors.primary)
+                    .selectable(active, interaction, indication = null, role = Role.Tab) {
                         if (!active) haptic.performHapticFeedback(HapticFeedbackType.SegmentTick)
                         onSelect(index)
                     }
@@ -206,11 +204,11 @@ fun AliStageIconButton(
     val colors = MaterialTheme.colorScheme
     val interaction = remember { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
-    val focused by interaction.collectIsFocusedAsState()
     val highlighted = selected == true
-    val playbackAccent = if ((overVideo && highlighted) || (onMedia && emphasized)) aliPlaybackAccent() else Color.Unspecified
+    val accent = if (overVideo || onMedia) aliPlaybackAccent() else colors.primary
     val foreground = when {
-        overVideo && highlighted -> playbackAccent
+        overVideo && highlighted -> accent
+        overVideo && hovered && enabled -> Color.White
         overVideo -> AliColors.StageInk
         highlighted -> colors.onPrimaryContainer
         emphasized && onMedia -> AliColors.Ink
@@ -231,30 +229,21 @@ fun AliStageIconButton(
             ),
         contentAlignment = Alignment.Center,
     ) {
-        val feedback = animateFloatAsState(
-            targetValue = when {
-                focused -> .12f
-                hovered -> .06f
-                else -> 0f
-            },
-            animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
-            label = "stage-button-highlight",
-        )
         Box(
             Modifier.size(38.dp).biliPressScale(interaction, .95f)
                 .then(
                     when {
                         overVideo -> Modifier.clip(shape)
                         highlighted -> Modifier.clip(shape).background(colors.primaryContainer)
-                        emphasized && onMedia -> Modifier.clip(shape).background(playbackAccent)
+                        emphasized && onMedia -> Modifier.clip(shape).background(accent)
                         emphasized -> Modifier.clip(shape).background(colors.primaryContainer)
                         else -> Modifier.clip(shape)
                     },
                 )
-                .drawWithCache {
-                    onDrawBehind { drawCircle(foreground.copy(alpha = feedback.value)) }
-                }
-                .then(if (focused) Modifier.border(1.dp, foreground.copy(alpha = .8f), shape) else Modifier),
+                .aliControlFeedback(
+                    interaction, focusColor = accent,
+                    surfaceFeedback = !overVideo,
+                ),
             contentAlignment = Alignment.Center,
         ) {
             Icon(icon, label, Modifier.size(20.dp), tint = if (enabled) foreground else foreground.copy(alpha = .38f))
@@ -344,6 +333,7 @@ fun AliStageSeekBar(
     interactionSource: MutableInteractionSource = remember { MutableInteractionSource() },
 ) {
     val colors = MaterialTheme.colorScheme
+    val keyboardFocus = interactionSource.hasKeyboardFocus()
     val inactive = if (onMedia) AliColors.StageMuted.copy(alpha = .32f) else colors.outlineVariant
     val cachedTrack = if (onMedia) AliColors.StageInk.copy(alpha = .28f) else colors.outline.copy(alpha = .68f)
     val accent = when {
@@ -373,7 +363,12 @@ fun AliStageSeekBar(
                         drawLine(cachedTrack, start, Offset(cached * size.width, center.y), thickness, StrokeCap.Round)
                     }
                     if (fraction > 0f) drawLine(accent, start, head, thickness, StrokeCap.Round)
-                    drawCircle(accent, (if (enabled) 4.dp else 3.dp).toPx(), head)
+                    if (keyboardFocus) {
+                        val halfHeight = Offset(0f, 5.dp.toPx())
+                        drawLine(accent, head - halfHeight, head + halfHeight, 4.dp.toPx(), StrokeCap.Round)
+                    } else {
+                        drawCircle(accent, (if (enabled) 4.dp else 3.dp).toPx(), head)
+                    }
                 }
             })
         },

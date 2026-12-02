@@ -24,10 +24,6 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.border
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.PressInteraction
@@ -93,25 +89,21 @@ fun BiliActionPill(
     val interaction = remember { MutableInteractionSource() }
     val container = if (active) accent.copy(alpha = 0.16f) else MaterialTheme.colorScheme.surfaceContainerHigh
     val content = if (active) accent else MaterialTheme.colorScheme.onSurface
-    val border = if (active) {
-        BorderStroke(1.dp, accent.copy(alpha = 0.35f))
-    } else {
-        BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-    }
     Surface(
         modifier = modifier
             .heightIn(min = 44.dp)
+            .clip(MaterialTheme.shapes.small)
+            .aliControlFeedback(interaction)
             .clickable(
                 interactionSource = interaction,
-                indication = LocalIndication.current,
+                indication = null,
                 role = Role.Button,
                 onClick = onClick,
             )
             .biliPressScale(interaction),
-        shape = CircleShape,
+        shape = MaterialTheme.shapes.small,
         color = container,
         contentColor = content,
-        border = border,
     ) {
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp),
@@ -167,10 +159,10 @@ fun BiliActionItem(
         val activate = active && !seen
         seen = active
         if (activate && !reducedMotion) {
-            pop.snapTo(0.72f)
+            pop.snapTo(0.92f)
             pop.animateTo(
                 1f,
-                spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
+                spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMedium),
             )
         } else pop.snapTo(1f)
     }
@@ -201,13 +193,14 @@ fun BiliActionItem(
     }
     Column(
         modifier = modifier
-            .biliPressScale(interaction, pressedScale = 0.92f)
-            .clip(MaterialTheme.shapes.medium)
+            .biliPressScale(interaction, pressedScale = 0.97f)
+            .clip(MaterialTheme.shapes.small)
+            .aliControlFeedback(interaction)
             .then(
                 if (onLongClick != null) {
                     Modifier.combinedClickable(
                         interactionSource = interaction,
-                        indication = LocalIndication.current,
+                        indication = null,
                         role = Role.Button,
                         onClick = onClick,
                         onLongClick = { holding = true },
@@ -215,7 +208,7 @@ fun BiliActionItem(
                 } else {
                     Modifier.clickable(
                         interactionSource = interaction,
-                        indication = LocalIndication.current,
+                        indication = null,
                         role = Role.Button,
                         onClick = onClick,
                     )
@@ -226,8 +219,7 @@ fun BiliActionItem(
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         Box(
-            Modifier.size(38.dp)
-                .aliMaterial(AliMaterial.Floating, CircleShape, tinted = active),
+            Modifier.size(38.dp),
             contentAlignment = Alignment.Center,
         ) {
             if (onLongClick != null && ring.value > 0f) {

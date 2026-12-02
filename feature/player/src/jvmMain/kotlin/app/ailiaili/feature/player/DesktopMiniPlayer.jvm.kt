@@ -78,7 +78,7 @@ internal actual fun DesktopMiniPlayer(
         decoration = WindowDecoration.Undecorated(),
         alwaysOnTop = true,
         resizable = true,
-        onPreviewKeyEvent = onKeyEvent,
+        onKeyEvent = onKeyEvent,
     ) {
         DisposableEffect(window) {
             window.minimumSize = Dimension(minOf(width, 240), minOf(height, 135))

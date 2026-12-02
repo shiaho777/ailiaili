@@ -7,7 +7,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
-import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -51,6 +51,7 @@ import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material3.CircularProgressIndicator
 import app.ailiaili.core.designsystem.shellBottomClearance
 import app.ailiaili.core.designsystem.aliAmbient
+import app.ailiaili.core.designsystem.aliControlFeedback
 import app.ailiaili.core.designsystem.biliPressScale
 import app.ailiaili.core.designsystem.aliMaterial
 import app.ailiaili.core.designsystem.aliPlaybackAccent
@@ -398,7 +399,7 @@ private fun FeedOverlay(
                 }
                 FeedAuthor(item, onAuthor)
                 FeedTitle(item.title, wide = false)
-                FeedMediaButtons(muted, onMute, onVideo, outlined = true)
+                FeedMediaButtons(muted, onMute, onVideo, spacious = true)
                 if (onRetryPage != null) {
                     TextButton(onClick = onRetryPage) { Text("重试加载", color = aliPlaybackAccent()) }
                 }
@@ -470,16 +471,16 @@ private fun FeedMediaButtons(
     muted: Boolean,
     onMute: () -> Unit,
     onVideo: () -> Unit,
-    outlined: Boolean = false,
+    spacious: Boolean = false,
 ) {
-    Row(horizontalArrangement = Arrangement.spacedBy(if (outlined) 5.dp else 0.dp)) {
+    Row(horizontalArrangement = Arrangement.spacedBy(if (spacious) 5.dp else 0.dp)) {
         FeedIconButton(
             if (muted) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp,
             if (muted) "打开声音" else "静音",
             onMute,
-            outlined = outlined,
+            spacious = spacious,
         )
-        FeedIconButton(Icons.Filled.Fullscreen, "打开完整播放器", onVideo, outlined = outlined)
+        FeedIconButton(Icons.Filled.Fullscreen, "打开完整播放器", onVideo, spacious = spacious)
     }
 }
 
@@ -578,7 +579,7 @@ private fun FeedActionDock(
             AppGraph.repo.hasLiked(item.aid).onSuccess { if (liked == null) liked = it }
         }
     }
-    val outlined = vertical && !floating
+    val spacious = vertical && !floating
     val copyLink = {
         val url = if (item.isLive) "https://live.bilibili.com/${item.roomId}"
         else "https://www.bilibili.com/video/${item.bvid}"
@@ -623,9 +624,9 @@ private fun FeedActionDock(
                 }),
                 caption = if (count > 0) formatCount(count) else "点赞",
                 accent = liked == true,
-                outlined = outlined,
+                spacious = spacious,
             )
-            FeedIconButton(Icons.AutoMirrored.Filled.Comment, "评论", onComments, caption = "评论", outlined = outlined)
+            FeedIconButton(Icons.AutoMirrored.Filled.Comment, "评论", onComments, caption = "评论", spacious = spacious)
             val inLater = resolvedAid > 0 && resolvedAid in QuickActions.laterAids
             FeedIconButton(
                 if (inLater) Icons.Filled.Bookmark else Icons.Filled.BookmarkBorder,
@@ -644,15 +645,15 @@ private fun FeedActionDock(
                 },
                 caption = "稍后",
                 accent = inLater,
-                outlined = outlined,
+                spacious = spacious,
             )
         }
         if (vertical) {
-            FeedIconButton(Icons.Filled.Share, "复制链接", copyLink, caption = if (floating) "链接" else "复制链接", outlined = outlined)
+            FeedIconButton(Icons.Filled.Share, "复制链接", copyLink, caption = if (floating) "链接" else "复制链接", spacious = spacious)
         }
         if (!vertical || onDismiss != null) {
             Box {
-                FeedIconButton(Icons.Filled.MoreHoriz, "视频菜单", { open = true }, caption = "更多", outlined = outlined)
+                FeedIconButton(Icons.Filled.MoreHoriz, "视频菜单", { open = true }, caption = "更多", spacious = spacious)
                 AliStageMenu(open, onDismissRequest = { open = false }) {
                     if (!vertical) {
                         DropdownMenuItem(
@@ -696,39 +697,36 @@ private fun FeedIconButton(
     onClick: (() -> Unit)?,
     caption: String? = null,
     accent: Boolean = false,
-    outlined: Boolean = false,
+    spacious: Boolean = false,
 ) {
-    val tint = if (onClick == null) AliColors.StageMuted.copy(alpha = .45f)
-    else if (accent) aliPlaybackAccent() else AliColors.StageInk
-    val width = if (outlined && caption != null) 54.dp else 44.dp
     val interaction = remember { MutableInteractionSource() }
+    val hovered by interaction.collectIsHoveredAsState()
+    val focusColor = aliPlaybackAccent()
+    val tint = when {
+        onClick == null -> AliColors.StageMuted.copy(alpha = .45f)
+        accent -> focusColor
+        hovered -> Color.White
+        else -> AliColors.StageInk
+    }
+    val width = if (spacious && caption != null) 54.dp else 44.dp
     Column(
         Modifier.width(width).heightIn(min = 44.dp)
-            .clip(if (caption == null) CircleShape else MaterialTheme.shapes.small)
+            .clip(MaterialTheme.shapes.small)
+            .aliControlFeedback(interaction, focusColor = focusColor, surfaceFeedback = false)
             .clickable(
                 interactionSource = interaction,
-                indication = LocalIndication.current,
+                indication = null,
                 enabled = onClick != null,
                 role = Role.Button,
             ) { onClick?.invoke() },
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        if (outlined) {
-            Box(
-                Modifier.size(38.dp).biliPressScale(interaction, .91f)
-                    .aliMaterial(AliMaterial.Playback, CircleShape, tinted = accent),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(icon, label, Modifier.size(20.dp), tint = tint)
-            }
-        } else {
-            Icon(icon, label, Modifier.size(21.dp).biliPressScale(interaction, .88f), tint = tint)
-        }
+        Icon(icon, label, Modifier.size(21.dp).biliPressScale(interaction, .95f), tint = tint)
         if (caption != null) {
             Text(
                 caption,
-                modifier = Modifier.padding(top = if (outlined) 2.dp else 0.dp),
+                modifier = Modifier.padding(top = if (spacious) 2.dp else 0.dp),
                 color = tint,
                 style = MaterialTheme.typography.labelSmall,
                 maxLines = 1,

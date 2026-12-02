@@ -3,8 +3,6 @@ package app.ailiaili.feature.search
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsFocusedAsState
-import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -50,6 +48,7 @@ import app.ailiaili.core.designsystem.AliStageIconButton
 import app.ailiaili.core.designsystem.AliStagePanel
 import app.ailiaili.core.designsystem.BiliSectionHeader
 import app.ailiaili.core.designsystem.LocalWheelSpeed
+import app.ailiaili.core.designsystem.aliControlFeedback
 import app.ailiaili.core.designsystem.aliMaterial
 import app.ailiaili.core.designsystem.biliPressScale
 import app.ailiaili.core.designsystem.smoothWheelScroll
@@ -189,18 +188,12 @@ private fun SearchDiscoveryRow(
 ) {
     val colors = MaterialTheme.colorScheme
     val interaction = remember { MutableInteractionSource() }
-    val focused by interaction.collectIsFocusedAsState()
-    val hovered by interaction.collectIsHoveredAsState()
-    val active = highlighted || focused
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Row(
             Modifier.weight(1f).heightIn(min = 44.dp).biliPressScale(interaction, .985f)
                 .clip(MaterialTheme.shapes.medium)
-                .background(when {
-                    active -> colors.primaryContainer
-                    hovered -> colors.surfaceContainer
-                    else -> Color.Transparent
-                })
+                .background(if (highlighted) colors.primaryContainer else Color.Transparent)
+                .aliControlFeedback(interaction, leadingMark = true)
                 .then(if (highlighted) Modifier.semantics { selected = true } else Modifier)
                 .clickable(interaction, indication = null, role = Role.Button, onClick = onSelect)
                 .padding(horizontal = 9.dp, vertical = 5.dp),

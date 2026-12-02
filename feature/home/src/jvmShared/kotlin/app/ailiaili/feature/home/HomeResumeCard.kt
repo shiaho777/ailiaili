@@ -3,8 +3,6 @@ package app.ailiaili.feature.home
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsFocusedAsState
-import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -23,7 +21,6 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -38,6 +35,7 @@ import app.ailiaili.core.data.ResumePlayback
 import app.ailiaili.core.designsystem.AliColors
 import app.ailiaili.core.designsystem.AliMaterial
 import app.ailiaili.core.designsystem.AliStageIconButton
+import app.ailiaili.core.designsystem.aliControlFeedback
 import app.ailiaili.core.designsystem.aliMaterial
 import app.ailiaili.core.designsystem.biliPressScale
 import app.ailiaili.core.model.cdnThumb
@@ -49,20 +47,18 @@ internal fun HomeResumeCard(playback: ResumePlayback, onResume: () -> Unit, onDi
     val colors = MaterialTheme.colorScheme
     val shape = MaterialTheme.shapes.medium
     val interaction = remember { MutableInteractionSource() }
-    val focused by interaction.collectIsFocusedAsState()
-    val hovered by interaction.collectIsHoveredAsState()
     val clock = formatClock(playback.positionMs)
     val status = listOf("继续观看", clock, playback.partLabel).filter(String::isNotBlank).joinToString(" · ")
     val fontScale = LocalDensity.current.fontScale.coerceAtLeast(1f)
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val compact = maxWidth < (510 * fontScale).dp
         Row(
-            Modifier.fillMaxWidth().aliMaterial(AliMaterial.Panel, shape, tinted = focused).padding(end = 4.dp),
+            Modifier.fillMaxWidth().aliMaterial(AliMaterial.Panel, shape).padding(end = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Row(
                 Modifier.weight(1f).biliPressScale(interaction, .99f).clip(shape)
-                    .background(if (hovered) colors.onSurface.copy(alpha = .045f) else Color.Transparent)
+                    .aliControlFeedback(interaction, leadingMark = true)
                     .clickable(interaction, indication = null, role = Role.Button, onClickLabel = "从 $clock 继续观看", onClick = onResume)
                     .padding(horizontal = 10.dp, vertical = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),

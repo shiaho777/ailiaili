@@ -4,6 +4,14 @@ Use these notes to prepare [GitHub Releases](https://github.com/shiaho777/ailiai
 
 ## Unreleased branch changes
 
+- Use the same keyboard focus marks on navigation, cards, settings rows and player controls. Remove redundant rings on feed actions and keep the long-press progress cue.
+- Keep typing after clearing a search field. Live filters update as you type without a submit button. Following and follower lists show matching profiles with avatars and keep partial results visible while loading or retrying.
+- Select videos once per row in history, favorites and Watch Later. Batch actions count visible selections, and history disables swipe-to-delete while editing.
+- Keep account switching and removal on separate targets, identify the current account and confirm local removal. Clear the previous account’s profile details when switching.
+- Remove the lingering focus ring after clicking player overlay buttons. Keyboard focus remains visible on buttons and sliders, and keeps the controls on screen.
+- Show the actual volume while hovering and mark the current playback speed in its menu. Focused controls receive keyboard input first, and Space can pause or resume live playback.
+- Switch to audio-only playback using the current queue item and part. Keep the video view until an audio stream starts.
+
 - Keep activity feeds and unread markers separate for each account, and retry a failed activity page in place.
 - Keep the next chat draft while sending. Retry failed text and image messages from the conversation.
 - Restart completed offline videos from the beginning and share the video currently selected in the playback queue.

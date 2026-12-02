@@ -1,6 +1,5 @@
 package app.ailiaili.core.designsystem
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
@@ -13,7 +12,6 @@ import androidx.compose.ui.unit.dp
 
 /**
  * 统一筛选胶囊：视频/直播/番剧、热门/时间、清晰度、线路、分P、关注用户筛选。
- * 选中态用主题色浅底 + 细边框，未选中用 surfaceContainerHigh。
  */
 @Composable
 fun BiliFilterChip(
@@ -39,14 +37,7 @@ fun BiliFilterChip(
             selectedLabelColor = colors.onPrimaryContainer,
             selectedLeadingIconColor = colors.onPrimaryContainer,
         ),
-        border = FilterChipDefaults.filterChipBorder(
-            enabled = true,
-            selected = selected,
-            borderColor = colors.outlineVariant.copy(alpha = .62f),
-            selectedBorderColor = colors.primary.copy(alpha = 0.36f),
-            borderWidth = 1.dp,
-            selectedBorderWidth = 1.dp,
-        ),
+        border = null,
     )
 }
 
@@ -69,7 +60,10 @@ fun BiliAssistChip(
         modifier = modifier,
         leadingIcon = leadingIcon,
         shape = MaterialTheme.shapes.small,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        colors = androidx.compose.material3.AssistChipDefaults.assistChipColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainer,
+        ),
+        border = null,
     )
 }
 
