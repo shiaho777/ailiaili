@@ -1,5 +1,6 @@
 package app.ailiaili.core.designsystem
 
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.isAltPressed
@@ -9,6 +10,8 @@ import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.key
 import app.ailiaili.core.model.DesktopShortcut
 import app.ailiaili.core.model.shortcutBinding
+
+val LocalDesktopShortcuts = compositionLocalOf<Map<DesktopShortcut, String>> { emptyMap() }
 
 private val shortcutKeyNames = buildMap {
     val letters = listOf(Key.A, Key.B, Key.C, Key.D, Key.E, Key.F, Key.G, Key.H, Key.I, Key.J, Key.K, Key.L, Key.M,

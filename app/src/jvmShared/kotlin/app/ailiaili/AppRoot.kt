@@ -47,6 +47,7 @@ import app.ailiaili.core.designsystem.BiliLoadingState
 import app.ailiaili.core.designsystem.BiliRail
 import app.ailiaili.core.designsystem.BiliRailItem
 import app.ailiaili.core.designsystem.BiliShell
+import app.ailiaili.core.designsystem.LocalDesktopShortcuts
 import app.ailiaili.core.designsystem.LocalWatchLaterAids
 import app.ailiaili.core.designsystem.ContentFilter
 import app.ailiaili.core.designsystem.LocalAliReducedMotion
@@ -663,6 +664,7 @@ private fun AppShell(openDownloads: Boolean, onDownloadsOpened: () -> Unit) {
         }
     }
     CompositionLocalProvider(
+        LocalDesktopShortcuts provides settings.desktopShortcuts,
         LocalWheelSpeed provides settings.wheelSpeedPercent,
         LocalFeedPaging provides registerFeedPaging,
     ) {
