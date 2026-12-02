@@ -74,3 +74,7 @@ fun Modifier.biliPressScale(
         scaleY = scale
     }
 }
+
+@Composable
+inline fun Modifier.withItemMotion(animate: Modifier.() -> Modifier): Modifier =
+    if (LocalAliReducedMotion.current) this else animate()

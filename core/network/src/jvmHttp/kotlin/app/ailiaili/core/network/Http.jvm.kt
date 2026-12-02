@@ -74,6 +74,14 @@ actual class HttpEngine actual constructor(
 
 
 
+    actual fun redirectLocation(url: String): String? {
+        val request = Request.Builder().url(url).header("User-Agent", app.ailiaili.core.model.USER_AGENT).build()
+        val redirects = client().newBuilder().followRedirects(false).build()
+        return redirects.newCall(request).execute().use { response ->
+            response.header("Location")?.takeIf { response.isRedirect }
+        }
+    }
+
     actual fun execute(
         method: String,
         url: String,

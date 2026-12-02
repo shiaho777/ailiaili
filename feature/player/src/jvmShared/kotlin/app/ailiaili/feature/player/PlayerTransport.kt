@@ -1,5 +1,18 @@
 package app.ailiaili.feature.player
 
+import coil3.compose.AsyncImage
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.background
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.foundation.layout.BoxWithConstraints
+import kotlin.math.sin
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.material.icons.filled.HourglassEmpty
+import androidx.compose.material.icons.filled.Headphones
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.LinearEasing
 import app.ailiaili.core.designsystem.AliColors
 import app.ailiaili.core.designsystem.AliMaterial
 import app.ailiaili.core.designsystem.AliStageIconButton
@@ -43,6 +56,7 @@ import app.ailiaili.core.designsystem.AliStageMenu
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -94,6 +108,79 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 import app.ailiaili.core.network.get
 import kotlin.math.roundToInt
+
+@Composable
+internal fun ListeningPanel(cover: String, title: String, clock: String, playing: Boolean, waiting: Boolean, reducedMotion: Boolean) {
+    val status = when {
+        waiting -> "正在缓冲"
+        playing -> "正在聆听"
+        else -> "已暂停"
+    }
+    BoxWithConstraints(
+        Modifier.fillMaxSize().background(Color(0xF0141414)).padding(horizontal = 20.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        val compact = maxHeight < 300.dp
+        val artwork: @Composable () -> Unit = {
+            if (cover.isNotBlank()) AsyncImage(
+                model = cover, contentDescription = null,
+                modifier = Modifier.size(if (compact) 64.dp else 148.dp).clip(MaterialTheme.shapes.medium),
+                contentScale = ContentScale.Crop,
+            )
+        }
+        val details: @Composable () -> Unit = {
+            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(title, color = Color.White, maxLines = if (compact) 1 else 2, overflow = TextOverflow.Ellipsis)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    ListeningIndicator(playing, waiting, reducedMotion)
+                    Text("$status $clock", color = Color.White)
+                }
+            }
+        }
+        if (compact) {
+            Row(
+                Modifier.padding(bottom = 24.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                artwork()
+                details()
+            }
+        } else {
+            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                artwork()
+                details()
+            }
+        }
+    }
+}
+
+@Composable
+internal fun ListeningIndicator(playing: Boolean, waiting: Boolean, reducedMotion: Boolean, modifier: Modifier = Modifier) {
+    val tint = aliPlaybackAccent()
+    if (waiting || !playing || reducedMotion) {
+        val icon = when {
+            waiting -> Icons.Filled.HourglassEmpty
+            playing -> Icons.Filled.Headphones
+            else -> Icons.Filled.Pause
+        }
+        Icon(icon, null, modifier.size(36.dp, 28.dp), tint = tint)
+        return
+    }
+    val wave = rememberInfiniteTransition(label = "listening")
+    val phase by wave.animateFloat(
+        0f, 1f, infiniteRepeatable(tween(960, easing = LinearEasing)), label = "wave",
+    )
+    Canvas(modifier.size(36.dp, 28.dp)) {
+        val stroke = 4.dp.toPx()
+        val cycle = phase * 2 * Math.PI
+        repeat(5) { index ->
+            val fraction = .55f + .38f * sin(cycle + index * 1.4).toFloat()
+            val x = stroke / 2 + index * (size.width - stroke) / 4
+            drawLine(tint, Offset(x, size.height - stroke / 2), Offset(x, size.height * (1 - fraction)), stroke, StrokeCap.Round)
+        }
+    }
+}
 
 @Composable
 internal fun PlayerChromeEdge(
@@ -321,7 +408,18 @@ internal fun PlayerTransport(
         Column(
             Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 3.dp),
         ) {
-            if (!live && !inlineTimeline) timeline(Modifier.fillMaxWidth())
+            val clockStyle = MaterialTheme.typography.labelMedium.copy(shadow = PlayerCaptionShadow, fontFeatureSettings = "tnum")
+            if (!live && !inlineTimeline) {
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Text(formatClock(playhead), color = AliColors.StageInk, style = clockStyle, maxLines = 1)
+                    timeline(Modifier.weight(1f))
+                    Text(formatClock(duration), color = AliColors.StageInk, style = clockStyle, maxLines = 1)
+                }
+            }
             Row(
                 Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -334,14 +432,16 @@ internal fun PlayerTransport(
                     overVideo = true,
                 )
                 if (!inlineTimeline) volumeControl()
-                Text(
-                    if (live) "直播" else "${formatClock(playhead)} / ${formatClock(duration)}",
-                    modifier = (if (inlineTimeline) Modifier else Modifier.weight(1f)).padding(horizontal = 4.dp),
-                    color = AliColors.StageInk,
-                    style = MaterialTheme.typography.labelMedium.copy(shadow = PlayerCaptionShadow, fontFeatureSettings = "tnum"),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+                if (live || inlineTimeline) {
+                    Text(
+                        if (live) "直播" else "${formatClock(playhead)} / ${formatClock(duration)}",
+                        modifier = (if (inlineTimeline) Modifier else Modifier.weight(1f)).padding(horizontal = 4.dp),
+                        color = AliColors.StageInk,
+                        style = clockStyle,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                } else Spacer(Modifier.weight(1f))
                 if (inlineTimeline) {
                     volumeControl()
                     timeline(Modifier.weight(1f))

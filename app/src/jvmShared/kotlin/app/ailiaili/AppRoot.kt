@@ -14,6 +14,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.rememberScrollState
@@ -787,6 +788,30 @@ private fun AppShell(openDownloads: Boolean, onDownloadsOpened: () -> Unit) {
 }
 
 @Composable
+private fun ShortLinkDialog(link: UrlHit.ShortLink, onDismiss: () -> Unit, onResolved: (UrlHit) -> Unit) {
+    var attempt by remember(link) { mutableStateOf(0) }
+    var error by remember(link) { mutableStateOf<String?>(null) }
+    LaunchedEffect(link, attempt) {
+        AppGraph.repo.resolveShortLink(link).onSuccess(onResolved).onFailure {
+            error = it.message ?: "短链接暂时无法打开"
+        }
+    }
+    AliStageDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(if (error == null) "正在打开短链接" else "短链接打开失败") },
+        text = {
+            val message = error
+            if (message == null) androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth())
+            else Text(message)
+        },
+        confirmButton = {
+            if (error != null) TextButton(onClick = { error = null; attempt++ }) { Text("重试") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } },
+    )
+}
+
+@Composable
 private fun Route(
     dest: Dest,
     onPush: (Dest) -> Unit,
@@ -855,9 +880,23 @@ private fun Route(
         }
     }
     fun openVideo(item: VideoItem) = openVideoAt(item, 0L)
-    fun openVideoLink(link: UrlHit.Video) = onPush(
-        Dest.Play(bvid = link.bvid, startAtMs = link.positionMs, startPage = link.page),
-    )
+    var shortLink by remember(dest) { mutableStateOf<UrlHit.ShortLink?>(null) }
+    fun openLink(hit: UrlHit) {
+        when (hit) {
+            is UrlHit.Video -> onPush(Dest.Play(bvid = hit.bvid, startAtMs = hit.positionMs, startPage = hit.page))
+            is UrlHit.Space -> onPush(Dest.Space(hit.mid))
+            is UrlHit.Post -> onPush(Dest.DynamicPost(hit.id))
+            is UrlHit.Live -> onPush(Dest.Live(hit.roomId, "直播"))
+            is UrlHit.Keyword -> onPush(Dest.Search(hit.word))
+            is UrlHit.ShortLink -> shortLink = hit
+        }
+    }
+    shortLink?.let { link ->
+        ShortLinkDialog(link, onDismiss = { shortLink = null }, onResolved = {
+            shortLink = null
+            openLink(it)
+        })
+    }
 
     fun openAuthor(item: VideoItem) {
         if (item.ownerMid > 0) onPush(Dest.Space(item.ownerMid))
@@ -868,14 +907,7 @@ private fun Route(
             onAuthor = ::openAuthor,
             onSearch = { onPush(Dest.Search("")) },
             onMessages = { onPush(Dest.Messages) },
-            onOpenLink = { hit ->
-                when (hit) {
-                    is UrlHit.Video -> openVideoLink(hit)
-                    is UrlHit.Live -> openVideo(VideoItem(roomId = hit.roomId, title = "直播"))
-                    is UrlHit.Space -> onPush(Dest.Space(hit.mid))
-                    is UrlHit.Keyword -> Unit
-                }
-            },
+            onOpenLink = ::openLink,
             onHistory = { onPush(Dest.History) },
             onOffline = { onPush(Dest.Cache) },
             immersive = homeImmersive,
@@ -914,7 +946,7 @@ private fun Route(
             onPop,
             ::openVideo,
             ::openAuthor,
-            onVideoLink = ::openVideoLink,
+            onOpenLink = ::openLink,
             onBangumi = { onPush(Dest.Bangumi(it.seasonId, it.title)) },
         )
         is Dest.Bangumi -> SeasonRoute(

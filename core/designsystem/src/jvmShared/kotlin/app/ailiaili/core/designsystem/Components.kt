@@ -161,7 +161,7 @@ fun VideoGrid(
             item(key = "video-grid-header", span = { GridItemSpan(maxLineSpan) }) { header() }
         }
         items(items, key = { it.stableKey + it.title }) { item ->
-            VideoCard(item, onClick, onAuthor, Modifier.animateItem(), onDislike)
+            VideoCard(item, onClick, onAuthor, Modifier.withItemMotion { animateItem() }, onDislike)
         }
         if (footer != null) {
             item(span = { GridItemSpan(maxLineSpan) }) { footer() }

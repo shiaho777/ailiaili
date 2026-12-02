@@ -1,5 +1,6 @@
 package app.ailiaili.feature.search
 
+import app.ailiaili.core.designsystem.withItemMotion
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Spacer
@@ -185,7 +186,7 @@ fun SeasonRoute(
                             title = ep.longTitle.ifBlank { ep.title },
                             cover = ep.cover,
                             onClick = { onPlay(ep, shown.title, shown.episodes) },
-                            modifier = Modifier.animateItem().padding(horizontal = 8.dp),
+                            modifier = Modifier.withItemMotion { animateItem() }.padding(horizontal = 8.dp),
                             coverWidth = 96.dp,
                             coverPlaceholder = false,
                             panel = false,

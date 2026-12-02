@@ -27,7 +27,6 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -45,6 +44,11 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import app.ailiaili.core.data.notificationsEnabled
+import app.ailiaili.core.data.requestNotifications
+import app.ailiaili.core.designsystem.DanmakuAppearanceControls
+import app.ailiaili.core.designsystem.QuickActions
 import app.ailiaili.core.data.AppGraph
 import app.ailiaili.core.data.AppFile
 import app.ailiaili.core.data.AppRelease
@@ -67,7 +71,6 @@ import androidx.compose.material.icons.automirrored.filled.Logout
 import androidx.compose.material.icons.automirrored.filled.ViewList
 import androidx.compose.material.icons.filled.AutoFixHigh
 import androidx.compose.material.icons.filled.Block
-import androidx.compose.material.icons.filled.ClosedCaption
 import androidx.compose.material.icons.filled.FastForward
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.HighQuality
@@ -125,6 +128,11 @@ fun SettingsRoute(
     val tabs = if (isDesktopHost()) settingsTabs + "快捷键" else settingsTabs
     val session by AppGraph.repo.session.collectAsState()
     val scope = rememberCoroutineScope()
+    var canNotify by remember { mutableStateOf(notificationsEnabled()) }
+    LifecycleResumeEffect(Unit) {
+        canNotify = notificationsEnabled()
+        onPauseOrDispose {}
+    }
     val platformContext = coil3.compose.LocalPlatformContext.current
     var checkingUpdate by remember { mutableStateOf(false) }
     var updateResult by remember { mutableStateOf<Result<AppRelease?>?>(null) }
@@ -136,7 +144,6 @@ fun SettingsRoute(
     val anchor: @Composable (SettingsItem) -> Modifier = { settingsJumpAnchor(jumpTo?.item == it, reached) }
     val downloadsRevision by AppGraph.downloads.completedRevision.collectAsState()
     val reducedMotion = LocalAliReducedMotion.current
-    var area by remember(settings.danmakuAreaPercent) { mutableFloatStateOf(settings.danmakuAreaPercent.toFloat()) }
     var tabsHeight by remember { mutableIntStateOf(0) }
     val tabsClearance = with(LocalDensity.current) { tabsHeight.toDp() }
     val navBottom = shellBottomClearance()
@@ -314,8 +321,14 @@ fun SettingsRoute(
                     if (session.loggedIn) {
                         BiliSwitchRow(
                             title = "关注主播开播提醒",
-                            checked = settings.liveStartNotify,
-                            onCheckedChange = { on -> AppGraph.repo.updateSettings { it.copy(liveStartNotify = on) } },
+                            checked = settings.liveStartNotify && canNotify,
+                            onCheckedChange = { on ->
+                                scope.launch {
+                                    if (on) canNotify = requestNotifications()
+                                    AppGraph.repo.updateSettings { it.copy(liveStartNotify = on && canNotify) }
+                                    if (on && !canNotify) QuickActions.showToast("请在系统设置中允许通知，以接收开播提醒")
+                                }
+                            },
                             supporting = "应用运行期间每分钟查一次，关注的主播开播时发系统通知；退出应用后不提醒",
                             icon = Icons.Filled.Notifications,
                             tone = MetricTone.Online,
@@ -683,37 +696,7 @@ fun SettingsRoute(
                         icon = Icons.Filled.Palette,
                         tone = MetricTone.Like,
                     )
-                    BiliSwitchRow(
-                        title = "胶囊底衬",
-                        checked = settings.danmakuPillBackground,
-                        onCheckedChange = { on -> AppGraph.repo.updateSettings { it.copy(danmakuPillBackground = on) } },
-                        supporting = "半透明圆角背景，亮画面上也能看清白字",
-                        icon = Icons.Filled.ClosedCaption,
-                        tone = MetricTone.Danmaku,
-                    )
-                    BiliSettingsLabel("弹幕显示区域 ${area.toInt()}%")
-                    Slider(
-                        value = area,
-                        onValueChange = { area = it },
-                        onValueChangeFinished = {
-                            AppGraph.repo.updateSettings { it.copy(danmakuAreaPercent = area.toInt()) }
-                        },
-                        valueRange = 25f..100f,
-                        modifier = Modifier.padding(horizontal = 16.dp),
-                    )
-                    var opacity by remember(settings.danmakuOpacityPercent) {
-                        mutableFloatStateOf(settings.danmakuOpacityPercent.toFloat())
-                    }
-                    BiliSettingsLabel("弹幕不透明度 ${opacity.toInt()}%", modifier = anchor(SettingsItem.DanmakuOpacity))
-                    Slider(
-                        value = opacity,
-                        onValueChange = { opacity = it },
-                        onValueChangeFinished = {
-                            AppGraph.repo.updateSettings { it.copy(danmakuOpacityPercent = opacity.toInt()) }
-                        },
-                        valueRange = 30f..100f,
-                        modifier = Modifier.padding(horizontal = 16.dp),
-                    )
+                    DanmakuAppearanceControls(settings, AppGraph.repo::updateSettings, anchor(SettingsItem.DanmakuOpacity))
                     var maxOnScreen by remember(settings.danmakuMaxOnScreen) {
                         mutableFloatStateOf(settings.danmakuMaxOnScreen.toFloat())
                     }
@@ -750,7 +733,13 @@ fun SettingsRoute(
                             title = "在后台继续下载",
                             supporting = "下载时在系统通知中显示进度，也可以暂停全部。关闭应用后可重新打开继续任务。",
                             checked = settings.backgroundDownloads,
-                            onCheckedChange = { AppGraph.repo.updateSettings { value -> value.copy(backgroundDownloads = it) } },
+                            onCheckedChange = { on ->
+                                AppGraph.repo.updateSettings { it.copy(backgroundDownloads = on) }
+                                if (on) scope.launch {
+                                    canNotify = requestNotifications()
+                                    if (!canNotify) QuickActions.showToast("下载会继续，可在系统设置中允许下载进度通知")
+                                }
+                            },
                         )
                         BiliSwitchRow(
                             title = "仅在非计费网络下载",
@@ -963,6 +952,7 @@ fun SettingsRoute(
     if (settingsSearch) {
         SettingsSectionSearch(
             desktop = isDesktopHost(),
+            tabs = tabs,
             onSelect = { target ->
                 settingsSearch = false
                 tab = target.section.tab

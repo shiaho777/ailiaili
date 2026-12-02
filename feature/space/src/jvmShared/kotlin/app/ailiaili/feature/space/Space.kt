@@ -1,5 +1,6 @@
 package app.ailiaili.feature.space
 
+import app.ailiaili.core.designsystem.withItemMotion
 import androidx.compose.material3.TextButton
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.foundation.layout.widthIn
@@ -773,7 +774,7 @@ private fun LazyGridScope.homeSections(
             )
         }
         else -> gridItems(vm.visibleItems.take(4), key = { "home-${it.stableKey}" }) { item ->
-            VideoCard(item.withOwner(vm.ownerName()), onVideo, onAuthor = {}, Modifier.animateItem())
+            VideoCard(item.withOwner(vm.ownerName()), onVideo, onAuthor = {}, Modifier.withItemMotion { animateItem() })
         }
     }
     if (folders.isNotEmpty()) {
@@ -859,7 +860,7 @@ private fun LazyGridScope.videoSections(
             }
         }
         gridItems(searchItems.ifEmpty { localMatches }, key = { it.stableKey }) { item ->
-            VideoCard(item.withOwner(vm.ownerName()), onVideo, onAuthor = {}, Modifier.animateItem())
+            VideoCard(item.withOwner(vm.ownerName()), onVideo, onAuthor = {}, Modifier.withItemMotion { animateItem() })
         }
         if (search.loading || search.hasMore || search.error != null) {
             item(key = "video-search-more", span = { GridItemSpan(maxLineSpan) }) {
@@ -882,7 +883,7 @@ private fun LazyGridScope.videoSections(
         }
         else -> {
             gridItems(vm.visibleItems, key = { it.stableKey + it.title }) { item ->
-                VideoCard(item.withOwner(vm.ownerName()), onVideo, onAuthor = {}, Modifier.animateItem())
+                VideoCard(item.withOwner(vm.ownerName()), onVideo, onAuthor = {}, Modifier.withItemMotion { animateItem() })
             }
             if (vm.loadingMore) {
                 item(key = "video-more", span = { GridItemSpan(maxLineSpan) }) { CenterProgress() }
@@ -935,7 +936,7 @@ private fun LazyGridScope.collectionSections(
             }
         } else {
             gridItems(videos, key = { "col-${it.stableKey}" }) { item ->
-                VideoCard(item.withOwner(vm.ownerName()), onVideo, onAuthor = {}, Modifier.animateItem())
+                VideoCard(item.withOwner(vm.ownerName()), onVideo, onAuthor = {}, Modifier.withItemMotion { animateItem() })
             }
             if (!searching && vm.collectionLoading) {
                 item(key = "col-more", span = { GridItemSpan(maxLineSpan) }) { CenterProgress() }

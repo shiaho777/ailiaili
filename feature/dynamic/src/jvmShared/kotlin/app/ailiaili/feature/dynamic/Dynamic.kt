@@ -1,5 +1,6 @@
 package app.ailiaili.feature.dynamic
 
+import app.ailiaili.core.designsystem.withItemMotion
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -701,7 +702,7 @@ fun DynamicRoute(
                                         onVideo = onVideo,
                                         onAuthor = onAuthor,
                                         onPost = onPost,
-                                        modifier = Modifier.animateItem(),
+                                        modifier = Modifier.withItemMotion { animateItem() },
                                     )
                                 }
                             }

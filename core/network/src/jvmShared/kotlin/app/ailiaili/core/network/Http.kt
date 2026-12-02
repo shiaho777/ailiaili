@@ -16,6 +16,8 @@ class HttpResponse(
 }
 
 expect class HttpEngine(connectTimeoutMs: Long, readTimeoutMs: Long) {
+    fun redirectLocation(url: String): String?
+
     fun execute(
         method: String,
         url: String,

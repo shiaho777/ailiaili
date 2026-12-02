@@ -80,8 +80,10 @@ internal fun linkSuggestion(raw: String, hit: UrlHit): SearchSuggestion? {
             hit.page?.let { "第 $it P" },
             hit.positionMs?.let(::formatClock),
         ).joinToString(" · ")
+        is UrlHit.ShortLink -> "打开 B 站短链接"
         is UrlHit.Live -> "打开直播间"
         is UrlHit.Space -> "打开 UP 主空间"
+        is UrlHit.Post -> "打开动态"
         is UrlHit.Keyword -> return null
     }
     return SearchSuggestion(raw, label, SearchSuggestionSource.Link)

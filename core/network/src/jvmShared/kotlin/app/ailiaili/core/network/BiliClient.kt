@@ -1,5 +1,6 @@
 package app.ailiaili.core.network
 
+import app.ailiaili.core.model.UrlHit
 import app.ailiaili.core.model.AppSettings
 import app.ailiaili.core.model.AudioQuality
 import app.ailiaili.core.model.BangumiDetail
@@ -399,6 +400,10 @@ class BiliClient(
         if (resp.code != 0) emptyList()
         else resp.data?.arr("result")?.objects().orEmpty().mapNotNull(::parseBangumiItem)
     }.getOrDefault(emptyList())
+
+    suspend fun resolveShortLink(link: UrlHit.ShortLink): Result<UrlHit> = api {
+        expandShortLink(link, http::redirectLocation)
+    }
 
     suspend fun hotSearch(): Result<List<String>> = api {
         val data = get(

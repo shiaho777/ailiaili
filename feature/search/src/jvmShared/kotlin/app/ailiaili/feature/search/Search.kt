@@ -1,5 +1,6 @@
 package app.ailiaili.feature.search
 
+import app.ailiaili.core.designsystem.withItemMotion
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -115,7 +116,7 @@ fun SearchRoute(
     onBack: () -> Unit,
     onVideo: (VideoItem) -> Unit,
     onAuthor: (VideoItem) -> Unit,
-    onVideoLink: (UrlHit.Video) -> Unit,
+    onOpenLink: (UrlHit) -> Unit,
     onBangumi: (BangumiItem) -> Unit = {},
     vm: SearchViewModel = appViewModel(key = "search-$initial") { SearchViewModel(initial) },
 ) {
@@ -151,10 +152,8 @@ fun SearchRoute(
         focus.clearFocus()
         keyboard?.hide()
         when (val hit = UrlParser.parse(raw)) {
-            is UrlHit.Video -> onVideoLink(hit)
-            is UrlHit.Space -> onAuthor(VideoItem(ownerMid = hit.mid))
-            is UrlHit.Live -> onVideo(VideoItem(roomId = hit.roomId, title = "直播"))
             is UrlHit.Keyword -> vm.search(hit.word)
+            else -> onOpenLink(hit)
         }
     }
     LaunchedEffect(vm) {
@@ -391,7 +390,7 @@ internal fun BangumiGrid(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         items(items, key = { it.seasonId }) { item ->
-            BangumiCard(item, onClick, Modifier.animateItem())
+            BangumiCard(item, onClick, Modifier.withItemMotion { animateItem() })
         }
         if (footer != null) item(span = { GridItemSpan(maxLineSpan) }) { footer() }
     }
@@ -486,7 +485,7 @@ private fun UserSearchList(
             AliStagePanel(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .animateItem()
+                    .withItemMotion { animateItem() }
                     .clip(MaterialTheme.shapes.large)
                     .clickable { onUser(user) },
                 contentPadding = PaddingValues(12.dp),

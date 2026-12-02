@@ -21,6 +21,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import app.ailiaili.core.data.AppGraph
 import app.ailiaili.core.data.DownloadRequest
+import app.ailiaili.core.data.notificationsEnabled
+import app.ailiaili.core.data.requestNotifications
 import app.ailiaili.core.designsystem.AliStageDialog
 import app.ailiaili.core.designsystem.BiliFilterChip
 import app.ailiaili.core.designsystem.BiliSettingsRow
@@ -40,8 +42,7 @@ internal fun PlayerDownloadDialog(
     episodeId: Long,
     defaultQn: Int,
     onDismiss: () -> Unit,
-    onOpenQueue: () -> Unit,
-    onMessage: (String) -> Unit,
+    onQueued: (Int) -> Unit,
 ) {
     val parts = remember(detail, currentCid) {
         detail.pages.filter { it.cid > 0 }.distinctBy { it.cid }.ifEmpty {
@@ -51,6 +52,7 @@ internal fun PlayerDownloadDialog(
     val currentQn = info?.actualQn?.takeIf { it > 0 } ?: 80
     val scope = rememberCoroutineScope()
     var submitting by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
     var includeDanmaku by remember { mutableStateOf(AppGraph.repo.settings.value.downloadDanmaku) }
     var includeSubtitles by remember { mutableStateOf(AppGraph.repo.settings.value.downloadSubtitles) }
     val available = (info?.qualities.orEmpty().map { it.qn } + currentQn + defaultQn)
@@ -93,7 +95,11 @@ internal fun PlayerDownloadDialog(
                     BiliFilterChip(includeSubtitles, { includeSubtitles = !includeSubtitles }, { Text("同时缓存字幕") })
                     BiliFilterChip(includeDanmaku, { includeDanmaku = !includeDanmaku }, { Text("同时缓存弹幕") })
                 }
-                Text("加入离线缓存的下载队列。画质以账号和视频实际可用的规格为准。", style = MaterialTheme.typography.bodySmall)
+                if (AppGraph.repo.settings.value.backgroundDownloads && !notificationsEnabled()) {
+                    Text("允许通知后，可在通知栏查看下载进度或暂停任务。", style = MaterialTheme.typography.bodySmall)
+                }
+                Text("画质以账号和视频实际可用的规格为准。", style = MaterialTheme.typography.bodySmall)
+                error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             }
         },
         confirmButton = {
@@ -113,15 +119,17 @@ internal fun PlayerDownloadDialog(
                         includeSubtitles = includeSubtitles,
                     )
                 }
+                error = null
                 submitting = true
                 scope.launch {
                     withContext(ioDispatcher) { runCatching { AppGraph.downloads.enqueue(requests) } }
                     .onSuccess { count ->
-                        onMessage(if (count == 0) "已在下载队列中" else "已加入 $count 项下载")
-                        onDismiss()
-                        onOpenQueue()
+                        if (count > 0 && AppGraph.repo.settings.value.backgroundDownloads) {
+                            requestNotifications(firstUseOnly = true)
+                        }
+                        onQueued(count)
                     }
-                    .onFailure { onMessage("无法保存下载任务，请检查存储空间") }
+                    .onFailure { error = "无法保存下载任务，请检查存储空间后重试" }
                     submitting = false
                 }
             }) { Text(if (selected.size > 1) "下载 ${selected.size} 项" else "加入队列") }

@@ -1,5 +1,6 @@
 package app.ailiaili.feature.library
 
+import app.ailiaili.core.designsystem.withItemMotion
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -311,7 +312,7 @@ fun HistoryRoute(onBack: () -> Unit, onVideo: (VideoItem) -> Unit, onAuthor: (Vi
                         )
                         SwipeToDismissBox(
                             state = state,
-                            modifier = Modifier.animateItem(),
+                            modifier = Modifier.withItemMotion { animateItem() },
                             enableDismissFromStartToEnd = false,
                             backgroundContent = {
                                 Box(
@@ -475,7 +476,7 @@ fun FavoritesRoute(onBack: () -> Unit, onLogin: () -> Unit, onOpen: (FavFolder) 
                             title = folder.title.ifBlank { "收藏夹" },
                             cover = folder.cover,
                             onClick = { onOpen(folder) },
-                            modifier = Modifier.animateItem(),
+                            modifier = Modifier.withItemMotion { animateItem() },
                             coverWidth = 104.dp,
                             coverPlaceholder = false,
                             panel = true,
@@ -648,7 +649,7 @@ fun FavVideosRoute(
                                             )
                                         },
                                         onClick = toggle,
-                                        modifier = Modifier.animateItem(),
+                                        modifier = Modifier.withItemMotion { animateItem() },
                                         badge = item.durationText,
                                         selected = item.stableKey in picked,
                                         coverWidth = 104.dp,
@@ -834,7 +835,7 @@ fun WatchLaterRoute(
                                 if (!editing) editing = true
                                 toggle()
                             },
-                            modifier = Modifier.animateItem(),
+                            modifier = Modifier.withItemMotion { animateItem() },
                             leading = if (!editing) null else {
                                 { Checkbox(checked = item.stableKey in picked, onCheckedChange = { toggle() }) }
                             },

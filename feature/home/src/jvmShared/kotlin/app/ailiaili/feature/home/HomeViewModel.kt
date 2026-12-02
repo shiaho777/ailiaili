@@ -16,32 +16,31 @@ import kotlinx.coroutines.launch
 
 enum class HomeTab(val label: String) { Recommend("推荐"), Popular("热门"), Ranking("排行榜"), Live("直播") }
 
+internal class HomeFeed(val key: String) {
+    var revision by mutableIntStateOf(0)
+    var previewPage by mutableIntStateOf(0)
+    var items by mutableStateOf<List<VideoItem>>(emptyList())
+    var loading by mutableStateOf(false)
+    var refreshing by mutableStateOf(false)
+    var error by mutableStateOf<String?>(null)
+    var paginationError by mutableStateOf<String?>(null)
+    var hasMore by mutableStateOf(false)
+    var page = 0
+    var request: Job? = null
+}
+
 class HomeViewModel : ViewModel() {
-    var feedRevision by mutableIntStateOf(0)
+    private var source = AppGraph.repo.settings.value.recommendSource
+    internal var feed by mutableStateOf(HomeFeed("recommend-$source"))
         private set
-    var feedPage by mutableIntStateOf(0)
+    private val feeds = mutableMapOf(feed.key to feed)
     var feedMuted by mutableStateOf(true)
     var tab by mutableStateOf(HomeTab.Recommend)
-        private set
-    var items by mutableStateOf<List<VideoItem>>(emptyList())
-        private set
-    var loading by mutableStateOf(true)
-        private set
-    var refreshing by mutableStateOf(false)
-        private set
-    var error by mutableStateOf<String?>(null)
-        private set
-    var paginationError by mutableStateOf<String?>(null)
-        private set
-    var hasMore by mutableStateOf(false)
         private set
     var liveAreas by mutableStateOf<List<LiveArea>>(emptyList())
         private set
     var liveAreaId by mutableIntStateOf(-1)
         private set
-    private var page = 0
-    private var source = AppGraph.repo.settings.value.recommendSource
-    private var loadJob: Job? = null
 
     init {
         refresh()
@@ -72,12 +71,12 @@ class HomeViewModel : ViewModel() {
     fun refresh() = load(reset = true)
 
     fun loadMore() {
-        if (loading || !hasMore) return
+        if (feed.loading || !feed.hasMore) return
         load(reset = false)
     }
 
     fun dismiss(item: VideoItem) {
-        items = items.filterNot { it.stableKey == item.stableKey }
+        feed.items = feed.items.filterNot { it.stableKey == item.stableKey }
         QuickActions.showToast("已减少这类推荐")
         if (item.feedbackId.isBlank()) return
         viewModelScope.launch {
@@ -88,23 +87,26 @@ class HomeViewModel : ViewModel() {
     }
 
     private fun switchFeed() {
-        feedPage = 0
-        items = emptyList()
-        page = 0
-        hasMore = false
-        refresh()
+        val key = when (tab) {
+            HomeTab.Recommend -> "recommend-$source"
+            HomeTab.Live -> "live-$liveAreaId"
+            else -> tab.name
+        }
+        feed = feeds.getOrPut(key) { HomeFeed(key) }
+        if (feed.page == 0 && !feed.loading) refresh()
     }
 
     private fun load(reset: Boolean) {
-        loadJob?.cancel()
+        val target = feed
+        target.request?.cancel()
         val current = tab
         val area = liveAreaId
-        val requestPage = if (reset) 1 else page + 1
-        loading = true
-        refreshing = reset
-        if (reset) error = null
-        paginationError = null
-        loadJob = viewModelScope.launch {
+        val requestPage = if (reset) 1 else target.page + 1
+        target.loading = true
+        target.refreshing = reset
+        if (reset) target.error = null
+        target.paginationError = null
+        target.request = viewModelScope.launch {
             val result = when (current) {
                 HomeTab.Recommend -> AppGraph.repo.recommend(requestPage)
                 HomeTab.Popular -> AppGraph.repo.popular(requestPage)
@@ -112,24 +114,24 @@ class HomeViewModel : ViewModel() {
                 HomeTab.Live -> AppGraph.repo.liveList(requestPage, area)
             }
             if (!isActive) return@launch
-            loading = false
-            refreshing = false
+            target.loading = false
+            target.refreshing = false
             result.onSuccess { list ->
-                page = requestPage
-                val merged = (if (reset) list else items + list).distinctBy { it.stableKey }
-                val grew = reset || merged.size > items.size
-                if (reset && items.isNotEmpty()) {
-                    feedPage = 0
-                    feedRevision++
+                target.page = requestPage
+                val merged = (if (reset) list else target.items + list).distinctBy { it.stableKey }
+                val grew = reset || merged.size > target.items.size
+                if (reset && target.items.isNotEmpty()) {
+                    target.previewPage = 0
+                    target.revision++
                 }
-                items = merged
-                hasMore = when (current) {
+                target.items = merged
+                target.hasMore = when (current) {
                     HomeTab.Ranking -> false
                     else -> list.isNotEmpty() && grew
                 }
             }.onFailure {
                 val message = it.message ?: "加载失败，请重试"
-                if (reset) error = message else paginationError = message
+                if (reset) target.error = message else target.paginationError = message
             }
         }
     }

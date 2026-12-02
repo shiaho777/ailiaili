@@ -112,6 +112,7 @@ internal fun settingsJumpAnchor(active: Boolean, onReached: () -> Unit): Modifie
 @Composable
 internal fun SettingsSectionSearch(
     desktop: Boolean,
+    tabs: List<String>,
     onSelect: (SettingsSearchTarget) -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -157,7 +158,7 @@ internal fun SettingsSectionSearch(
                 } else {
                     LazyColumn(Modifier.heightIn(max = 280.dp)) {
                         items(shown, key = { it.key }) { target ->
-                            val tab = listOf("通用", "播放", "数据管理", "关于")[target.section.tab]
+                            val tab = tabs[target.section.tab]
                             BiliSettingsRow(
                                 title = target.title,
                                 supporting = if (target.item == null) tab else listOf(tab, target.section.title).distinct().joinToString(" · "),

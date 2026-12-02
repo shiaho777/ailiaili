@@ -67,6 +67,9 @@ object DesktopNotify {
     var send: ((String, String) -> Unit)? = null
 }
 
+actual fun notificationsEnabled(): Boolean = true
+actual suspend fun requestNotifications(firstUseOnly: Boolean): Boolean = true
+
 actual fun notifyUser(title: String, message: String): Boolean {
     val hook = DesktopNotify.send ?: return false
     return runCatching { hook(title, message) }.isSuccess

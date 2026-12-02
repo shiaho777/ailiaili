@@ -2,7 +2,6 @@ package app.ailiaili.feature.home
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -22,7 +21,6 @@ import androidx.compose.foundation.pager.PagerDefaults
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.VerticalPager
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Message
 import androidx.compose.material.icons.filled.Download
@@ -35,12 +33,8 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.CircularProgressIndicator
 import app.ailiaili.core.designsystem.LocalShellDockClearance
 import app.ailiaili.core.designsystem.aliAmbient
-import app.ailiaili.core.designsystem.aliMaterial
-import app.ailiaili.core.designsystem.AliMaterial
 import app.ailiaili.core.designsystem.AliStageMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -65,10 +59,7 @@ import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -76,7 +67,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.currentStateAsState
 import app.ailiaili.core.data.isDesktopHost
-import app.ailiaili.core.designsystem.AliStageTabs
+import app.ailiaili.core.designsystem.BiliHeaderAction
 import app.ailiaili.core.designsystem.AliStageIconButton
 import app.ailiaili.core.designsystem.BiliSearchEntry
 import app.ailiaili.core.designsystem.LocalAliReducedMotion
@@ -96,7 +87,6 @@ val LocalFeedPaging = compositionLocalOf<(((Int) -> Boolean)?) -> Unit> { {} }
 @Composable
 internal fun ImmersiveFeed(
     vm: HomeViewModel,
-    feedKey: Any,
     active: Boolean,
     volume: Float,
     unread: Int,
@@ -110,7 +100,8 @@ internal fun ImmersiveFeed(
     onAuthor: (VideoItem) -> Unit,
     onCommentDetail: (Long, Long) -> Unit,
 ) {
-    val items = rememberFilteredVideos(vm.items).filter { it.bvid.isNotBlank() || it.isLive }
+    val feed = vm.feed
+    val items = rememberFilteredVideos(feed.items).filter { it.bvid.isNotBlank() || it.isLive }
     val lifecycle by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
     val canPlay = active && lifecycle.isAtLeast(Lifecycle.State.RESUMED)
 
@@ -125,21 +116,21 @@ internal fun ImmersiveFeed(
             if (items.isEmpty()) {
                 Box(modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                     when {
-                        vm.loading -> CircularProgressIndicator(Modifier.size(30.dp))
-                        vm.error != null -> FeedNotice("内容加载失败", vm.error, "重新加载", vm::refresh)
-                        vm.paginationError != null -> FeedNotice("下一页加载失败", null, "重试", vm::loadMore)
-                        vm.items.isNotEmpty() ->
+                        feed.loading -> CircularProgressIndicator(Modifier.size(30.dp))
+                        feed.error != null -> FeedNotice("内容加载失败", feed.error, "重新加载", vm::refresh)
+                        feed.paginationError != null -> FeedNotice("下一页加载失败", null, "重试", vm::loadMore)
+                        feed.items.isNotEmpty() ->
                             FeedNotice("当前内容已被屏蔽", null, "管理屏蔽", onBrowse)
                         else -> FeedNotice("暂时没有视频", null, "刷新", vm::refresh)
                     }
                 }
-                LaunchedEffect(canPlay, vm.loading, vm.hasMore, vm.paginationError) {
-                    if (canPlay && vm.error == null && vm.paginationError == null &&
-                        vm.items.isNotEmpty() && vm.hasMore && !vm.loading
+                LaunchedEffect(canPlay, feed.loading, feed.hasMore, feed.paginationError) {
+                    if (canPlay && feed.error == null && feed.paginationError == null &&
+                        feed.items.isNotEmpty() && feed.hasMore && !feed.loading
                     ) vm.loadMore()
                 }
             } else {
-                key(feedKey, vm.feedRevision) {
+                key(feed.key, feed.revision) {
                     FeedPager(
                         items, modifier, vm, active, canPlay, overlay, volume, onVideo, onAuthor, onCommentDetail,
                     )
@@ -183,32 +174,21 @@ private fun FeedHeader(
     var menu by remember { mutableStateOf(false) }
     val menuButton: @Composable () -> Unit = {
         Box {
-            if (overlay) {
-                Box(
-                    Modifier.size(44.dp).aliMaterial(AliMaterial.Floating, CircleShape)
-                        .clickable(role = Role.Button) { menu = true }
-                        .semantics { contentDescription = "首页菜单" },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Image(appIconPainter(), null, Modifier.size(28.dp))
-                }
-            } else {
-                AliStageIconButton(Icons.Filled.MoreHoriz, "首页菜单", { menu = true })
-            }
+            AliStageIconButton(Icons.Filled.MoreHoriz, "首页菜单", { menu = true })
             AliStageMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                if (overlay) FeedMenuEntry("网格浏览", Icons.Filled.GridView) { menu = false; onBrowse() }
-                FeedMenuEntry("刷新片流", Icons.Filled.Refresh) { menu = false; vm.refresh() }
-                FeedMenuEntry("粘贴链接", Icons.Filled.Link) {
+                if (overlay) HomeMenuEntry("搜索", Icons.Filled.Search) { menu = false; onSearch() }
+                HomeMenuEntry("刷新片流", Icons.Filled.Refresh) { menu = false; vm.refresh() }
+                HomeMenuEntry("粘贴链接", Icons.Filled.Link) {
                     menu = false
                     when (val hit = UrlParser.parse(clipboard.getText()?.text.orEmpty().trim())) {
-                        is UrlHit.Keyword -> QuickActions.showToast("复制 B 站视频、直播间或 UP 主链接后再试")
+                        is UrlHit.Keyword -> QuickActions.showToast("请先复制 B 站链接或分享文案")
                         else -> onOpenLink(hit)
                     }
                 }
-                FeedMenuEntry("历史", Icons.Filled.History) { menu = false; onHistory() }
-                FeedMenuEntry("离线", Icons.Filled.Download) { menu = false; onOffline() }
+                HomeMenuEntry("历史", Icons.Filled.History) { menu = false; onHistory() }
+                HomeMenuEntry("离线", Icons.Filled.Download) { menu = false; onOffline() }
                 val label = if (unread > 0) "消息（${unread.coerceAtMost(99)}${if (unread > 99) "+" else ""}）" else "消息"
-                FeedMenuEntry(label, Icons.AutoMirrored.Filled.Message) { menu = false; onMessages() }
+                HomeMenuEntry(label, Icons.AutoMirrored.Filled.Message) { menu = false; onMessages() }
             }
         }
     }
@@ -229,11 +209,11 @@ private fun FeedHeader(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 if (overlay) {
-                    menuButton()
+                    BiliHeaderAction(Icons.Filled.GridView, "网格", onBrowse, showLabel = true)
                 } else {
                     FeedBrand(Modifier.padding(start = 11.dp, end = 22.dp))
                 }
-                FeedTabs(
+                HomeChannelTabs(
                     vm,
                     if (overlay) Modifier.weight(1f) else Modifier.widthIn(max = 380.dp).weight(1f, fill = false),
                     floating = overlay,
@@ -244,13 +224,10 @@ private fun FeedHeader(
                             BiliSearchEntry("搜索视频、直播、番剧或 UP 主", onSearch, Modifier.widthIn(max = 300.dp).fillMaxWidth())
                         }
                     }
-                    AliStageIconButton(Icons.Filled.GridView, "网格浏览", onBrowse)
+                    BiliHeaderAction(Icons.Filled.GridView, "网格", onBrowse, showLabel = true)
                 }
-                if (!expandedSearch) {
-                    val searchSurface = if (overlay) Modifier.aliMaterial(AliMaterial.Floating, CircleShape) else Modifier
-                    AliStageIconButton(Icons.Filled.Search, "搜索", onSearch, modifier = searchSurface)
-                }
-                if (!overlay) menuButton()
+                if (!overlay && !expandedSearch) AliStageIconButton(Icons.Filled.Search, "搜索", onSearch)
+                menuButton()
             }
         } else {
             Column {
@@ -259,11 +236,11 @@ private fun FeedHeader(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     FeedBrand(Modifier.weight(1f))
-                    AliStageIconButton(Icons.Filled.GridView, "网格浏览", onBrowse)
+                    BiliHeaderAction(Icons.Filled.GridView, "网格", onBrowse, showLabel = true)
                     AliStageIconButton(Icons.Filled.Search, "搜索", onSearch)
                     menuButton()
                 }
-                FeedTabs(vm, Modifier.widthIn(max = 460.dp).fillMaxWidth().padding(horizontal = 10.dp))
+                HomeChannelTabs(vm, Modifier.widthIn(max = 460.dp).fillMaxWidth().padding(horizontal = 10.dp))
             }
         }
         if (!overlay) {
@@ -285,26 +262,6 @@ private fun FeedBrand(modifier: Modifier) {
 }
 
 @Composable
-private fun FeedTabs(vm: HomeViewModel, modifier: Modifier, floating: Boolean = false) {
-    AliStageTabs(
-        labels = HomeTab.entries.map { it.label },
-        selected = vm.tab.ordinal,
-        onSelect = { vm.select(HomeTab.entries[it]) },
-        modifier = modifier,
-        floating = floating,
-    )
-}
-
-@Composable
-private fun FeedMenuEntry(label: String, icon: ImageVector, onClick: () -> Unit) {
-    DropdownMenuItem(
-        text = { Text(label) },
-        leadingIcon = { Icon(icon, contentDescription = null) },
-        onClick = onClick,
-    )
-}
-
-@Composable
 private fun FeedPager(
     items: List<VideoItem>,
     modifier: Modifier,
@@ -317,7 +274,8 @@ private fun FeedPager(
     onAuthor: (VideoItem) -> Unit,
     onCommentDetail: (Long, Long) -> Unit,
 ) {
-    val pager = rememberPagerState(initialPage = vm.feedPage.coerceIn(items.indices)) { items.size }
+    val feed = vm.feed
+    val pager = rememberPagerState(initialPage = feed.previewPage.coerceIn(items.indices)) { items.size }
     val reducedMotion = LocalAliReducedMotion.current
     val scope = rememberCoroutineScope()
     val desktop = isDesktopHost()
@@ -337,15 +295,15 @@ private fun FeedPager(
         return true
     }
 
-    LaunchedEffect(page) { vm.feedPage = page }
-    LaunchedEffect(canPlay, page, items.size, vm.loading, vm.hasMore, vm.paginationError, vm.error) {
-        if (canPlay && page >= items.lastIndex - 2 && vm.hasMore &&
-            !vm.loading && vm.paginationError == null && vm.error == null
+    LaunchedEffect(page) { feed.previewPage = page }
+    LaunchedEffect(canPlay, page, items.size, feed.loading, feed.hasMore, feed.paginationError, feed.error) {
+        if (canPlay && page >= items.lastIndex - 2 && feed.hasMore &&
+            !feed.loading && feed.paginationError == null && feed.error == null
         ) vm.loadMore()
     }
     val paginationRetry: (() -> Unit)? = when {
-        !next && vm.paginationError != null -> vm::loadMore
-        vm.error != null -> vm::refresh
+        !next && feed.paginationError != null -> vm::loadMore
+        feed.error != null -> vm::refresh
         else -> null
     }
     val stepLatest by rememberUpdatedState(::step)

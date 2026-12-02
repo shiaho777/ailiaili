@@ -1,5 +1,6 @@
 package app.ailiaili.core.model
 
+import java.net.URI
 import java.net.URLDecoder
 import java.nio.charset.StandardCharsets
 
@@ -7,6 +8,8 @@ sealed class UrlHit {
     data class Video(val bvid: String, val page: Int? = null, val positionMs: Long? = null) : UrlHit()
     data class Space(val mid: Long) : UrlHit()
     data class Live(val roomId: Long) : UrlHit()
+    data class Post(val id: String) : UrlHit()
+    data class ShortLink(val url: String) : UrlHit()
     data class Keyword(val word: String) : UrlHit()
 }
 
@@ -21,12 +24,17 @@ object UrlParser {
     private const val BV_ALPHABET = "FcwAPNKTMug3GV5Lj7EJnHpWsx4tb8haYeviqBz6rkCy12mUSDQX9RdoZf"
     private val BV_ENCODE_MAP = intArrayOf(8, 7, 0, 5, 1, 3, 2, 4, 6)
 
+    private val shortLink = Regex(
+        """(?<![A-Za-z0-9_./@:%=&?#-])(?:(?:https?:)?//)?b23\.tv/([A-Za-z0-9_-]+)/?(\?[A-Za-z0-9_%=&.+~:-]+)?(?![A-Za-z0-9_/%@-])""",
+        RegexOption.IGNORE_CASE,
+    )
     private val bvidExact = Regex("""^BV[0-9A-Za-z]{10}$""", RegexOption.IGNORE_CASE)
     private val bvidFind = Regex("""BV[0-9A-Za-z]{10}""")
     private val avExact = Regex("""^av(\d+)$""", RegexOption.IGNORE_CASE)
     private val avFind = Regex("""(?:^|/)av(\d+)""", RegexOption.IGNORE_CASE)
     private val spaceFind = Regex("""(?:space\.bilibili\.com/|/space/)(\d+)""")
     private val liveFind = Regex("""live\.bilibili\.com/(\d+)""")
+    private val postFind = Regex("""(?<![A-Za-z0-9_.-])(?:t\.bilibili\.com/|(?:www\.|m\.)?bilibili\.com/opus/)(\d+)(?=[/?#\s]|$)""")
     private val keywordFind = Regex("""[?&]keyword=([^&]+)""")
     private val timestamp = Regex("""\d{1,10}(?:\.\d+)?""")
 
@@ -61,14 +69,23 @@ object UrlParser {
             val bv = avToBv(m.groupValues[1].toLongOrNull() ?: 0)
             if (bv.isNotEmpty()) return UrlHit.Video(bv)
         }
+        shortLink.find(text)?.let { match ->
+            val (code, query) = match.destructured
+            if (bvidExact.matches(code)) return video(normalizeBvid(code), query)
+            avExact.matchEntire(code)?.groupValues?.get(1)?.toLongOrNull()?.takeIf { it > 0 }?.let {
+                return video(avToBv(it), query)
+            }
+            return UrlHit.ShortLink("https://b23.tv/$code$query")
+        }
         val looksUrl = text.contains("://") ||
             text.startsWith("//") ||
             text.contains("bilibili.com", ignoreCase = true) ||
             text.contains("b23.tv", ignoreCase = true)
         if (!looksUrl) return UrlHit.Keyword(text)
+        postFind.find(text)?.let { return UrlHit.Post(it.groupValues[1]) }
         bvidFind.find(text)?.let { return video(normalizeBvid(it.value), text.substring(it.range.last + 1)) }
-        liveFind.find(text)?.let { return UrlHit.Live(it.groupValues[1].toLong()) }
-        spaceFind.find(text)?.let { return UrlHit.Space(it.groupValues[1].toLong()) }
+        liveFind.find(text)?.groupValues?.get(1)?.toLongOrNull()?.let { return UrlHit.Live(it) }
+        spaceFind.find(text)?.groupValues?.get(1)?.toLongOrNull()?.let { return UrlHit.Space(it) }
         avFind.find(text)?.let { m ->
             val bv = avToBv(m.groupValues[1].toLongOrNull() ?: 0)
             if (bv.isNotEmpty()) return video(bv, text.substring(m.range.last + 1))
@@ -80,6 +97,29 @@ object UrlParser {
             if (word.isNotBlank()) return UrlHit.Keyword(word)
         }
         return UrlHit.Keyword(text)
+    }
+
+    fun shortLinkTarget(target: URI, source: UrlHit.ShortLink): UrlHit? {
+        if (target.scheme !in setOf("http", "https") || target.userInfo != null || target.port != -1) return null
+        val host = target.host?.lowercase() ?: return null
+        val path = target.rawPath.orEmpty()
+        val url = "https://$host$path" + (target.rawQuery?.let { "?$it" } ?: "")
+        val hit = when {
+            host == "b23.tv" && shortLink.matches(url) -> parse(url)
+            host == "search.bilibili.com" -> {
+                val keyword = parse(url) as? UrlHit.Keyword
+                return keyword?.takeIf { it.word != url && it.word.isNotBlank() }
+            }
+            host == "bilibili.com" || host.endsWith(".bilibili.com") -> parse("https://$host$path")
+            else -> return null
+        }
+        if (hit !is UrlHit.Video) return hit.takeUnless { it is UrlHit.Keyword }
+        val destination = video(hit.bvid, url)
+        val shared = video(hit.bvid, source.url)
+        return destination.copy(
+            page = destination.page ?: shared.page,
+            positionMs = destination.positionMs ?: shared.positionMs,
+        )
     }
 
     private fun normalizeBvid(bvid: String): String =

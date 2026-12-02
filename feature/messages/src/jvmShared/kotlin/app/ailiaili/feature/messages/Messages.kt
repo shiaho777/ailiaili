@@ -1,5 +1,6 @@
 package app.ailiaili.feature.messages
 
+import app.ailiaili.core.designsystem.withItemMotion
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -231,7 +232,7 @@ fun MessagesRoute(
                                 SessionRow(
                                     item,
                                     onClick = { if (wide) opened = item else onOpen(item) },
-                                    modifier = Modifier.animateItem(),
+                                    modifier = Modifier.withItemMotion { animateItem() },
                                     selected = wide && opened?.talkerId == item.talkerId,
                                 )
                             }

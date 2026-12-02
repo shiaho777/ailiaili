@@ -22,4 +22,16 @@ class UrlParserTest {
         assertEquals(UrlHit.Video(bvid), UrlParser.parse(bvid))
         assertEquals(UrlHit.Video(UrlParser.avToBv(170001), 2, 15_000), UrlParser.parse("https://www.bilibili.com/video/av170001/?p=2&t=15"))
     }
+
+    @Test
+    fun extractsShortLinksFromShareTextAndKeepsDirectVideoIdsLocal() {
+        val short = UrlHit.ShortLink("https://b23.tv/aB12")
+        assertEquals(short, UrlParser.parse("【分享标题】https://b23.tv/aB12。"))
+        assertEquals(short, UrlParser.parse("//B23.TV/aB12"))
+        assertEquals(short, UrlParser.parse("b23.tv/aB12"))
+        assertEquals(UrlHit.Video("BV1xx411c7mD", 2, 3_000), UrlParser.parse("https://b23.tv/BV1xx411c7mD?p=2&t=3"))
+        for (text in listOf("b23.tv", "notb23.tv/aB12", "https://example.com/b23.tv/aB12", "b23.tv.example.com/aB12")) {
+            assertEquals(UrlHit.Keyword(text), UrlParser.parse(text))
+        }
+    }
 }

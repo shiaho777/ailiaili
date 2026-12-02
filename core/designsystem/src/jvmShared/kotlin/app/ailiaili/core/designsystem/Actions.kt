@@ -155,21 +155,24 @@ fun BiliActionItem(
 ) {
     val interaction = remember { MutableInteractionSource() }
     val haptic = LocalHapticFeedback.current
+    val reducedMotion = LocalAliReducedMotion.current
     val tint by animateColorAsState(
         targetValue = if (active) accent else MaterialTheme.colorScheme.onSurfaceVariant,
+        animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
         label = "biliActionTint",
     )
     val pop = remember { Animatable(1f) }
     var seen by remember { mutableStateOf(active) }
-    LaunchedEffect(active) {
-        if (active && !seen) {
+    LaunchedEffect(active, reducedMotion) {
+        val activate = active && !seen
+        seen = active
+        if (activate && !reducedMotion) {
             pop.snapTo(0.72f)
             pop.animateTo(
                 1f,
                 spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
             )
-        }
-        seen = active
+        } else pop.snapTo(1f)
     }
     val ring = remember { Animatable(0f) }
     var holding by remember { mutableStateOf(false) }
@@ -183,13 +186,14 @@ fun BiliActionItem(
                 }
             }
         }
-        LaunchedEffect(holding) {
+        LaunchedEffect(holding, reducedMotion) {
             if (!holding) {
                 ring.snapTo(0f)
                 return@LaunchedEffect
             }
             ring.snapTo(0f)
-            ring.animateTo(1f, tween(durationMillis = 650, easing = LinearEasing))
+            if (reducedMotion) kotlinx.coroutines.delay(650)
+            else ring.animateTo(1f, tween(durationMillis = 650, easing = LinearEasing))
             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
             latestLongClick?.invoke()
             holding = false

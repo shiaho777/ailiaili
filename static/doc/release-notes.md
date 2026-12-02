@@ -4,6 +4,18 @@ Use these notes to prepare [GitHub Releases](https://github.com/shiaho777/ailiai
 
 ## Unreleased branch changes
 
+- Open b23.tv share links from Home and Search. Show a retry option if resolution fails.
+- Keep playback open after adding downloads and offer a View queue action in the confirmation.
+
+- Label the Home view switch, keep channel names readable at larger font sizes, and group narrow-screen shortcuts beside search.
+- Group danmaku appearance and timing controls in the player. Move audio-only listening into playback options and put expandable video tags below the introduction. On narrow screens, show elapsed and total time at the ends of the seek bar.
+- Respect reduced motion in list item and media action animations. Audio-only playback uses a static indicator when paused, buffering, or using reduced motion.
+
+- Keep the loaded Home feeds and their scroll positions when switching channels.
+- Fix desktop Settings search results for keyboard shortcuts.
+- Expose the action name, count, and current state of player like, coin, and favorite controls to screen readers.
+- Ask for Android notification access when using background downloads or enabling live alerts. A denied request leaves downloads available.
+
 - Show each video's cover in the player's collection list.
 - Keep desktop controls responsive when seeking or changing speed during buffering.
 - Smooth the desktop playback speed transition to reduce audio dropouts when holding or releasing the fast-forward key.

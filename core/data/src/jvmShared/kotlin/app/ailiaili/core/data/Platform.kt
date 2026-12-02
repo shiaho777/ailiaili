@@ -95,6 +95,9 @@ expect fun registerPipPlayback(check: (() -> Boolean)?)
  */
 expect fun notifyUser(title: String, message: String): Boolean
 
+expect fun notificationsEnabled(): Boolean
+expect suspend fun requestNotifications(firstUseOnly: Boolean = false): Boolean
+
 expect fun traySupported(): Boolean
 
 expect fun hideAppWindow()

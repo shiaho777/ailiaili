@@ -47,6 +47,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
@@ -345,22 +348,24 @@ internal fun Act(
     modifier: Modifier = Modifier,
     on: Boolean = false,
     active: Color = MaterialTheme.colorScheme.primary,
+    count: Long? = null,
     onLongClick: (() -> Unit)? = null,
     onClick: () -> Unit,
 ) {
+    val number = count?.let(::formatCount).orEmpty()
     BiliActionItem(
         icon = icon,
-        label = label,
-        modifier = modifier,
+        label = number.ifBlank { label },
+        modifier = if (count == null) modifier else modifier.semantics {
+            contentDescription = if (number.isEmpty()) label else "$label，$number"
+            stateDescription = if (on) "已$label" else "未$label"
+        },
         active = on,
         accent = active,
         onClick = onClick,
         onLongClick = onLongClick,
     )
 }
-
-/** 竖向操作下方只放计数；为 0 时回退成动作名。 */
-internal fun actLabel(name: String, n: Long): String = formatCount(n).ifBlank { name }
 
 @Composable
 internal fun CommentComposer(

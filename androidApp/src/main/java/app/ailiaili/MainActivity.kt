@@ -1,5 +1,6 @@
 package app.ailiaili
 
+import android.Manifest
 import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -18,9 +19,11 @@ import app.ailiaili.core.data.AndroidHost
 import app.ailiaili.core.data.AppGraph
 import app.ailiaili.core.data.DownloadNetwork
 import app.ailiaili.core.data.DownloadPhase
+import app.ailiaili.core.data.NotificationPermissionHost
 import app.ailiaili.core.data.PickedImage
 import app.ailiaili.core.designsystem.BiliTheme
 import app.ailiaili.core.designsystem.InstallBiliImages
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CancellableContinuation
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.flow.combine
@@ -28,7 +31,29 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import kotlin.coroutines.resume
 
-class MainActivity : ComponentActivity() {
+class MainActivity : ComponentActivity(), NotificationPermissionHost {
+    private var pendingNotification: CompletableDeferred<Boolean>? = null
+    private val notificationPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        pendingNotification?.complete(granted)
+        pendingNotification = null
+    }
+
+    override suspend fun requestNotificationPermission(firstUseOnly: Boolean): Boolean {
+        pendingNotification?.let { return it.await() }
+        val prefs = getPreferences(MODE_PRIVATE)
+        if (firstUseOnly && prefs.getBoolean("askedForNotifications", false)) return false
+        val result = CompletableDeferred<Boolean>()
+        pendingNotification = result
+        try {
+            notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+            prefs.edit().putBoolean("askedForNotifications", true).apply()
+        } catch (e: IllegalStateException) {
+            pendingNotification = null
+            return false
+        }
+        return result.await()
+    }
+
     private var showDownloads by mutableStateOf(false)
     private var pendingPick: CancellableContinuation<PickedImage?>? = null
 
@@ -147,15 +172,6 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
-        // Android 13+ 媒体通知需要运行时授权；拒绝也不影响播放本身。
-        if (android.os.Build.VERSION.SDK_INT >= 33 &&
-            checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) !=
-            android.content.pm.PackageManager.PERMISSION_GRANTED
-        ) {
-            runCatching {
-                requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 1001)
-            }
-        }
         enableEdgeToEdge()
         setContent {
             InstallBiliImages()
@@ -204,6 +220,8 @@ class MainActivity : ComponentActivity() {
         AndroidHost.imagePicker = null
         AndroidHost.fontPicker = null
         AndroidHost.directoryPicker = null
+        pendingNotification?.cancel()
+        pendingNotification = null
         pendingPick?.cancel()
         pendingPick = null
         pendingFont?.cancel()

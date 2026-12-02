@@ -35,6 +35,11 @@ class SearchSuggestionsTest {
             SearchSuggestion(raw, "打开视频 · 第 3 P · 1:08", SearchSuggestionSource.Link),
             linkSuggestion(raw, UrlHit.Video("BV1xx411c7mD", 3, 68_000)),
         )
+        val shared = "【视频】https://b23.tv/aB123"
+        assertEquals(
+            SearchSuggestion(shared, "打开 B 站短链接", SearchSuggestionSource.Link),
+            linkSuggestion(shared, UrlHit.ShortLink("https://b23.tv/aB123")),
+        )
         assertNull(linkSuggestion("kotlin", UrlHit.Keyword("kotlin")))
     }
 }

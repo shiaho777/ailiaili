@@ -206,6 +206,19 @@ actual fun setFullscreen(on: Boolean) {
     }
 }
 
+interface NotificationPermissionHost {
+    suspend fun requestNotificationPermission(firstUseOnly: Boolean): Boolean
+}
+
+actual fun notificationsEnabled(): Boolean =
+    AndroidHost.context.getSystemService(android.app.NotificationManager::class.java).areNotificationsEnabled()
+
+actual suspend fun requestNotifications(firstUseOnly: Boolean): Boolean {
+    if (notificationsEnabled()) return true
+    if (Build.VERSION.SDK_INT < 33) return false
+    return (AndroidHost.activity as? NotificationPermissionHost)?.requestNotificationPermission(firstUseOnly) ?: false
+}
+
 actual fun notifyUser(title: String, message: String): Boolean = runCatching {
     val context = AndroidHost.context
     val manager = context.getSystemService(android.content.Context.NOTIFICATION_SERVICE)
@@ -219,7 +232,6 @@ actual fun notifyUser(title: String, message: String): Boolean = runCatching {
         )
         manager.createNotificationChannel(channel)
     }
-    // Android 13+ 未授权时 notify 静默无效；权限申请在 MainActivity 已做。
     val intent = android.content.Intent(context, Class.forName("app.ailiaili.MainActivity"))
         .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
     val pending = android.app.PendingIntent.getActivity(

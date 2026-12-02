@@ -1,5 +1,6 @@
 package app.ailiaili.core.data
 
+import app.ailiaili.core.model.UrlHit
 import app.ailiaili.core.model.AppSettings
 import app.ailiaili.core.model.BangumiDetail
 import app.ailiaili.core.model.BangumiItem
@@ -73,6 +74,7 @@ interface BiliRepository {
     suspend fun followedBangumi(page: Int, type: Int, fresh: Boolean = false): Result<ItemPage<BangumiItem>>
     suspend fun bangumiFollowed(seasonId: Long, type: Int): Result<Boolean>
     suspend fun setBangumiFollow(seasonId: Long, followed: Boolean): Result<Unit>
+    suspend fun resolveShortLink(link: UrlHit.ShortLink): Result<UrlHit>
     suspend fun hotSearch(): Result<List<String>>
     suspend fun video(bvid: String): Result<VideoDetail>
     suspend fun description(bvid: String): Result<String>
@@ -203,6 +205,7 @@ class BiliRepositoryImpl(
     override suspend fun followedBangumi(page: Int, type: Int, fresh: Boolean) = client.followedBangumi(page, type, fresh)
     override suspend fun bangumiFollowed(seasonId: Long, type: Int) = client.bangumiFollowed(seasonId, type)
     override suspend fun setBangumiFollow(seasonId: Long, followed: Boolean) = client.setBangumiFollow(seasonId, followed)
+    override suspend fun resolveShortLink(link: UrlHit.ShortLink) = client.resolveShortLink(link)
     override suspend fun hotSearch() = client.hotSearch()
     override suspend fun video(bvid: String) = videoCache.get(bvid) { client.video(bvid) }
     override suspend fun description(bvid: String) = descriptionCache.get(bvid) { client.description(bvid) }
