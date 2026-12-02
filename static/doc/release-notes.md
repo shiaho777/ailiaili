@@ -4,6 +4,11 @@ Use these notes to prepare [GitHub Releases](https://github.com/shiaho777/ailiai
 
 ## Unreleased branch changes
 
+- Resume a series from local viewing progress, open the next episode near the end, and jump within long seasons. Display episode titles and keep the playback queue chronological when the list is reversed.
+- Keep followed series and film catalogs, pagination and scroll positions separate. Retain results on refresh failure and update the shelf after following or unfollowing a season.
+- Search Watch Later by title, creator or BV ID. Use the filtered list for playback and synchronize its membership across the player and cards. Show available progress and use it to resume a known part when local progress is unavailable.
+- Jump to a page in a favorite folder, retry a failed page in place, and keep blocked videos out of Play All queues.
+
 - Keep search results, loaded pages, and scroll positions when revisiting a category or video sort order for the current keyword.
 - Edit content filters from Home or a fully blocked list. Apply keyword changes, individual removals, or a blocklist import together. Match blocked creators by UID when both profiles supply one.
 - Focus the comment composer when replying on videos, activity posts, and reply threads. Keep the next draft while sending, and restore the previous reaction if a like or dislike fails. Changing the order of loaded replies retains their pages.

@@ -1,5 +1,6 @@
 package app.ailiaili.core.data
 
+import app.ailiaili.core.model.BangumiEpisode
 import app.ailiaili.core.model.VideoItem
 import app.ailiaili.core.network.JSONObject
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -13,12 +14,30 @@ data class ResumePlayback(
     val durationMs: Long,
 )
 
+data class PlaybackMark(val positionMs: Long, val updatedAt: Long)
+
 class PlaybackMemory(private val file: AppFile) {
     private val stored = runCatching {
         if (file.exists()) JSONObject(file.readText()) else JSONObject()
     }.getOrElse { JSONObject() }
     private val _resume = MutableStateFlow(stored.optJSONObject(ResumeKey)?.toResume())
     val resume = _resume.asStateFlow()
+    private val positionChanges = MutableStateFlow(0L)
+    val positionsRevision = positionChanges.asStateFlow()
+
+    @Synchronized
+    fun episodePositions(episodes: List<BangumiEpisode>): Map<BangumiEpisode, PlaybackMark> = buildMap {
+        for (episode in episodes) {
+            val entry = stored.opt(key(episode.bvid, episode.cid))
+            val mark = when (entry) {
+                is JSONObject -> PlaybackMark(entry.optLong("pos", 0), entry.optLong("at", 0))
+                is Number -> PlaybackMark(entry.toLong(), 0)
+                else -> continue
+            }
+            if (mark.positionMs > 0) put(episode, mark)
+        }
+    }
+
     private var dirty = false
     private var lastFlushAt = 0L
     private var dismissedMedia: String? = null
@@ -44,6 +63,7 @@ class PlaybackMemory(private val file: AppFile) {
                     .forEach(stored::remove)
             }
             dirty = true
+            positionChanges.value++
         }
         if (recent != null) updateResume(recent)
         if (now - lastFlushAt >= 5_000) flush(now)

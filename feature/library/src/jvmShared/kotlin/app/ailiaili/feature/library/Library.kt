@@ -100,6 +100,9 @@ import app.ailiaili.core.designsystem.VideoListRow
 import app.ailiaili.core.designsystem.CreateFavoriteFolderDialog
 import app.ailiaili.core.designsystem.BiliSearchField
 import app.ailiaili.core.designsystem.QuickActions
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.backhandler.BackHandler
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
@@ -109,10 +112,16 @@ class ListViewModel(private val loader: suspend () -> Result<List<VideoItem>>) :
     private var rows by mutableStateOf(emptyList<VideoItem>())
     private var pending by mutableStateOf(emptySet<String>())
     val items by derivedStateOf { rows.filterNot { it.stableKey in pending } }
+    val removing get() = pending.isNotEmpty()
     var loading by mutableStateOf(true)
     var error by mutableStateOf<String?>(null)
     private var loadJob: Job? = null
-    private var clearing = false
+    var clearing by mutableStateOf(false)
+        private set
+
+    fun onEnter() {
+        if (!loading) reload()
+    }
 
     init { reload() }
 
@@ -124,7 +133,7 @@ class ListViewModel(private val loader: suspend () -> Result<List<VideoItem>>) :
         loadJob = viewModelScope.launch {
             val result = loader()
             if (!isActive) return@launch
-            result.onSuccess { rows = it }.onFailure { error = it.message }
+            result.onSuccess { rows = it }.onFailure { error = it.message ?: "稍后再看加载失败" }
             loading = false
         }
     }
@@ -144,7 +153,7 @@ class ListViewModel(private val loader: suspend () -> Result<List<VideoItem>>) :
     }
 
     fun deleteAll(remote: suspend () -> Result<Unit>) {
-        if (clearing) return
+        if (clearing || pending.isNotEmpty()) return
         loadJob?.cancel()
         loading = false
         clearing = true
@@ -558,6 +567,7 @@ fun FavVideosRoute(
     val vm = app.ailiaili.core.designsystem.accountViewModel(key = "fav-$mediaId") { FavoriteVideosViewModel(mediaId) }
     val settings by AppGraph.repo.settings.collectAsState()
     app.ailiaili.core.designsystem.RegisterPageRefresh { vm.load() }
+    val matchesQuery = vm.query.trim() == vm.appliedQuery
     var editing by remember(vm) { mutableStateOf(false) }
     var picked by remember(vm, vm.page, vm.query) { mutableStateOf(setOf<String>()) }
     var queueJob by remember(vm) { mutableStateOf<Job?>(null) }
@@ -573,7 +583,7 @@ fun FavVideosRoute(
             }
             if (queueJob?.isActive == true) {
                 AliStageIconButton(Icons.Filled.Close, "取消准备播放", { queueJob?.cancel(); queueJob = null })
-            } else if (vm.items.isNotEmpty() && !editing && !vm.loading) {
+            } else if (matchesQuery && vm.items.isNotEmpty() && !editing && !vm.loading) {
                 AliStageIconButton(
                     Icons.Filled.PlayArrow, if (vm.query.isBlank()) "播放全部" else "播放搜索结果",
                     {
@@ -589,7 +599,7 @@ fun FavVideosRoute(
                 )
             }
             AliStageIconButton(
-                androidx.compose.material.icons.Icons.Filled.Refresh, "刷新", { vm.load() }, enabled = !vm.loading,
+                androidx.compose.material.icons.Icons.Filled.Refresh, "刷新", { vm.load() }, enabled = !vm.loading && !vm.mutating,
             )
         }
     }) { padding ->
@@ -606,13 +616,15 @@ fun FavVideosRoute(
                 accessibilityLabel = "搜索整个收藏夹",
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
             )
-            val shown = app.ailiaili.core.designsystem.rememberFilteredVideos(vm.items)
+            val shown = app.ailiaili.core.designsystem.rememberFilteredVideos(if (matchesQuery) vm.items else emptyList())
             EditBar(
                 editing = editing,
                 items = shown,
                 picked = picked,
-                canDelete = !vm.mutating && !vm.loading,
+                canDelete = matchesQuery && !vm.mutating && !vm.loading,
                 onEdit = {
+                    queueJob?.cancel()
+                    queueJob = null
                     editing = !editing
                     if (!editing) picked = emptySet()
                 },
@@ -622,12 +634,18 @@ fun FavVideosRoute(
                     vm.remove(aids) { picked = emptySet() }
                 },
             )
+            if (matchesQuery && vm.items.isNotEmpty() && vm.error != null) {
+                Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("第 ${vm.requestedPage} 页加载失败", Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+                    TextButton(onClick = { vm.load(vm.requestedPage) }) { Text("重试") }
+                }
+            }
             Box(Modifier.weight(1f).fillMaxWidth()) {
                 key(vm.page, vm.appliedQuery) {
                     LoadBox(
-                        vm.loading, vm.error, vm.items.isEmpty(),
+                        vm.loading, vm.error, vm.items.isEmpty() || !matchesQuery,
                         if (vm.query.isBlank()) "这个收藏夹是空的" else "没有匹配的视频",
-                        { vm.load() },
+                        { vm.load(vm.requestedPage) },
                     ) {
                         if (shown.isEmpty()) {
                             FilteredEmptyState(manageFilters)
@@ -704,27 +722,14 @@ fun FavVideosRoute(
                     }
                 }
             }
-            if (vm.page > 1 || vm.hasMore || vm.totalPages > 1) {
-                Row(
-                    Modifier.fillMaxWidth().padding(horizontal = 8.dp),
-                    horizontalArrangement = Arrangement.Center,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    val ready = !vm.loading && !vm.mutating
-                    TextButton(onClick = { vm.load(1) }, enabled = ready && vm.page > 1) { Text("首页") }
-                    TextButton(onClick = { vm.load(vm.page - 1) }, enabled = ready && vm.page > 1) { Text("上一页") }
-                    Text(if (vm.totalPages > 0) "${vm.page} / ${vm.totalPages}" else "第 ${vm.page} 页")
-                    TextButton(onClick = { vm.load(vm.page + 1) }, enabled = ready && vm.hasMore) { Text("下一页") }
-                    if (vm.totalPages > 1) {
-                        TextButton(onClick = { vm.load(vm.totalPages) }, enabled = ready && vm.page < vm.totalPages) { Text("末页") }
-                    }
-                }
+            if (matchesQuery && (vm.page > 1 || vm.hasMore || vm.totalPages > 1)) {
+                FavoritePageNavigation(vm.page, vm.totalPages, vm.hasMore, !vm.loading && !vm.mutating) { vm.load(it) }
             }
         }
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
 fun WatchLaterRoute(
     onBack: () -> Unit,
@@ -732,6 +737,7 @@ fun WatchLaterRoute(
     onAuthor: (VideoItem) -> Unit,
     onLogin: () -> Unit,
     onPlayAll: (List<VideoItem>) -> Unit = {},
+    visible: Boolean = true,
 ) {
     val manageFilters = rememberContentFilterEditor()
     val session by AppGraph.repo.session.collectAsState()
@@ -740,20 +746,52 @@ fun WatchLaterRoute(
         return
     }
     val vm = app.ailiaili.core.designsystem.accountViewModel(key = "later") { ListViewModel { AppGraph.repo.watchLater() } }
+    LaunchedEffect(vm, visible) { if (visible) vm.onEnter() }
     app.ailiaili.core.designsystem.RegisterPageRefresh(vm::reload)
-    var editing by remember { mutableStateOf(false) }
-    var picked by remember { mutableStateOf(setOf<String>()) }
-    var confirmClear by remember { mutableStateOf(false) }
+    var editing by remember(vm) { mutableStateOf(false) }
+    var picked by remember(vm) { mutableStateOf(emptySet<String>()) }
+    var confirmClear by remember(vm) { mutableStateOf(false) }
+    var searching by rememberSaveable(session.accountKey) { mutableStateOf(false) }
+    var query by rememberSaveable(session.accountKey) { mutableStateOf("") }
+    val available = app.ailiaili.core.designsystem.rememberFilteredVideos(vm.items)
+    val unfilteredList = key(session.accountKey) { rememberLazyListState() }
+    val keyword = query.trim()
+    val shown = remember(available, keyword) {
+        if (keyword.isEmpty()) available else available.filter {
+            it.title.contains(keyword, true) || it.author.contains(keyword, true) || it.bvid.contains(keyword, true)
+        }
+    }
+    fun closeSearch() {
+        query = ""
+        searching = false
+    }
+    fun finishEditing() {
+        editing = false
+        picked = emptySet()
+    }
+    fun back() {
+        when {
+            editing -> finishEditing()
+            searching -> closeSearch()
+            else -> onBack()
+        }
+    }
+    fun remove(item: VideoItem) {
+        vm.delete(item) {
+            if (item.aid > 0) AppGraph.repo.removeWatchLater(item.aid)
+            else Result.failure(IllegalStateException("这条内容不能移出"))
+        }
+    }
+    BackHandler(enabled = visible && (editing || searching), onBack = ::back)
     if (confirmClear) {
         AliStageDialog(
             onDismissRequest = { confirmClear = false },
             title = { Text("清空稍后再看") },
-            text = { Text("会删掉账号里的整个列表，而且不能撤销。") },
+            text = { Text("将从账号中移除所有稍后再看视频，此操作无法撤销。") },
             confirmButton = {
                 TextButton(onClick = {
                     confirmClear = false
-                    editing = false
-                    picked = emptySet()
+                    finishEditing()
                     vm.deleteAll { AppGraph.repo.clearWatchLater() }
                 }) { Text("清空") }
             },
@@ -761,110 +799,89 @@ fun WatchLaterRoute(
         )
     }
     Scaffold(topBar = {
-        BackTitle("稍后再看", onBack) {
-            if (vm.items.isNotEmpty() && !editing) {
-                AliStageIconButton(
-                    androidx.compose.material.icons.Icons.Filled.PlayArrow, "播放全部",
-                    { onPlayAll(vm.items) },
-                )
+        BackTitle("稍后再看", ::back) {
+            if (!editing && (available.isNotEmpty() || searching)) {
+                AliStageIconButton(Icons.Filled.Search, if (searching) "收起搜索" else "搜索稍后再看",
+                    { if (searching) closeSearch() else searching = true }, selected = searching)
             }
-            AliStageIconButton(
-                androidx.compose.material.icons.Icons.Filled.Refresh, "刷新", vm::reload, enabled = !vm.loading,
-            )
+            AliStageIconButton(Icons.Filled.Refresh, "刷新", vm::reload, enabled = !vm.loading && !vm.clearing && !vm.removing)
         }
     }) { padding ->
         AliStageBody(Modifier.padding(padding)) {
-            val shown = app.ailiaili.core.designsystem.rememberFilteredVideos(vm.items)
-            EditBar(
-                editing = editing,
-                items = shown,
-                picked = picked,
-                onEdit = {
-                    editing = !editing
-                    if (!editing) picked = emptySet()
-                },
+            if (searching) BiliSearchField(
+                value = query, onValueChange = { query = it }, onSearch = null,
+                placeholder = "搜索标题、UP 主或 BV 号", accessibilityLabel = "搜索稍后再看",
+                autoFocus = true, modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+            )
+            if (editing || shown.isNotEmpty()) EditBar(
+                editing = editing, items = shown, picked = picked,
+                onEdit = { if (editing) finishEditing() else editing = true },
                 onSelect = { picked = it },
                 onDelete = {
-                    shown.filter { it.stableKey in picked }.forEach { item ->
-                        vm.delete(item) {
-                            if (item.aid > 0) AppGraph.repo.removeWatchLater(item.aid)
-                            else Result.failure(IllegalStateException("这条内容不能移出"))
-                        }
-                    }
+                    shown.filter { it.stableKey in picked }.forEach(::remove)
                     picked = emptySet()
                 },
-                onClear = { confirmClear = true },
+                onClear = if (keyword.isEmpty() && !ContentFilter.active && !vm.removing && !vm.clearing) {
+                    { confirmClear = true }
+                } else null,
+                play = {
+                    BiliAssistChip(
+                        label = if (keyword.isEmpty()) "播放全部" else "播放搜索结果",
+                        onClick = { onPlayAll(shown) },
+                        leadingIcon = { Icon(Icons.Filled.PlayArrow, null, Modifier.size(18.dp)) },
+                    )
+                },
             )
-            LoadBox(vm.loading, vm.error, vm.items.isEmpty(), "稍后再看是空的", vm::reload) {
-                if (shown.isEmpty() && ContentFilter.active) {
-                    FilteredEmptyState(manageFilters)
-                } else {
-                    val laterState = androidx.compose.foundation.lazy.rememberLazyListState()
-                    LazyColumn(
-                        state = laterState,
-                        modifier = Modifier.smoothWheelScroll(laterState, app.ailiaili.core.designsystem.LocalWheelSpeed.current),
-                        contentPadding = PaddingValues(vertical = 4.dp),
-                    ) {
-                    items(shown, key = { it.stableKey }) { item ->
-                        val toggle = {
-                            picked = if (item.stableKey in picked) picked - item.stableKey else picked + item.stableKey
-                        }
-                        VideoListRow(
-                            title = item.title,
-                            cover = item.cover,
-                            author = item.author,
-                            ownerMid = item.ownerMid,
-                            aid = item.aid,
-                            extraMenuItems = { close ->
-                                androidx.compose.material3.DropdownMenuItem(
-                                    text = { Text("移出稍后再看") },
-                                    onClick = {
-                                        close()
-                                        vm.delete(item) {
-                                            if (item.aid > 0) AppGraph.repo.removeWatchLater(item.aid)
-                                            else Result.failure(IllegalStateException("这条内容不能移出"))
-                                        }
+            if (vm.error != null && vm.items.isNotEmpty()) {
+                TextButton(onClick = vm::reload) { Text("刷新失败，点此重试") }
+            }
+            LoadBox(vm.loading || vm.clearing || (vm.removing && vm.items.isEmpty()), vm.error,
+                vm.items.isEmpty(), "稍后再看是空的", vm::reload) {
+                when {
+                    available.isEmpty() -> FilteredEmptyState(manageFilters)
+                    shown.isEmpty() -> BiliEmptyState("没有匹配的视频", modifier = Modifier.fillMaxSize(),
+                        action = { TextButton(onClick = { query = "" }) { Text("清除搜索") } })
+                    else -> androidx.compose.runtime.key(keyword) {
+                        val list = if (keyword.isEmpty()) unfilteredList else rememberLazyListState()
+                        LazyColumn(state = list, modifier = Modifier.fillMaxSize()
+                            .smoothWheelScroll(list, app.ailiaili.core.designsystem.LocalWheelSpeed.current),
+                            contentPadding = PaddingValues(vertical = 4.dp)) {
+                            items(shown, key = { it.stableKey }) { item ->
+                                val toggle = {
+                                    picked = if (item.stableKey in picked) picked - item.stableKey else picked + item.stableKey
+                                }
+                                val progress = item.historyProgress()?.takeIf { item.historyProgressSec != 0 }
+                                VideoListRow(
+                                    title = item.title, cover = item.cover, author = item.author, ownerMid = item.ownerMid,
+                                    badge = item.durationText, checked = if (editing) item.stableKey in picked else null,
+                                    coverWidth = 100.dp, coverProgress = progress?.fraction,
+                                    onClick = { if (editing) toggle() else onVideo(item) },
+                                    onLongClick = {
+                                        editing = true
+                                        toggle()
+                                    },
+                                    extraMenuItems = { close ->
+                                        androidx.compose.material3.DropdownMenuItem(
+                                            text = { Text("移出稍后再看") },
+                                            onClick = {
+                                                close()
+                                                remove(item)
+                                            },
+                                        )
+                                    },
+                                    modifier = Modifier.withItemMotion { animateItem() },
+                                    meta = {
+                                        val metadata = listOfNotNull(item.author.takeIf(String::isNotBlank), progress?.label)
+                                        if (metadata.isNotEmpty()) Text(metadata.joinToString(" · "),
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            style = MaterialTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                    },
+                                    trailing = if (editing) null else {
+                                        { AliStageIconButton(Icons.Filled.Close, "移出稍后再看：${item.title}", { remove(item) }) }
                                     },
                                 )
-                            },
-                            badge = item.durationText,
-                            checked = if (editing) item.stableKey in picked else null,
-                            coverWidth = 104.dp,
-                            panel = true,
-                            onClick = { if (editing) toggle() else onVideo(item) },
-                            onLongClick = {
-                                if (!editing) editing = true
-                                toggle()
-                            },
-                            modifier = Modifier.withItemMotion { animateItem() },
-                            meta = {
-                                MetaRow(
-                                    items = listOfNotNull(
-                                        item.author.takeIf { it.isNotBlank() }?.let {
-                                            MetaSpec(Icons.Filled.Person, it, MetricTone.Neutral)
-                                        },
-                                    ),
-                                    maxItems = 1,
-                                )
-                            },
-                            trailing = if (editing) null else {
-                                {
-                                    IconButton(onClick = {
-                                        vm.delete(item) {
-                                            if (item.aid > 0) AppGraph.repo.removeWatchLater(item.aid)
-                                            else Result.failure(IllegalStateException("这条内容不能移出"))
-                                        }
-                                    }) {
-                                        Icon(
-                                            Icons.Filled.Close,
-                                            contentDescription = "移除",
-                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        )
-                                    }
-                                }
-                            },
-                        )
-                    }
+                            }
+                        }
                     }
                 }
             }
@@ -883,6 +900,7 @@ private fun EditBar(
     onSelect: (Set<String>) -> Unit,
     onDelete: () -> Unit,
     onClear: (() -> Unit)? = null,
+    play: (@Composable () -> Unit)? = null,
 ) {
     FlowRow(
         Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp),
@@ -890,6 +908,7 @@ private fun EditBar(
         verticalArrangement = Arrangement.spacedBy(2.dp),
         itemVerticalAlignment = Alignment.CenterVertically,
     ) {
+        if (!editing) play?.invoke()
         BiliFilterChip(
             selected = editing,
             onClick = onEdit,

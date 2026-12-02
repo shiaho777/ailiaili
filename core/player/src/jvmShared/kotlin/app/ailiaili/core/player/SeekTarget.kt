@@ -7,4 +7,4 @@ fun playbackSeekTarget(positionMs: Long, durationMs: Long): Long {
 }
 
 fun playbackResumePosition(positionMs: Long, durationMs: Long): Long =
-    positionMs.takeIf { it in 5_000 until (durationMs - 15_000).coerceAtLeast(5_000) } ?: 0L
+    app.ailiaili.core.model.playbackResumePosition(positionMs, durationMs)

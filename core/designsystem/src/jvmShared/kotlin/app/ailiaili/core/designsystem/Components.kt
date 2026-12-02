@@ -83,7 +83,7 @@ inline fun <reified VM : ViewModel> accountViewModel(
     key: String,
     noinline create: () -> VM,
 ): VM {
-    val uid = app.ailiaili.core.data.AppGraph.repo.session.collectAsState().value.dedeUserId.orEmpty()
+    val uid = app.ailiaili.core.data.AppGraph.repo.session.collectAsState().value.accountKey.orEmpty()
     return viewModel(key = "$key@$uid") { create() }
 }
 
@@ -281,7 +281,7 @@ fun VideoCard(
             }
             if (!item.isLive && item.aid > 0) {
                 DropdownMenuItem(
-                    text = { Text(if (QuickActions.inLater(item)) "已在稍后再看" else "稍后再看") },
+                    text = { Text(if (item.aid in LocalWatchLaterAids.current) "已在稍后再看" else "稍后再看") },
                     onClick = {
                         menuOpen = false
                         QuickActions.addWatchLater(item)
@@ -334,7 +334,7 @@ private val CoverScrim = Brush.verticalGradient(
 
 @Composable
 private fun VideoCover(item: VideoItem) {
-    val later = QuickActions.inLater(item)
+    val later = item.aid in LocalWatchLaterAids.current
     val compactStats = LocalWindowForm.current.widthClass == WidthClass.Compact ||
         LocalDensity.current.fontScale > 1.15f
     var hovered by remember(item.stableKey) { mutableStateOf(false) }

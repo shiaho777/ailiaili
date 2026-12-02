@@ -1,89 +1,152 @@
 package app.ailiaili.feature.search
 
-import app.ailiaili.core.designsystem.withItemMotion
-import androidx.compose.animation.animateContentSize
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.size
-import androidx.compose.material3.Icon
-import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.ui.graphics.Brush
-import app.ailiaili.core.model.cdnThumb
-import app.ailiaili.core.designsystem.BiliPrimaryButton
-import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.SwapVert
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.filled.FormatListNumbered
+import androidx.compose.material3.DropdownMenuItem
+import app.ailiaili.core.designsystem.AliStageIconButton
+import app.ailiaili.core.designsystem.AliStageMenu
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.ailiaili.core.data.AppGraph
+import app.ailiaili.core.data.PlaybackMark
 import app.ailiaili.core.designsystem.AliStageBody
-import app.ailiaili.core.designsystem.AliStagePageHeader
 import app.ailiaili.core.designsystem.AliStageNotice
-import app.ailiaili.core.designsystem.smoothWheelScroll
-import app.ailiaili.core.designsystem.BiliBadge
-import app.ailiaili.core.designsystem.BiliBadgeStyle
+import app.ailiaili.core.designsystem.AliStagePageHeader
+import app.ailiaili.core.designsystem.BiliFilterChip
 import app.ailiaili.core.designsystem.BiliSectionTitle
 import app.ailiaili.core.designsystem.LoadBox
-import app.ailiaili.core.designsystem.MetaRow
-import app.ailiaili.core.designsystem.MetaSpec
-import app.ailiaili.core.designsystem.MetricTone
+import app.ailiaili.core.designsystem.LocalWheelSpeed
+import app.ailiaili.core.designsystem.QuickActions
+import app.ailiaili.core.designsystem.RegisterPageRefresh
 import app.ailiaili.core.designsystem.VideoListRow
-import app.ailiaili.core.designsystem.appViewModel
+import app.ailiaili.core.designsystem.accountViewModel
+import app.ailiaili.core.designsystem.smoothWheelScroll
+import app.ailiaili.core.designsystem.withItemMotion
 import app.ailiaili.core.model.BangumiDetail
 import app.ailiaili.core.model.BangumiEpisode
+import app.ailiaili.core.model.formatClock
 import app.ailiaili.core.model.formatSeconds
-import coil3.compose.AsyncImage
+import app.ailiaili.core.model.playbackResumePosition
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 class SeasonViewModel(private val seasonId: Long) : ViewModel() {
     var detail by mutableStateOf<BangumiDetail?>(null)
-    var loading by mutableStateOf(true)
+        private set
+    var loading by mutableStateOf(false)
+        private set
     var error by mutableStateOf<String?>(null)
+        private set
+    var followed by mutableStateOf<Boolean?>(null)
+        private set
+    var followError by mutableStateOf(false)
+        private set
+    var updating by mutableStateOf(false)
+        private set
+    private var followLookup: Job? = null
+    private val owner = AppGraph.repo.session.value.accountKey
 
     init { reload() }
 
     fun reload() {
+        if (loading || updating) return
         loading = true
         error = null
         viewModelScope.launch {
-            AppGraph.repo.bangumiDetail(seasonId)
-                .onSuccess { detail = it }
-                .onFailure { error = it.message }
+            AppGraph.repo.bangumiDetail(seasonId).onSuccess {
+                if (AppGraph.repo.session.value.accountKey != owner) return@onSuccess
+                followLookup?.cancel()
+                detail = it
+                followed = it.followed
+                followError = false
+                if (followed == null && AppGraph.repo.session.value.loggedIn) lookupFollow()
+            }.onFailure { error = it.message ?: "选集加载失败" }
             loading = false
         }
     }
+
+    fun lookupFollow() {
+        val type = detail?.followType ?: return
+        followLookup?.cancel()
+        followError = false
+        followLookup = viewModelScope.launch {
+            val result = AppGraph.repo.bangumiFollowed(seasonId, type)
+            if (!isActive || AppGraph.repo.session.value.accountKey != owner) return@launch
+            result.onSuccess { followed = it }.onFailure { followError = true }
+        }
+    }
+
+    fun toggleFollow() {
+        val next = followed?.not() ?: return
+        if (loading || updating || AppGraph.repo.session.value.accountKey != owner) return
+        updating = true
+        viewModelScope.launch {
+            val result = AppGraph.repo.setBangumiFollow(seasonId, next)
+            if (AppGraph.repo.session.value.accountKey == owner) {
+                result.onSuccess { followed = next }.onFailure { QuickActions.showToast(it.message ?: "操作失败") }
+            }
+            updating = false
+        }
+    }
 }
+
+private data class SeasonPlayback(val episode: BangumiEpisode, val label: String)
+
+private fun chooseSeasonPlayback(episodes: List<BangumiEpisode>, marks: Map<BangumiEpisode, PlaybackMark>): SeasonPlayback? {
+    val first = episodes.firstOrNull() ?: return null
+    val last = marks.maxByOrNull { it.value.updatedAt } ?: return SeasonPlayback(first, "播放 · ${first.episodeLabel}")
+    val episode = last.key
+    val duration = episode.durationSec * 1000L
+    if (duration <= 0 || playbackResumePosition(last.value.positionMs, duration) > 0) {
+        return SeasonPlayback(episode, "继续观看 · ${episode.episodeLabel}")
+    }
+    val next = episodes.getOrNull(episodes.indexOf(episode) + 1)
+    return if (next == null) SeasonPlayback(episode, "重播 · ${episode.episodeLabel}")
+    else SeasonPlayback(next, "接着看 · ${next.episodeLabel}")
+}
+
+private val BangumiEpisode.episodeLabel: String
+    get() = when {
+        title.isBlank() -> longTitle.ifBlank { "本集" }
+        title.toDoubleOrNull() != null -> "第 ${title} 集"
+        else -> title
+    }
 
 @Composable
 fun SeasonRoute(
@@ -92,138 +155,123 @@ fun SeasonRoute(
     onBack: () -> Unit,
     onPlay: (BangumiEpisode, String, List<BangumiEpisode>) -> Unit,
     onLogin: () -> Unit = {},
-    vm: SeasonViewModel = appViewModel(key = "season-$seasonId") { SeasonViewModel(seasonId) },
+    visible: Boolean = true,
+    vm: SeasonViewModel = accountViewModel(key = "season-$seasonId") { SeasonViewModel(seasonId) },
 ) {
-    app.ailiaili.core.designsystem.RegisterPageRefresh(vm::reload)
+    RegisterPageRefresh(vm::reload)
     val detail = vm.detail
-    val episodes = detail?.episodes.orEmpty()
     val session by AppGraph.repo.session.collectAsState()
-    val uid = session.dedeUserId
-    val scope = rememberCoroutineScope()
-    var followed by remember(uid, seasonId) { mutableStateOf<Boolean?>(null) }
-    var updating by remember(uid, seasonId) { mutableStateOf(false) }
-    var retry by remember(uid, seasonId) { mutableStateOf(0) }
-    var followError by remember(uid, seasonId) { mutableStateOf(false) }
-    val followType = detail?.followType
-    LaunchedEffect(uid, followType, retry) {
-        if (!session.loggedIn || followType == null) return@LaunchedEffect
-        followError = false
-        AppGraph.repo.bangumiFollowed(seasonId, followType)
-            .onSuccess { followed = it }
-            .onFailure { followError = true }
-    }
-    Scaffold(
-        topBar = {
-            AliStagePageHeader(detail?.title?.ifBlank { title } ?: title, onBack = onBack) {
-                if (detail != null) {
-                    val label = if (followType == 2) "追剧" else "追番"
-                    TextButton(
-                        onClick = {
-                            val known = followed
-                            when {
-                                !session.loggedIn -> onLogin()
-                                followError -> retry++
-                                known != null && !updating -> {
-                                    updating = true
-                                    scope.launch {
-                                        AppGraph.repo.setBangumiFollow(seasonId, !known)
-                                            .onSuccess { if (AppGraph.repo.session.value.dedeUserId == uid) followed = !known }
-                                            .onFailure { app.ailiaili.core.designsystem.QuickActions.showToast(it.message ?: "操作失败") }
-                                        updating = false
-                                    }
-                                }
-                            }
-                        },
-                        enabled = !updating && (!session.loggedIn || followed != null || followError),
-                    ) {
+    Scaffold(topBar = {
+        AliStagePageHeader(detail?.title?.ifBlank { title } ?: title, onBack = onBack) {
+            if (detail != null) {
+                val action = if (detail.followType == 2) "追剧" else "追番"
+                var menu by remember(vm) { mutableStateOf(false) }
+                Box {
+                    val knownFollow = session.loggedIn && vm.followed == true
+                    val enabled = !vm.updating && (!session.loggedIn || !vm.loading && (vm.followed != null || vm.followError))
+                    TextButton(enabled = enabled, onClick = {
+                        when {
+                            !session.loggedIn -> onLogin()
+                            vm.followError -> vm.lookupFollow()
+                            knownFollow -> menu = true
+                            else -> vm.toggleFollow()
+                        }
+                    }) {
+                        if (knownFollow) Icon(Icons.Filled.Check, null, Modifier.size(16.dp))
                         Text(when {
-                            followError -> "重试${label}状态"
-                            updating || session.loggedIn && followed == null -> "$label…"
-                            followed == true -> "取消$label"
-                            else -> label
+                            !session.loggedIn -> action
+                            vm.updating -> "更新中…"
+                            vm.followError -> "重试追看状态"
+                            knownFollow -> "已$action"
+                            vm.followed == false -> action
+                            else -> "查询中…"
                         })
+                    }
+                    AliStageMenu(menu && knownFollow, onDismissRequest = { menu = false }) {
+                        DropdownMenuItem(
+                            text = { Text("取消$action") },
+                            onClick = {
+                                menu = false
+                                if (vm.followed == true) vm.toggleFollow()
+                            },
+                        )
                     }
                 }
             }
-        },
-    ) { padding ->
+        }
+    }) { padding ->
         AliStageBody(Modifier.padding(padding), maxWidth = 960.dp) {
-            LoadBox(
-                vm.loading,
-                vm.error,
-                detail == null,
-                "暂无选集",
-                vm::reload,
-            ) {
-                val shown = detail ?: return@LoadBox
-                val seasonState = androidx.compose.foundation.lazy.rememberLazyListState()
-                LazyColumn(
-                    Modifier.fillMaxSize().smoothWheelScroll(seasonState, app.ailiaili.core.designsystem.LocalWheelSpeed.current),
-                    state = seasonState,
-                    contentPadding = PaddingValues(bottom = 24.dp),
-                ) {
+            if (detail != null && vm.error != null) TextButton(onClick = vm::reload) { Text("刷新失败，点此重试") }
+            LoadBox(vm.loading, vm.error, detail == null, "暂无选集", vm::reload) {
+                if (detail == null) return@LoadBox
+                val episodes = detail.episodes
+                val memory = AppGraph.playbackMemory
+                val revision = if (visible) memory.positionsRevision.collectAsState().value else -1L
+                val marks = remember(episodes, revision) { memory.episodePositions(episodes) }
+                val playback = remember(episodes, marks) { chooseSeasonPlayback(episodes, marks) }
+                var reversed by rememberSaveable(seasonId) { mutableStateOf(false) }
+                val ordered = remember(episodes, reversed) { if (reversed) episodes.asReversed() else episodes }
+                val state = rememberLazyListState()
+                val reducedMotion = app.ailiaili.core.designsystem.LocalAliReducedMotion.current
+                val scope = rememberCoroutineScope()
+                var episodeHeaderHeight by remember { mutableIntStateOf(0) }
+                LazyColumn(Modifier.fillMaxSize().smoothWheelScroll(state, LocalWheelSpeed.current), state = state,
+                    contentPadding = PaddingValues(bottom = 24.dp)) {
                     item(key = "header") {
-                        val first = episodes.firstOrNull()
-                        SeasonHeader(shown, onPlayFirst = first?.let { { onPlay(it, shown.title, episodes) } })
+                        SeasonHeader(detail, playback?.label.orEmpty(), playback?.let { { onPlay(it.episode, detail.title, episodes) } })
                     }
-                    if (episodes.isEmpty()) {
-                        item(key = "empty-episodes") { AliStageNotice("暂无选集", null, Icons.Filled.PlayArrow) }
-                    } else {
-                        stickyHeader(key = "episodes-title") {
-                            BiliSectionTitle(
-                                "选集 · ${episodes.size} 集",
-                                Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background).padding(horizontal = 16.dp),
-                            )
+                    if (episodes.isEmpty()) item(key = "empty") { AliStageNotice("暂无选集", null, Icons.Filled.PlayArrow) }
+                    else stickyHeader(key = "episodes") {
+                        Row(Modifier.fillMaxWidth().onSizeChanged { episodeHeaderHeight = it.height }
+                            .background(MaterialTheme.colorScheme.background).padding(horizontal = 16.dp),
+                            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                            BiliSectionTitle("选集 · ${episodes.size} 集")
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                if (episodes.size > 30) {
+                                    EpisodeJumpMenu(ordered, playback?.episode?.takeIf { marks.isNotEmpty() }) { index ->
+                                        scope.launch {
+                                            val item = index + 2
+                                            if (reducedMotion) state.scrollToItem(item, -episodeHeaderHeight)
+                                            else state.animateScrollToItem(item, -episodeHeaderHeight)
+                                        }
+                                    }
+                                }
+                                if (episodes.size > 1) BiliFilterChip(
+                                    selected = reversed, label = { Text(if (reversed) "倒序" else "正序") },
+                                    leadingIcon = { Icon(Icons.Filled.SwapVert, null, Modifier.size(16.dp)) },
+                                    onClick = {
+                                        reversed = !reversed
+                                        if (state.firstVisibleItemIndex > 0) state.requestScrollToItem(1)
+                                    },
+                                )
+                            }
                         }
                     }
-                    itemsIndexed(
-                        shown.episodes,
-                        key = { _, ep -> "${ep.epId}-${ep.bvid}-${ep.cid}" },
-                    ) { index, ep ->
-                        val latest = index == shown.episodes.lastIndex
+                    items(ordered, key = { "${it.epId}-${it.bvid}-${it.cid}" }) { ep ->
+                        val mark = marks[ep]
+                        val duration = ep.durationSec * 1000L
+                        val progress = mark?.takeIf { duration > 0 }?.let { (it.positionMs.toFloat() / duration).coerceIn(0f, 1f) }
+                        val label = ep.episodeLabel
                         VideoListRow(
-                            // title 常常只是集号，长标题才是真正的标题；没有长标题时回退。
-                            title = ep.longTitle.ifBlank { ep.title },
+                            title = ep.longTitle.ifBlank { label },
                             cover = ep.cover,
-                            onClick = { onPlay(ep, shown.title, shown.episodes) },
-                            modifier = Modifier.withItemMotion { animateItem() }.padding(horizontal = 8.dp),
-                            coverWidth = 96.dp,
-                            coverPlaceholder = false,
-                            panel = false,
-                            leading = {
-                                Text(
-                                    "${index + 1}",
-                                    modifier = Modifier.width(24.dp),
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    style = MaterialTheme.typography.labelLarge,
-                                    fontWeight = FontWeight.Medium,
+                            onClick = { onPlay(ep, detail.title, episodes) },
+                            modifier = Modifier.withItemMotion { animateItem() }.padding(horizontal = 4.dp),
+                            coverWidth = 88.dp, coverPlaceholder = false, panel = false, videoActions = false,
+                            selected = marks.isNotEmpty() && playback?.episode == ep,
+                            coverProgress = progress,
+                            badge = if (ep.durationSec > 0) formatSeconds(ep.durationSec) else "",
+                            meta = {
+                                val parts = listOfNotNull(
+                                    label.takeIf { ep.longTitle.isNotBlank() && label != ep.longTitle },
+                                    formatSeconds(ep.durationSec).takeIf { ep.cover.isBlank() && ep.durationSec > 0 },
+                                    mark?.let {
+                                        if (progress == 1f) "已看完" else "已看 ${formatClock(it.positionMs)}"
+                                    },
+                                    "最新".takeIf { ep.epId > 0 && ep.epId == detail.latestEpisodeId },
                                 )
-                            },
-                            meta = if (ep.durationSec > 0) {
-                                {
-                                    MetaRow(
-                                        items = listOf(
-                                            MetaSpec(
-                                                Icons.Filled.Schedule,
-                                                formatSeconds(ep.durationSec),
-                                                MetricTone.Neutral,
-                                            ),
-                                        ),
-                                        maxItems = 1,
-                                    )
-                                }
-                            } else {
-                                null
-                            },
-                            trailing = if (latest) {
-                                {
-                                    BiliBadge(
-                                        text = "最新",
-                                        style = BiliBadgeStyle.Soft,
-                                    )
-                                }
-                            } else {
-                                null
+                                if (parts.isNotEmpty()) Text(parts.joinToString(" · "), style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
                             },
                         )
                     }
@@ -234,90 +282,28 @@ fun SeasonRoute(
 }
 
 @Composable
-private fun SeasonHeader(detail: BangumiDetail, onPlayFirst: (() -> Unit)?) {
-    var expanded by remember(detail.seasonId) { mutableStateOf(false) }
-    var overflow by remember(detail.seasonId) { mutableStateOf(false) }
-    val colors = MaterialTheme.colorScheme
-    val backdrop = colors.surfaceContainerLow
-    Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)
-        .clip(MaterialTheme.shapes.large).background(backdrop)) {
-        if (detail.cover.isNotBlank()) {
-            AsyncImage(
-                model = cdnThumb(detail.cover, 360),
-                contentDescription = null,
-                modifier = Modifier.matchParentSize(),
-                alpha = .28f,
-                alignment = Alignment.CenterEnd,
-                contentScale = ContentScale.Crop,
+private fun EpisodeJumpMenu(ordered: List<BangumiEpisode>, resume: BangumiEpisode?, onJump: (Int) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        AliStageIconButton(Icons.Filled.FormatListNumbered, "快速定位选集", { open = true })
+        AliStageMenu(open, onDismissRequest = { open = false }) {
+            val index = resume?.let(ordered::indexOf) ?: -1
+            if (index >= 0) DropdownMenuItem(
+                text = { Text("定位续看 · ${ordered[index].episodeLabel}") },
+                onClick = {
+                    open = false
+                    onJump(index)
+                },
             )
-            Box(Modifier.matchParentSize().drawWithCache {
-                val veil = Brush.horizontalGradient(
-                    0f to backdrop,
-                    .45f to backdrop.copy(alpha = .92f),
-                    1f to backdrop.copy(alpha = .36f),
+            for (start in ordered.indices step 30) {
+                val end = (start + 29).coerceAtMost(ordered.lastIndex)
+                DropdownMenuItem(
+                    text = { Text(if (end == start) ordered[start].episodeLabel else "${ordered[start].episodeLabel} – ${ordered[end].episodeLabel}") },
+                    onClick = {
+                        open = false
+                        onJump(start)
+                    },
                 )
-                onDrawBehind { drawRect(veil) }
-            })
-        }
-        Column(
-            Modifier.fillMaxWidth().padding(16.dp)
-                .animateContentSize(MaterialTheme.motionScheme.defaultSpatialSpec()),
-        ) {
-            Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                if (detail.cover.isNotBlank()) {
-                    AsyncImage(
-                        model = detail.cover,
-                        contentDescription = detail.title,
-                        modifier = Modifier
-                            .width(104.dp)
-                            .aspectRatio(3f / 4f)
-                            .clip(MaterialTheme.shapes.medium),
-                        contentScale = ContentScale.Crop,
-                    )
-                }
-                Column(
-                    Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Text(
-                        detail.title,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        style = MaterialTheme.typography.headlineSmall,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 3,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    val kind = if (detail.followType == 2) "影视" else "番剧"
-                    val episodeLabel = if (detail.episodes.isEmpty()) "暂无选集" else "${detail.episodes.size} 集"
-                    Text(
-                        "$kind · $episodeLabel",
-                        color = colors.onSurfaceVariant,
-                        style = MaterialTheme.typography.labelLarge,
-                    )
-                    if (onPlayFirst != null) {
-                        BiliPrimaryButton(onClick = onPlayFirst) {
-                            Icon(Icons.Filled.PlayArrow, null, Modifier.size(18.dp))
-                            Spacer(Modifier.width(5.dp))
-                            Text("播放第 1 集")
-                        }
-                    }
-                }
-            }
-            if (detail.evaluate.isNotBlank()) {
-                Text(
-                    detail.evaluate,
-                    Modifier.padding(top = 12.dp),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    style = MaterialTheme.typography.bodyMedium,
-                    maxLines = if (expanded) Int.MAX_VALUE else 3,
-                    overflow = TextOverflow.Ellipsis,
-                    onTextLayout = { if (!expanded) overflow = it.hasVisualOverflow },
-                )
-                if (overflow || expanded) {
-                    TextButton(onClick = { expanded = !expanded }, modifier = Modifier.align(Alignment.End)) {
-                        Text(if (expanded) "收起简介" else "展开简介")
-                    }
-                }
             }
         }
     }

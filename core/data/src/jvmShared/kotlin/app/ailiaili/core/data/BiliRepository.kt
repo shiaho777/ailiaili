@@ -32,6 +32,7 @@ import app.ailiaili.core.model.SpaceInfo
 import app.ailiaili.core.model.SponsorSegment
 import app.ailiaili.core.model.UserState
 import app.ailiaili.core.model.VideoDetail
+import app.ailiaili.core.model.WatchLaterMembership
 import app.ailiaili.core.model.VideoItem
 import app.ailiaili.core.model.VideoPage
 import app.ailiaili.core.model.VideoShot
@@ -71,6 +72,7 @@ interface BiliRepository {
     suspend fun feedDislike(goto: String, id: String): Result<Unit>
     suspend fun search(keyword: String, page: Int, kind: ContentKind = ContentKind.Video, order: String = ""): Result<SearchPage>
     suspend fun bangumiDetail(seasonId: Long): Result<BangumiDetail>
+    val followRevision: StateFlow<Long>
     suspend fun followedBangumi(page: Int, type: Int, fresh: Boolean = false): Result<ItemPage<BangumiItem>>
     suspend fun bangumiFollowed(seasonId: Long, type: Int): Result<Boolean>
     suspend fun setBangumiFollow(seasonId: Long, followed: Boolean): Result<Unit>
@@ -125,6 +127,7 @@ interface BiliRepository {
     suspend fun createFavFolder(title: String, privateFolder: Boolean): Result<FavFolder?>
     suspend fun deleteFavFolder(mediaId: Long): Result<Unit>
     suspend fun dealFavorite(aid: Long, add: Collection<Long>, remove: Collection<Long>): Result<Unit>
+    val watchLaterMembership: StateFlow<WatchLaterMembership>
     suspend fun watchLater(): Result<List<VideoItem>>
     suspend fun inWatchLater(aid: Long): Result<Boolean>
     suspend fun addWatchLater(aid: Long): Result<Unit>
@@ -202,6 +205,7 @@ class BiliRepositoryImpl(
     override suspend fun search(keyword: String, page: Int, kind: ContentKind, order: String) =
         client.search(keyword, page, kind, order)
     override suspend fun bangumiDetail(seasonId: Long) = client.bangumiDetail(seasonId)
+    override val followRevision get() = client.followRevision
     override suspend fun followedBangumi(page: Int, type: Int, fresh: Boolean) = client.followedBangumi(page, type, fresh)
     override suspend fun bangumiFollowed(seasonId: Long, type: Int) = client.bangumiFollowed(seasonId, type)
     override suspend fun setBangumiFollow(seasonId: Long, followed: Boolean) = client.setBangumiFollow(seasonId, followed)
@@ -269,6 +273,7 @@ class BiliRepositoryImpl(
     override suspend fun deleteFavFolder(mediaId: Long) = client.deleteFavFolder(mediaId)
     override suspend fun dealFavorite(aid: Long, add: Collection<Long>, remove: Collection<Long>) =
         client.dealFavorite(aid, add, remove)
+    override val watchLaterMembership get() = client.watchLaterMembership
     override suspend fun watchLater() = client.watchLater()
     override suspend fun inWatchLater(aid: Long) = client.inWatchLater(aid)
     override suspend fun addWatchLater(aid: Long) = client.addWatchLater(aid)

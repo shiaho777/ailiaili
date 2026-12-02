@@ -96,6 +96,7 @@ import app.ailiaili.core.designsystem.AliColors
 import app.ailiaili.core.designsystem.AliStageSeekBar
 import app.ailiaili.core.designsystem.AliStageIconButton
 import app.ailiaili.core.designsystem.LocalAliReducedMotion
+import app.ailiaili.core.designsystem.LocalWatchLaterAids
 import app.ailiaili.core.designsystem.QuickActions
 import app.ailiaili.core.model.VideoItem
 import app.ailiaili.core.model.PlayerScale
@@ -627,7 +628,7 @@ private fun FeedActionDock(
                 spacious = spacious,
             )
             FeedIconButton(Icons.AutoMirrored.Filled.Comment, "评论", onComments, caption = "评论", spacious = spacious)
-            val inLater = resolvedAid > 0 && resolvedAid in QuickActions.laterAids
+            val inLater = resolvedAid > 0 && resolvedAid in LocalWatchLaterAids.current
             FeedIconButton(
                 if (inLater) Icons.Filled.Bookmark else Icons.Filled.BookmarkBorder,
                 "稍后再看",

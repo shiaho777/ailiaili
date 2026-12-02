@@ -172,7 +172,7 @@ fun VideoListRow(
         AliStageMenu(expanded = hasMenu && menuOpen, onDismissRequest = { menuOpen = false }) {
             extraMenuItems?.invoke { menuOpen = false }
             if (videoActions && aid > 0) {
-                val inLater = aid in QuickActions.laterAids
+                val inLater = aid in LocalWatchLaterAids.current
                 DropdownMenuItem(
                     text = { Text(if (inLater) "已在稍后再看" else "稍后再看") },
                     onClick = {

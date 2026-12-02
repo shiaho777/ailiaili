@@ -54,6 +54,9 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.sync.withLock
+import app.ailiaili.core.model.WatchLaterMembership
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.MutableStateFlow
 
 object CdnStatus {
@@ -85,12 +88,14 @@ class BiliClient(
     /** 低频变化的只读接口短缓存；播放地址/动态/评论等实时接口绝不进这里。 */
     private val readCache = ShortTtlCache<String, String>()
     private val followedSeasons = ShortTtlCache<String, ItemPage<BangumiItem>>()
-    private val followRevision = java.util.concurrent.atomic.AtomicLong()
+    private val followChanges = MutableStateFlow(0L)
+    val followRevision = followChanges.asStateFlow()
     /** 私信设备号：同一进程保持稳定，与免登录指纹同一风控原则。 */
     private val msgDevId = randomHex(32)
-    private var laterAids: Set<Long>? = null
-    private var laterAt: Long = 0L
-    private var laterOwner: String? = null
+    private val laterLock = kotlinx.coroutines.sync.Mutex()
+    private val laterIndex = MutableStateFlow(WatchLaterMembership())
+    val watchLaterMembership = laterIndex.asStateFlow()
+    private var laterReadAt = 0L
 
     /**
      * 免登录 1080P 的“设备指纹”参数必须在一台设备/一个进程内保持稳定。
@@ -344,7 +349,7 @@ class BiliClient(
 
     suspend fun followedBangumi(page: Int, type: Int, fresh: Boolean = false): Result<ItemPage<BangumiItem>> = api {
         val uid = session().dedeUserId?.takeIf { session().loggedIn } ?: error("请先登录")
-        val cacheKey = "$uid:$type:$page:${followRevision.get()}"
+        val cacheKey = "$uid:$type:$page:${followRevision.value}"
         if (!fresh) followedSeasons.get(cacheKey)?.let { return@api it }
         val response = get(
             "https://api.bilibili.com/x/space/bangumi/follow/list",
@@ -385,7 +390,8 @@ class BiliClient(
         if (followed) "https://api.bilibili.com/pgc/web/follow/add" else "https://api.bilibili.com/pgc/web/follow/del",
         mapOf("season_id" to seasonId.toString()),
         referer = "https://www.bilibili.com/bangumi/play/ss$seasonId",
-    ).onSuccess { followRevision.incrementAndGet() }
+        account = session(),
+    ).onSuccess { followChanges.update { it + 1 } }
 
     private suspend fun mediaFt(keyword: String, page: Int): ItemPage<BangumiItem>? = runCatching {
         val resp = get(
@@ -1588,51 +1594,66 @@ class BiliClient(
         resp.scalar == 1L
     }
 
-    suspend fun inWatchLater(aid: Long): Result<Boolean> = api {
-        if (aid <= 0) error("参数不完整")
-        if (!session().loggedIn) error("未登录")
-        val now = epochMs()
-        // 缓存必须核对账号归属：换号后 60 秒内不能拿上个账号的集合判断。
-        val uid = session().dedeUserId.orEmpty()
-        val cached = laterAids?.takeIf { now - laterAt < 60_000 && laterOwner == uid }
-        val set = cached ?: watchLater().getOrElse { error(it.message ?: "查询稍后再看失败") }
-            .map { it.aid }
-            .filter { it > 0 }
-            .toSet()
-            .also {
-                laterAids = it
-                laterAt = now
-                laterOwner = uid
+    private suspend fun <T> withWatchLaterAccount(action: suspend (Session, String) -> T): Result<T> {
+        val account = session()
+        return api {
+            val owner = account.accountKey ?: error("稍后再看需要登录")
+            laterLock.withLock {
+                if (session().accountKey != owner) error("账号已切换")
+                action(account, owner)
             }
-        aid in set
+        }
     }
 
-    suspend fun watchLater(): Result<List<VideoItem>> = api {
-        if (!session().loggedIn) error("稍后再看需要登录")
-        val data = get(
-            "https://api.bilibili.com/x/v2/history/toview",
-            emptyMap(),
-            referer = "https://www.bilibili.com/watchlater/list",
-        ).data ?: error("稍后再看加载失败")
-        data.arr("list")?.objects().orEmpty().mapNotNull { parseVideo(it) }
+    private suspend fun loadWatchLater(account: Session, owner: String): List<VideoItem> {
+        val response = get(
+            "https://api.bilibili.com/x/v2/history/toview", emptyMap(),
+            referer = "https://www.bilibili.com/watchlater/list", requestSession = account,
+        )
+        if (response.code != 0) error(friendly(response.code, response.message ?: "稍后再看加载失败"))
+        val data = response.data ?: error("稍后再看加载失败")
+        val rows = data.arr("list")?.objects().orEmpty()
+        val videos = rows.mapNotNull { row ->
+            parseVideo(row)?.copy(historyProgressSec = row.optInt("progress", -2).takeIf { it >= -1 })
+        }.distinctBy { it.stableKey }
+        if (session().accountKey != owner) error("账号已切换")
+        val aids = rows.mapNotNull { row ->
+            val aid = row.lng("aid").takeIf { it > 0 } ?: row.lng("id")
+            aid.takeIf { it > 0 }
+        }.toSet()
+        laterIndex.value = WatchLaterMembership(owner, aids)
+        laterReadAt = epochMs()
+        return videos
     }
 
-    suspend fun addWatchLater(aid: Long): Result<Unit> = postOk(
-        "https://api.bilibili.com/x/v2/history/toview/add",
-        mapOf("aid" to aid.toString()),
-    ).also { if (it.isSuccess) dropLaterCache() }
+    suspend fun inWatchLater(aid: Long): Result<Boolean> = withWatchLaterAccount { account, owner ->
+        if (aid <= 0) error("参数不完整")
+        if (laterIndex.value.accountKey != owner || epochMs() - laterReadAt !in 0L until 60_000L) loadWatchLater(account, owner)
+        aid in laterIndex.value.aids
+    }
 
-    suspend fun removeWatchLater(aid: Long): Result<Unit> = postOk(
-        "https://api.bilibili.com/x/v2/history/toview/del",
-        mapOf("aid" to aid.toString()),
-        "https://www.bilibili.com/watchlater/list",
-    ).also { if (it.isSuccess) dropLaterCache() }
+    suspend fun watchLater(): Result<List<VideoItem>> = withWatchLaterAccount(::loadWatchLater)
 
-    suspend fun clearWatchLater(): Result<Unit> = postOk(
-        "https://api.bilibili.com/x/v2/history/toview/clear",
-        emptyMap(),
-        "https://www.bilibili.com/watchlater/list",
-    ).also { if (it.isSuccess) dropLaterCache() }
+    suspend fun addWatchLater(aid: Long) = changeWatchLater("add", aid)
+    suspend fun removeWatchLater(aid: Long) = changeWatchLater("del", aid)
+    suspend fun clearWatchLater() = changeWatchLater("clear", null)
+
+    private suspend fun changeWatchLater(action: String, aid: Long?) = withWatchLaterAccount { account, owner ->
+        val form = aid?.let { mapOf("aid" to it.toString()) }.orEmpty()
+        val (code, message) = postRaw("https://api.bilibili.com/x/v2/history/toview/$action", form,
+            "https://www.bilibili.com/watchlater/list", account)
+        if (code != 0) error(friendly(code, message ?: "稍后再看操作失败"))
+        if (session().accountKey != owner) error("账号已切换")
+        val previous = laterIndex.value
+        val aids = previous.aids.takeIf { previous.accountKey == owner }.orEmpty()
+        val updated = when {
+            aid == null -> emptySet()
+            action == "add" -> aids + aid
+            else -> aids - aid
+        }
+        if (previous.accountKey != owner) laterReadAt = 0
+        laterIndex.value = WatchLaterMembership(owner, updated)
+    }
 
     suspend fun batchRemoveFav(mediaId: Long, aids: Collection<Long>): Result<Unit> {
         val resources = aids.filter { it > 0 }.joinToString(",") { "$it:2" }
@@ -1642,11 +1663,6 @@ class BiliClient(
             mapOf("media_id" to mediaId.toString(), "resources" to resources),
             "https://space.bilibili.com/",
         )
-    }
-
-    private fun dropLaterCache() {
-        laterAids = null
-        laterAt = 0L
     }
 
     suspend fun messages(): Result<List<MsgSession>> = api {
@@ -2334,10 +2350,10 @@ class BiliClient(
         }
     }
 
-    private suspend fun postOk(url: String, form: Map<String, String>, referer: String = REFERER): Result<Unit> =
+    private suspend fun postOk(url: String, form: Map<String, String>, referer: String = REFERER, account: Session = session()): Result<Unit> =
         withContext(ioDispatcher) {
             runCatching {
-                val (code, msg) = postRaw(url, form, referer)
+                val (code, msg) = postRaw(url, form, referer, account)
                 if (code != 0) error(friendly(code, msg ?: "操作失败"))
             }
         }

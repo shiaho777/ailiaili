@@ -1,5 +1,6 @@
 package app.ailiaili.core.designsystem
 
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
@@ -15,32 +16,15 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 
+val LocalWatchLaterAids = compositionLocalOf<Set<Long>> { emptySet() }
+
 /**
  * 列表页共用的轻动作：稍后再看 + 结果提示。
  * 卡片/列表行不用各自接仓库，加入成功后角标立即变选中态（会话内记忆）。
  */
 object QuickActions {
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-
-    /** 本会话内已加入稍后再看的稿件，用于卡片选中态。 */
-    var laterAids by mutableStateOf<Set<Long>>(emptySet())
-        private set
-
-    /** 选中态归属的账号。换号后必须清空，否则新账号误报「已在稍后再看」。 */
-    private var ownerUid: String? = null
-
-    init {
-        scope.launch {
-            AppGraph.repo.session.collect { s ->
-                val uid = s.dedeUserId
-                if (uid != ownerUid) {
-                    ownerUid = uid
-                    // mutableState 只在主线程写；后台线程读改写还会并发丢更新。
-                    kotlinx.coroutines.withContext(Dispatchers.Main) { laterAids = emptySet() }
-                }
-            }
-        }
-    }
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val adding = mutableSetOf<Pair<String, Long>>()
 
     var toast by mutableStateOf<String?>(null)
         private set
@@ -54,36 +38,35 @@ object QuickActions {
         toast = message
     }
 
-    fun inLater(item: VideoItem): Boolean = item.aid > 0 && item.aid in laterAids
-
     fun addWatchLater(item: VideoItem) {
         val aid = item.aid
         if (aid <= 0) {
             toast = "这条内容暂时不能加入稍后再看"
             return
         }
-        if (!AppGraph.repo.session.value.loggedIn) {
+        val repo = AppGraph.repo
+        val account = repo.session.value
+        val uid = account.accountKey
+        if (uid == null) {
             toast = "稍后再看需要先登录"
             return
         }
-        if (aid in laterAids) {
+        val membership = repo.watchLaterMembership.value
+        if (membership.accountKey == uid && aid in membership.aids) {
             toast = "已在稍后再看里"
             return
         }
+        val key = uid to aid
+        if (!adding.add(key)) return
         scope.launch {
-            AppGraph.repo.addWatchLater(aid)
-                .onSuccess {
-                    // 读-改-写收进主线程串行：Default 线程并发写会互相覆盖丢 aid。
-                    kotlinx.coroutines.withContext(Dispatchers.Main) {
-                        laterAids = laterAids + aid
-                        toast = "已加入稍后再看"
-                    }
+            try {
+                val result = repo.addWatchLater(aid)
+                if (repo.session.value.accountKey == uid) {
+                    toast = result.fold({ "已加入稍后再看" }, { it.message ?: "加入稍后再看失败" })
                 }
-                .onFailure { failure ->
-                    kotlinx.coroutines.withContext(Dispatchers.Main) {
-                        toast = failure.message ?: "加入稍后再看失败"
-                    }
-                }
+            } finally {
+                adding.remove(key)
+            }
         }
     }
 }

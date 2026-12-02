@@ -47,6 +47,7 @@ import app.ailiaili.core.designsystem.BiliLoadingState
 import app.ailiaili.core.designsystem.BiliRail
 import app.ailiaili.core.designsystem.BiliRailItem
 import app.ailiaili.core.designsystem.BiliShell
+import app.ailiaili.core.designsystem.LocalWatchLaterAids
 import app.ailiaili.core.designsystem.ContentFilter
 import app.ailiaili.core.designsystem.LocalAliReducedMotion
 import app.ailiaili.core.designsystem.LocalWheelSpeed
@@ -491,7 +492,12 @@ internal fun playerOnTop(stack: List<Dest>): Boolean = stack.lastOrNull()?.isPla
 @Composable
 fun AppRoot(openDownloads: Boolean = false, onDownloadsOpened: () -> Unit = {}) {
     ProvideWindowForm {
-        AppShell(openDownloads, onDownloadsOpened)
+        val session by AppGraph.repo.session.collectAsState()
+        val membership by AppGraph.repo.watchLaterMembership.collectAsState()
+        val aids = membership.aids.takeIf { session.loggedIn && membership.accountKey == session.accountKey }.orEmpty()
+        androidx.compose.runtime.CompositionLocalProvider(LocalWatchLaterAids provides aids) {
+            AppShell(openDownloads, onDownloadsOpened)
+        }
     }
 }
 
@@ -567,6 +573,7 @@ private fun AppShell(openDownloads: Boolean, onDownloadsOpened: () -> Unit) {
                         onOpenDynamic = { vm.tab(Dest.Dynamic) },
                         homeImmersive = immersiveHome,
                         onHomeImmersive = { immersiveHome = it },
+                        contentVisible = dest == base && !playerVisible,
                         homeActive = dest == base && !playerAlive && heldOverlay == null && !disclaimerOpen,
                     )
                 }
@@ -574,7 +581,8 @@ private fun AppShell(openDownloads: Boolean, onDownloadsOpened: () -> Unit) {
                     Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)
                         .then(if (dest != base) Modifier.clearAndSetSemantics {} else Modifier),
                 ) {
-                    if (dest.isTab() || dest is Dest.Space || dest is Dest.Search ||
+                    if (dest.isTab() || dest is Dest.Space || dest is Dest.Search || dest is Dest.Bangumi ||
+                        dest == Dest.FollowedSeasons || dest == Dest.WatchLater ||
                         dest == Dest.Messages || dest == Dest.Favorites || dest == Dest.History ||
                         dest == Dest.Cache || dest == Dest.Downloads
                     ) {
@@ -814,12 +822,23 @@ private fun Route(
     homeImmersive: Boolean = true,
     onHomeImmersive: (Boolean) -> Unit = {},
     homeActive: Boolean = false,
+    contentVisible: Boolean = true,
     playbackHistory: PlayerHistoryControls? = null,
     onPlaybackStarted: (Dest) -> Unit = {},
 ) {
-    /** 列表「播放全部」：整列表作为连播队列，从第一条起播。 */
+    fun savedStart(item: VideoItem): Long? {
+        val seconds = item.historyProgressSec?.takeIf { it > 0 } ?: return null
+        if (item.cid <= 0 || AppGraph.playbackMemory.read(item.bvid, item.cid) > 0) return null
+        return app.ailiaili.core.model.playbackResumePosition(seconds * 1000L, item.durationSec * 1000L).takeIf { it > 0 }
+    }
+
     fun openPlayAll(items: List<VideoItem>) {
-        val queue = items.filter { it.bvid.isNotBlank() && !it.isLive }.map {
+        val playable = items.filter { it.bvid.isNotBlank() && !it.isLive && ContentFilter.allows(it) }
+        if (playable.isEmpty()) {
+            QuickActions.showToast("当前列表没有可播放的视频")
+            return
+        }
+        val queue = playable.map {
             app.ailiaili.core.model.QueueItem(
                 bvid = it.bvid,
                 cid = it.cid,
@@ -830,11 +849,13 @@ private fun Route(
                 durationSec = it.durationSec,
             )
         }
-        val first = queue.firstOrNull() ?: return
+        val first = playable.first()
         onPush(
             Dest.Play(
                 bvid = first.bvid,
                 cid = first.cid,
+                aid = first.aid,
+                startAtMs = savedStart(first),
                 title = first.title,
                 cover = first.cover,
                 author = first.author,
@@ -872,7 +893,7 @@ private fun Route(
             )
         }
     }
-    fun openVideo(item: VideoItem) = openVideoAt(item, 0L)
+    fun openVideo(item: VideoItem) = openVideoAt(item, savedStart(item) ?: 0L)
     var shortLink by remember(dest) { mutableStateOf<UrlHit.ShortLink?>(null) }
     fun openLink(hit: UrlHit) {
         when (hit) {
@@ -946,6 +967,7 @@ private fun Route(
             dest.seasonId,
             dest.title,
             onPop,
+            visible = contentVisible,
             onLogin = { onPush(Dest.Login) },
             onPlay = { ep, seasonTitle, episodes ->
                 val queue = episodes.map {
@@ -989,6 +1011,7 @@ private fun Route(
         )
         Dest.FollowedSeasons -> app.ailiaili.feature.search.FollowedSeasonsRoute(
             onBack = onPop,
+            onLogin = { onPush(Dest.Login) },
             onSeason = { onPush(Dest.Bangumi(it.seasonId, it.title)) },
         )
         is Dest.Relations -> app.ailiaili.feature.space.RelationsRoute(
@@ -1006,6 +1029,7 @@ private fun Route(
         )
         Dest.WatchLater -> WatchLaterRoute(
             onPop, ::openVideo, ::openAuthor,
+            visible = contentVisible,
             onLogin = { onPush(Dest.Login) },
             onPlayAll = ::openPlayAll,
         )

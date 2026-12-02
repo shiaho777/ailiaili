@@ -25,6 +25,13 @@ fun parseBangumiDetail(seasonId: Long, result: JSONObject): BangumiDetail = Bang
     title = result.str("title"),
     cover = normalizeUrl(result.str("cover")),
     evaluate = result.str("evaluate"),
-    episodes = result.arr("episodes")?.objects().orEmpty().mapNotNull(::parseBangumiEpisode),
+    episodes = result.arr("episodes")?.objects().orEmpty().mapNotNull(::parseBangumiEpisode)
+        .distinctBy { Triple(it.epId, it.bvid, it.cid) },
+    latestEpisodeId = result.obj("new_ep")?.lng("id") ?: 0,
+    followed = when (result.obj("user_status")?.str("follow")) {
+        "1", "true" -> true
+        "0", "false" -> false
+        else -> null
+    },
     followType = if (result.int("type") in setOf(0, 1, 4)) 1 else 2,
 )

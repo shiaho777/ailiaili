@@ -333,6 +333,11 @@ data class VideoItem(
     val stableKey: String get() = if (isLive) "live-$roomId" else if (bvid.isNotEmpty()) bvid else "aid-$aid"
 }
 
+data class WatchLaterMembership(val accountKey: String? = null, val aids: Set<Long> = emptySet())
+
+fun playbackResumePosition(positionMs: Long, durationMs: Long): Long =
+    positionMs.takeIf { it in 5_000 until (durationMs - 15_000).coerceAtLeast(5_000) } ?: 0L
+
 data class HistoryProgress(val fraction: Float?, val label: String)
 
 fun VideoItem.historyProgress(): HistoryProgress? {
@@ -820,6 +825,8 @@ data class BangumiDetail(
     val evaluate: String = "",
     val episodes: List<BangumiEpisode>,
     val followType: Int = 1,
+    val followed: Boolean? = null,
+    val latestEpisodeId: Long = 0,
 )
 
 fun bangumiEpisodeDisplayTitle(title: String, longTitle: String): String =
@@ -1117,6 +1124,11 @@ data class Session(
     val bNut: String? = null,
 ) {
     val loggedIn: Boolean get() = !sessData.isNullOrBlank()
+    val accountKey: String? by lazy {
+        if (!loggedIn) null else dedeUserId?.takeIf(String::isNotBlank)
+            ?: "session-${java.util.UUID.nameUUIDFromBytes(sessData.orEmpty().toByteArray(Charsets.UTF_8))}"
+    }
+
 
     fun ownsComment(comment: Comment): Boolean =
         loggedIn && comment.mid > 0 && comment.mid == dedeUserId?.toLongOrNull()

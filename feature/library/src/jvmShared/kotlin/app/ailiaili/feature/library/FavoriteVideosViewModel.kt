@@ -11,7 +11,9 @@ import app.ailiaili.core.designsystem.QuickActions
 import app.ailiaili.core.model.VideoItem
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
@@ -34,6 +36,8 @@ internal class FavoriteVideosViewModel(private val mediaId: Long) : ViewModel() 
         private set
     var error by mutableStateOf<String?>(null)
         private set
+    var requestedPage by mutableIntStateOf(1)
+        private set
     private var request: Job? = null
 
     init { load() }
@@ -46,22 +50,24 @@ internal class FavoriteVideosViewModel(private val mediaId: Long) : ViewModel() 
     fun load(target: Int = page, debounce: Boolean = false) {
         request?.cancel()
         val keyword = query.trim()
-        val requestedPage = if (keyword == appliedQuery) target.coerceAtLeast(1) else 1
+        val targetPage = if (keyword == appliedQuery) target.coerceAtLeast(1) else 1
+        requestedPage = targetPage
         loading = true
         error = null
         request = viewModelScope.launch {
             if (debounce) delay(300)
-            val result = AppGraph.repo.favVideos(mediaId, requestedPage, keyword)
+            val result = AppGraph.repo.favVideos(mediaId, targetPage, keyword)
             if (!isActive) return@launch
             result.onSuccess { resultPage ->
-                if (requestedPage > 1 && resultPage.total == 0L && resultPage.items.isEmpty() && !resultPage.hasMore) {
-                    load(requestedPage - 1)
+                val lastPage = ((resultPage.total + 19) / 20).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+                if (targetPage > 1 && resultPage.items.isEmpty() && !resultPage.hasMore && lastPage < targetPage) {
+                    load(lastPage.takeIf { it > 0 } ?: (targetPage - 1))
                     return@launch
                 }
                 appliedQuery = keyword
-                page = requestedPage
+                page = targetPage
                 items = resultPage.items.distinctBy { it.stableKey }
-                totalPages = ((resultPage.total + 19) / 20).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+                totalPages = lastPage
                 if (totalPages in 1 until page) totalPages = page
                 hasMore = resultPage.hasMore || totalPages > page
             }.onFailure { error = it.message ?: "收藏加载失败" }
@@ -81,18 +87,19 @@ internal class FavoriteVideosViewModel(private val mediaId: Long) : ViewModel() 
     }
 
     suspend fun playableQueue(): Result<List<VideoItem>> {
-        val keyword = query.trim()
+        val keyword = appliedQuery
         val videos = linkedMapOf<String, VideoItem>()
         var pageNumber = 1
         val seenPages = mutableSetOf<List<String>>()
         while (true) {
             val response = AppGraph.repo.favVideos(mediaId, pageNumber, keyword)
+            currentCoroutineContext().ensureActive()
             val page = response.getOrElse {
                 if (it is CancellationException) throw it
                 return Result.failure(it)
             }
             val identifiers = page.items.map { it.stableKey }
-            if (identifiers.isNotEmpty() && !seenPages.add(identifiers)) break
+            if (identifiers.isEmpty() || !seenPages.add(identifiers)) break
             page.items.forEach { videos.putIfAbsent(it.stableKey, it) }
             if (!page.hasMore && (page.total <= 0 || pageNumber * 20L >= page.total)) break
             pageNumber++

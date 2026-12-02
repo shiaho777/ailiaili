@@ -449,7 +449,13 @@ fun PlayerRoute(
     var coinOpen by remember { mutableStateOf(false) }
     var myCoins by remember { mutableStateOf<Double?>(null) }
     var favored by remember { mutableStateOf(false) }
-    var inLater by remember { mutableStateOf(false) }
+    val laterSession by AppGraph.repo.session.collectAsState()
+    val laterAid = detail?.aid ?: 0L
+    val inLater = laterAid in app.ailiaili.core.designsystem.LocalWatchLaterAids.current
+    var changingLater by remember(laterAid, laterSession.accountKey) { mutableStateOf(false) }
+    LaunchedEffect(laterAid, laterSession.accountKey) {
+        if (laterAid > 0 && laterSession.loggedIn) AppGraph.repo.inWatchLater(laterAid)
+    }
     var favOpen by remember { mutableStateOf(false) }
     var createFolderOpen by remember { mutableStateOf(false) }
     var favDraft by remember { mutableStateOf<List<FavFolder>>(emptyList()) }
@@ -1188,7 +1194,6 @@ fun PlayerRoute(
         liked = false
         coined = d.coined
         favored = false
-        inLater = false
         favOpen = false
         createFolderOpen = false
         onlineText = null
@@ -1229,9 +1234,6 @@ fun PlayerRoute(
                     AppGraph.repo.videoFavFolders(d.aid).onSuccess { folders ->
                         if (detail?.bvid == d.bvid) favored = folders.any { it.favored }
                     }
-                }
-                scope.launch {
-                    AppGraph.repo.inWatchLater(d.aid).onSuccess { if (detail?.bvid == d.bvid) inLater = it }
                 }
             }
         }
@@ -3294,14 +3296,24 @@ fun PlayerRoute(
                             val aid = detail?.aid ?: 0L
                             if (!AppGraph.repo.session.value.loggedIn) toast = "稍后再看需要先登录"
                             else if (aid <= 0) toast = "还没有稿件号，暂时不能加入稍后再看"
-                            else scope.launch {
-                                val target = !inLater
-                                val result = if (target) AppGraph.repo.addWatchLater(aid) else AppGraph.repo.removeWatchLater(aid)
-                                result.onSuccess {
-                                    inLater = target
-                                    haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                                    toast = if (target) "已加入稍后再看" else "已从稍后再看移出"
-                                }.onFailure { toast = it.message ?: "稍后再看失败" }
+                            else if (!changingLater) {
+                                changingLater = true
+                                val owner = laterSession.accountKey
+                                scope.launch {
+                                    val membership = AppGraph.repo.inWatchLater(aid)
+                                    if (AppGraph.repo.session.value.accountKey == owner) {
+                                        membership.onSuccess { alreadySaved ->
+                                            val result = if (alreadySaved) AppGraph.repo.removeWatchLater(aid) else AppGraph.repo.addWatchLater(aid)
+                                            if (AppGraph.repo.session.value.accountKey == owner && detail?.aid == aid) {
+                                                result.onSuccess {
+                                                    haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                                                    toast = if (alreadySaved) "已从稍后再看移出" else "已加入稍后再看"
+                                                }.onFailure { toast = it.message ?: "稍后再看失败" }
+                                            }
+                                        }.onFailure { toast = it.message ?: "查询稍后再看状态失败" }
+                                    }
+                                    changingLater = false
+                                }
                             }
                         }
                         VideoShareAction(bvid, detail?.bvid, Modifier.weight(1f)) { url ->
