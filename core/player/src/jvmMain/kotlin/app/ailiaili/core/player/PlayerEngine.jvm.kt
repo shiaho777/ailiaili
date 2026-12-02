@@ -303,9 +303,9 @@ actual class PlayerEngine actual constructor(private val preview: Boolean) {
         val finished = step == transition.steps || !continuous
         val next = if (finished) transition.target else transition.rateAt(step)
         if (continuous && monitoredAudioSources != null) {
-            val change = next.coerceAtLeast(1f) - clock.speed.coerceAtLeast(1f)
-            val adjustment = if (splitRatePrimed) change.coerceAtMost(0f) else change
-            val delayUs = splitAudioDelayUs + (adjustment * SPLIT_TRACK_LOOKAHEAD_US).toLong()
+            val change = splitTrackLookaheadUs(next) - splitTrackLookaheadUs(clock.speed)
+            val adjustment = if (splitRatePrimed) change.coerceAtMost(0L) else change
+            val delayUs = splitAudioDelayUs + adjustment
             setSplitAudioDelay(player, delayUs.coerceAtLeast(0L))
         } else setSplitAudioDelay(player, 0L)
         applyPlaybackRate(player, next)
@@ -913,6 +913,9 @@ private class VideoFrameNode(
 
 private const val VOD_CLOCK_BUFFER_MS = 10
 private const val SPLIT_TRACK_LOOKAHEAD_US = 110_000L
+
+private fun splitTrackLookaheadUs(rate: Float): Long =
+    ((rate - 1f).coerceAtLeast(0f) * (rate / 2f).coerceAtLeast(1f) * SPLIT_TRACK_LOOKAHEAD_US).toLong()
 
 private fun openFactory(highQualityAudio: Boolean): MediaPlayerFactory {
     prepareNativeVlc()
