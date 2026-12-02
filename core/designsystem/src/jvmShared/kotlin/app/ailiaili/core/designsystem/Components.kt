@@ -6,6 +6,7 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -43,7 +44,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.delay
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -217,7 +221,7 @@ fun VideoCard(
                 menuOpen = true
             },
     ) {
-        VideoCover(item)
+        VideoCover(item, previewEnabled = !menuOpen && !previewCover)
         Column(
             Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 9.dp),
             verticalArrangement = Arrangement.spacedBy(5.dp),
@@ -334,12 +338,20 @@ private val CoverScrim = Brush.verticalGradient(
     1f to Color.Black.copy(alpha = 0.72f),
 )
 
+val LocalVideoCardPreview = staticCompositionLocalOf<(@Composable (VideoItem, Modifier) -> Unit)?> { null }
+
 @Composable
-private fun VideoCover(item: VideoItem) {
+private fun VideoCover(item: VideoItem, previewEnabled: Boolean) {
     val later = item.aid in LocalWatchLaterAids.current
-    val compactStats = LocalWindowForm.current.widthClass == WidthClass.Compact ||
-        LocalDensity.current.fontScale > 1.15f
     var hovered by remember(item.stableKey) { mutableStateOf(false) }
+    val preview = LocalVideoCardPreview.current
+    val eligible = hovered && previewEnabled && preview != null && !item.isLive && item.bvid.isNotBlank() &&
+        LocalWindowInfo.current.isWindowFocused
+    var showPreview by remember(eligible, item.bvid, item.cid) { mutableStateOf(false) }
+    if (eligible) LaunchedEffect(item.bvid, item.cid) {
+        delay(350)
+        showPreview = true
+    }
     var coverLoading by remember(item.cover) { mutableStateOf(true) }
     val context = LocalPlatformContext.current
     val reducedMotion = LocalAliReducedMotion.current
@@ -366,6 +378,8 @@ private fun VideoCover(item: VideoItem) {
                 coverLoading = state is coil3.compose.AsyncImagePainter.State.Loading
             },
         )
+        if (showPreview && preview != null) preview(item, Modifier.matchParentSize())
+        else VideoCoverDetails(item)
         if (!item.isLive && item.aid > 0 && (hovered || later)) {
             Surface(
                 onClick = { QuickActions.addWatchLater(item) },
@@ -383,63 +397,69 @@ private fun VideoCover(item: VideoItem) {
                 }
             }
         }
-        Box(
-            Modifier
-                .align(Alignment.BottomCenter)
-                .fillMaxWidth()
-                .height(44.dp)
-                .background(CoverScrim),
-        )
-        if (item.isLive || item.reason.isNotBlank()) {
-            Column(
-                Modifier.align(Alignment.TopStart)
-                    .padding(start = 6.dp, top = 6.dp, end = if (!item.isLive && item.aid > 0) 42.dp else 6.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                if (item.isLive) {
-                    BiliBadge("直播中", tone = BiliBadgeTone.Dark, style = BiliBadgeStyle.Solid)
+    }
+}
+
+@Composable
+private fun BoxScope.VideoCoverDetails(item: VideoItem) {
+    val compactStats = LocalWindowForm.current.widthClass == WidthClass.Compact ||
+        LocalDensity.current.fontScale > 1.15f
+    Box(
+        Modifier
+            .align(Alignment.BottomCenter)
+            .fillMaxWidth()
+            .height(44.dp)
+            .background(CoverScrim),
+    )
+    if (item.isLive || item.reason.isNotBlank()) {
+        Column(
+            Modifier.align(Alignment.TopStart)
+                .padding(start = 6.dp, top = 6.dp, end = if (!item.isLive && item.aid > 0) 42.dp else 6.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            if (item.isLive) {
+                BiliBadge("直播中", tone = BiliBadgeTone.Dark, style = BiliBadgeStyle.Solid)
+            }
+            BiliBadge(item.reason, tone = BiliBadgeTone.Dark, style = BiliBadgeStyle.Solid)
+        }
+    }
+    Row(
+        Modifier
+            .align(Alignment.BottomStart)
+            .fillMaxWidth()
+            .padding(horizontal = 8.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Row(
+            Modifier.weight(1f),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            if (item.isLive) {
+                formatCount(item.viewCount).takeIf { it.isNotBlank() }?.let {
+                    CoverStat(Icons.Filled.Person, "$it 人气")
                 }
-                BiliBadge(item.reason, tone = BiliBadgeTone.Dark, style = BiliBadgeStyle.Solid)
+            } else if (item.statsReady) {
+                formatCount(item.viewCount).takeIf { it.isNotBlank() }?.let {
+                    CoverStat(Icons.Filled.PlayArrow, it)
+                }
+                if (!compactStats) {
+                    formatCount(item.danmakuCount).takeIf { it.isNotBlank() }?.let {
+                        CoverStat(Icons.AutoMirrored.Filled.Comment, it)
+                    }
+                }
             }
         }
-        Row(
-            Modifier
-                .align(Alignment.BottomStart)
-                .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-        ) {
-            Row(
-                Modifier.weight(1f),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                if (item.isLive) {
-                    formatCount(item.viewCount).takeIf { it.isNotBlank() }?.let {
-                        CoverStat(Icons.Filled.Person, "$it 人气")
-                    }
-                } else if (item.statsReady) {
-                    formatCount(item.viewCount).takeIf { it.isNotBlank() }?.let {
-                        CoverStat(Icons.Filled.PlayArrow, it)
-                    }
-                    if (!compactStats) {
-                        formatCount(item.danmakuCount).takeIf { it.isNotBlank() }?.let {
-                            CoverStat(Icons.AutoMirrored.Filled.Comment, it)
-                        }
-                    }
-                }
-            }
-            val duration = item.durationText
-            if (!item.isLive && duration.isNotBlank() && duration != "--:--") {
-                Text(
-                    duration,
-                    color = Color.White,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Medium,
-                    maxLines = 1,
-                )
-            }
+        val duration = item.durationText
+        if (!item.isLive && duration.isNotBlank() && duration != "--:--") {
+            Text(
+                duration,
+                color = Color.White,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Medium,
+                maxLines = 1,
+            )
         }
     }
 }

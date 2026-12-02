@@ -19,7 +19,7 @@ Put shared JVM UI and behavior in `jvmShared`. Keep platform implementations in 
 
 ## Playback and network
 
-- Keep buffer policy in `BufferPolicy`. Desktop maps the policy to VLC's `:network-caching`. Android applies buffer changes when Media3 next prepares media and shares the allocator across configurations.
+- Keep buffer policy in `BufferPolicy`. Desktop uses the configured duration to prebuffer on-demand HTTP tracks in the local replay cache and gives VLC a short presentation buffer. Live and direct network streams use VLC's `:network-caching`. Android applies buffer changes when Media3 next prepares media and shares the allocator across configurations.
 - Publish desktop frames from the VLC callback through `FramePump`. The Compose renderer draws published images. Keep images open while the UI can still draw them.
 - Preserve seek confirmation before storing progress or advancing the queue. Desktop checks that the timestamp is within 1.5 seconds of the target and waits for a fresh frame during active video playback. It can retry or reopen at the target if playback stalls. Treat a premature end as a recovery case.
 - Render Bilibili JSON subtitles and danmaku through the shared Compose overlays. Read their timing from the playback clock. Keep per-frame danmaku movement in drawing so it avoids whole-screen recomposition.

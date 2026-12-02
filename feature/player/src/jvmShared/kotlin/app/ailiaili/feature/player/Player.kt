@@ -497,14 +497,15 @@ fun PlayerRoute(
     var speed by remember { mutableFloatStateOf(settings.playbackSpeed.coerceIn(0.25f, 4f)) }
     var speedDraft by remember { mutableFloatStateOf(settings.playbackSpeed.coerceIn(0.25f, 4f)) }
     var heldSeekKey by remember { mutableStateOf<Key?>(null) }
+    var heldSeekDelta by remember { mutableLongStateOf(0L) }
     var holdSeekJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
-    var rightBoost by remember { mutableStateOf(false) }
+    var holdBoost by remember { mutableStateOf(false) }
     fun cancelSeekHold() {
         holdSeekJob?.cancel()
         holdSeekJob = null
         heldSeekKey = null
-        if (rightBoost) {
-            rightBoost = false
+        if (holdBoost) {
+            holdBoost = false
             speed = baseSpeed
             hint = null
         }
@@ -515,12 +516,13 @@ fun PlayerRoute(
         AppGraph.repo.updateSettings { it.copy(holdPlaybackSpeed = it.holdPlaybackSpeed.step(direction)) }
         return holdSpeedHint(applyHoldSpeed())
     }
-    fun beginSeekHold(key: Key) {
+    fun beginSeekHold(key: Key, deltaMs: Long) {
         if (liveRoom != null || heldSeekKey != null || engine.mediaTag.isBlank()) return
         heldSeekKey = key
+        heldSeekDelta = deltaMs
         holdSeekJob = scope.launch {
             delay(450)
-            rightBoost = true
+            holdBoost = true
             hint = holdSpeedHint(applyHoldSpeed())
         }
     }
@@ -1856,9 +1858,9 @@ fun PlayerRoute(
 
     fun handlePlayerKey(event: KeyEvent): Boolean {
         if (event.type == KeyEventType.KeyUp && event.key == heldSeekKey) {
-            val shortPress = !rightBoost
+            val shortPress = !holdBoost
             cancelSeekHold()
-            if (shortPress) seekByKeyboard(keyboardSeekMs)
+            if (shortPress) seekByKeyboard(heldSeekDelta)
             return true
         }
         if (event.type != KeyEventType.KeyDown) return false
@@ -1887,10 +1889,10 @@ fun PlayerRoute(
         val action = event.desktopShortcut(bindings, ignoreShift = !desktop)
         when (action) {
             DesktopShortcut.PlayPause -> togglePlayback()
-            DesktopShortcut.SeekBackward -> seekByKeyboard(-keyboardSeekMs)
-            DesktopShortcut.SeekForward -> beginSeekHold(event.key)
-            DesktopShortcut.VolumeUp -> if (rightBoost) hint = changeHoldSpeed(1) else stepVolume(1)
-            DesktopShortcut.VolumeDown -> if (rightBoost) hint = changeHoldSpeed(-1) else stepVolume(-1)
+            DesktopShortcut.SeekBackward -> beginSeekHold(event.key, -keyboardSeekMs)
+            DesktopShortcut.SeekForward -> beginSeekHold(event.key, keyboardSeekMs)
+            DesktopShortcut.VolumeUp -> if (holdBoost) hint = changeHoldSpeed(1) else stepVolume(1)
+            DesktopShortcut.VolumeDown -> if (holdBoost) hint = changeHoldSpeed(-1) else stepVolume(-1)
             DesktopShortcut.Mute -> toggleMute()
             DesktopShortcut.PreviousVideo, DesktopShortcut.NextVideo -> {
                 if (!desktop || miniPlayer) return false
@@ -2004,9 +2006,9 @@ fun PlayerRoute(
                     volumeWheel.reset()
                     false
                 } else {
-                    val steps = volumeWheel.scroll(-delta, rightBoost)
+                    val steps = volumeWheel.scroll(-delta, holdBoost)
                     if (steps != 0) {
-                        if (rightBoost) hint = changeHoldSpeed(if (steps > 0) 1 else -1)
+                        if (holdBoost) hint = changeHoldSpeed(if (steps > 0) 1 else -1)
                         else stepVolume(steps)
                     }
                     true

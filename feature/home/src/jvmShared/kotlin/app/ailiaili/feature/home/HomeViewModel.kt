@@ -34,7 +34,6 @@ class HomeViewModel : ViewModel() {
     internal var feed by mutableStateOf(HomeFeed("recommend-$source"))
         private set
     private val feeds = mutableMapOf(feed.key to feed)
-    var feedMuted by mutableStateOf(true)
     var tab by mutableStateOf(HomeTab.Recommend)
         private set
     var liveAreas by mutableStateOf<List<LiveArea>>(emptyList())

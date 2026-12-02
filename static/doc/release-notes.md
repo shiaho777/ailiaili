@@ -4,6 +4,10 @@ Use these notes to prepare [GitHub Releases](https://github.com/shiaho777/ailiai
 
 ## Unreleased branch changes
 
+- Hold either seek key for 2× playback by default and release to restore the previous speed. Use a short desktop presentation buffer while retaining network read-ahead for on-demand media.
+
+- Preview videos by hovering over desktop grid covers. The preview includes pause, mute and a seek bar, and stops when the pointer leaves. Card and feed previews start with sound on and remember explicit mute changes.
+
 - Filter lists by title and creator using inclusion keywords alongside existing block rules. Each field accepts alternatives. When both inclusion fields are filled, a video must match both.
 - Center the Home search toolbar and underlined channel row together on wide windows. Show the search shortcut on wide desktop windows and put secondary actions in the menu on narrow screens.
 

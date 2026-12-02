@@ -35,6 +35,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.foundation.progressSemantics
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.LayoutBoundsHolder
 import androidx.compose.ui.layout.onVisibilityChanged
@@ -47,11 +48,11 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.flow.first
 
 @Composable
-fun BiliBusyIndicator(modifier: Modifier = Modifier) {
+fun BiliBusyIndicator(modifier: Modifier = Modifier, color: Color = MaterialTheme.colorScheme.primary) {
     if (LocalAliReducedMotion.current) {
-        Icon(Icons.Filled.HourglassEmpty, null, modifier.progressSemantics(), tint = MaterialTheme.colorScheme.primary)
+        Icon(Icons.Filled.HourglassEmpty, null, modifier.progressSemantics(), tint = color)
     } else {
-        CircularProgressIndicator(modifier, strokeWidth = 2.dp)
+        CircularProgressIndicator(modifier, color = color, strokeWidth = 2.dp)
     }
 }
 

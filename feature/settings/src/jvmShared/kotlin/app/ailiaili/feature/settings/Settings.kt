@@ -579,7 +579,7 @@ fun SettingsRoute(
                             }
                         }
                     }
-                    BiliSettingsNote("双端生效：桌面映射 VLC 网络缓冲，Android 映射 Media3 缓冲参数。")
+                    BiliSettingsNote("桌面点播和直播、Android 播放均使用此缓冲时长。")
                 }
                 SettingsSectionHeading(SettingsSection.Subtitle, jumpTo, reached)
                 SettingsCard {

@@ -518,16 +518,21 @@ actual class PlayerEngine actual constructor(private val preview: Boolean) {
         statusMessage = null
         if (seekStage != SeekStage.Rebuilt) clock.acceptPlaying(false)
         clock.resetLength(expectedDuration)
-        val cache = if (!preview && !live && url.startsWith("http") && loadedTag != bypassReplayCacheFor) {
-            replayCache ?: runCatching { ReplayCache.open() }.getOrNull()?.also { replayCache = it }
+        val cache = if (!live && url.startsWith("http") && loadedTag != bypassReplayCacheFor) {
+            replayCache ?: runCatching {
+                if (preview) ReplayCache.open(maxStoredOffset = 8L * 1024 * 1024) else ReplayCache.open()
+            }.getOrNull()?.also { replayCache = it }
         } else null
-        val input = cache?.wrap(url) ?: url
-        val audio = slave?.let { cache?.wrap(it) ?: it }
+        val prebufferFraction = if (expectedDuration > 0) networkCaching.toDouble() / expectedDuration else 0.0
+        val input = cache?.wrap(url, prebufferFraction) ?: url
+        val audio = slave?.let { cache?.wrap(it, prebufferFraction) ?: it }
         usingReplayCache = input != url || audio != slave
         val options = buildList {
             add(if (live) ":http-referrer=https://live.bilibili.com/" else ":http-referrer=https://www.bilibili.com/")
             add(":http-user-agent=${app.ailiaili.core.model.effectiveUserAgent()}")
-            add(":network-caching=$networkCaching")
+            val bufferedTracks = input != url && (slave == null || audio != slave) && prebufferFraction > 0
+            add(":network-caching=${if (bufferedTracks) VOD_CLOCK_BUFFER_MS else networkCaching}")
+            if (!live) add(":file-caching=$VOD_CLOCK_BUFFER_MS")
             if (!hardwareDecoding || softwareRecovery) add(":avcodec-hw=none")
             // libvlc 自带的 mp4 解复用器读不出 B 站 fMP4 的最后一个分片，
             // 长视频片尾最后 1~2 秒会没有声音；avformat 能完整读到 sidx 末段。
@@ -865,12 +870,16 @@ private class VideoFrameNode(
     }
 }
 
+private const val VOD_CLOCK_BUFFER_MS = 10
+
 private fun openFactory(highQualityAudio: Boolean): MediaPlayerFactory {
     prepareNativeVlc()
     val discovery = NativeDiscovery()
     val mac = System.getProperty("os.name").orEmpty().lowercase().contains("mac")
     val args = buildList {
         add(if (mac) "--avcodec-hw=videotoolbox" else "--avcodec-hw=any")
+        add("--scaletempo-stride=12")
+        add("--scaletempo-search=5")
         add("--no-osd")
         add("--drop-late-frames")
         add("--skip-frames")

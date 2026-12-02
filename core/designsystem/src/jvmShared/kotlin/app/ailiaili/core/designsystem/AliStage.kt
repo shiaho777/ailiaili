@@ -341,12 +341,14 @@ fun AliStageSeekBar(
     buffered: Float? = null,
     onMedia: Boolean = true,
     interactionSource: MutableInteractionSource = remember { MutableInteractionSource() },
+    activeColor: Color = Color.Unspecified,
 ) {
     val colors = MaterialTheme.colorScheme
     val keyboardFocus = interactionSource.hasKeyboardFocus()
     val inactive = if (onMedia) AliColors.StageMuted.copy(alpha = .32f) else colors.outlineVariant
     val cachedTrack = if (onMedia) AliColors.StageInk.copy(alpha = .28f) else colors.outline.copy(alpha = .68f)
     val accent = when {
+        enabled && activeColor != Color.Unspecified -> activeColor
         onMedia && enabled -> aliPlaybackAccent()
         onMedia -> AliColors.StageMuted
         enabled -> colors.primary

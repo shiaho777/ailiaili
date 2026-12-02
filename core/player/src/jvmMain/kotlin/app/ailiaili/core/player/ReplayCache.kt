@@ -17,7 +17,7 @@ import java.util.TreeMap
 import java.util.UUID
 import java.util.concurrent.Executors
 
-internal class ReplayCache private constructor(private val server: HttpServer) : AutoCloseable {
+internal class ReplayCache private constructor(private val server: HttpServer, private val maxStoredOffset: Long) : AutoCloseable {
     private val workers = Executors.newFixedThreadPool(6) { task ->
         Thread(task, "ailiaili-replay-cache").apply { isDaemon = true }
     }
@@ -37,11 +37,11 @@ internal class ReplayCache private constructor(private val server: HttpServer) :
         }
     }
 
-    fun wrap(source: String): String {
+    fun wrap(source: String, prebufferFraction: Double = 0.0): String {
         val uri = runCatching { URI(source) }.getOrNull() ?: return source
         if (uri.scheme !in setOf("https", "http") || uri.host.isNullOrBlank()) return source
         val track = tracks[source] ?: runCatching {
-            val newTrack = ReplayTrack(uri)
+            val newTrack = ReplayTrack(uri, maxStoredOffset, prebufferFraction)
             try {
                 server.createContext(newTrack.path, newTrack::handle)
             } catch (error: Exception) {
@@ -62,7 +62,8 @@ internal class ReplayCache private constructor(private val server: HttpServer) :
     }
 
     companion object {
-        fun open(): ReplayCache = ReplayCache(HttpServer.create(InetSocketAddress("127.0.0.1", 0), 16))
+        fun open(maxStoredOffset: Long = 512L * 1024 * 1024): ReplayCache =
+            ReplayCache(HttpServer.create(InetSocketAddress("127.0.0.1", 0), 16), maxStoredOffset)
     }
 }
 
@@ -96,7 +97,11 @@ private fun requestRange(value: String?, size: Long): LongRange? {
     return (first..last).takeUnless { it.isEmpty() }
 }
 
-private class ReplayTrack(private val origin: URI) : AutoCloseable {
+private class ReplayTrack(
+    private val origin: URI,
+    private val maxStoredOffset: Long,
+    private val prebufferFraction: Double,
+) : AutoCloseable {
     val path = "/${UUID.randomUUID()}"
     private val lock = Any()
     private val stored = TreeMap<Long, Long>()
@@ -110,7 +115,6 @@ private class ReplayTrack(private val origin: URI) : AutoCloseable {
     }
     private var sourceInfo: SourceInfo? = null
     private var writable = true
-    private val maxStoredOffset = 512L * 1024 * 1024
 
     fun handle(exchange: HttpExchange) {
         try {
@@ -226,13 +230,21 @@ private class ReplayTrack(private val origin: URI) : AutoCloseable {
     }
 
     private fun copyUpstream(input: InputStream, output: OutputStream, interval: ContentRange?) {
-        val buffer = ByteArray(64 * 1024)
+        val chunk = 64 * 1024
+        val initial = interval?.let {
+            (it.size * prebufferFraction).toLong().coerceIn(0, minOf(it.last - it.first + 1, 4L * 1024 * 1024)).toInt()
+        } ?: 0
+        val buffer = ByteArray(maxOf(chunk, initial))
         var position = interval?.first ?: 0L
+        var priming = initial > 0
         while (true) {
-            val available = interval?.let { (it.last + 1 - position).coerceAtMost(buffer.size.toLong()).toInt() } ?: buffer.size
+            val available = interval?.let { (it.last + 1 - position).coerceAtMost(chunk.toLong()).toInt() } ?: chunk
             if (available == 0) return
-            val count = input.read(buffer, 0, available)
-            if (count < 0) return
+            val count = if (priming) {
+                priming = false
+                input.readNBytes(buffer, 0, initial)
+            } else input.read(buffer, 0, available)
+            if (count <= 0) return
             if (interval != null && position < maxStoredOffset) {
                 store(buffer, minOf(count.toLong(), maxStoredOffset - position).toInt(), position)
             }

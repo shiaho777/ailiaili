@@ -20,6 +20,10 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+internal fun togglePreviewMute() {
+    AppGraph.repo.updateSettings { it.copy(previewMuted = !it.previewMuted) }
+}
+
 internal class FeedPlayback {
     val engine = PlayerEngine(preview = true)
     var ready by mutableStateOf(false)

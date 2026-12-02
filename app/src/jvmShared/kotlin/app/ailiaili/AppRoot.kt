@@ -48,6 +48,7 @@ import app.ailiaili.core.designsystem.BiliRail
 import app.ailiaili.core.designsystem.BiliRailItem
 import app.ailiaili.core.designsystem.BiliShell
 import app.ailiaili.core.designsystem.LocalDesktopShortcuts
+import app.ailiaili.core.designsystem.LocalVideoCardPreview
 import app.ailiaili.core.designsystem.LocalWatchLaterAids
 import app.ailiaili.core.designsystem.ContentFilter
 import app.ailiaili.core.designsystem.LocalAliReducedMotion
@@ -121,6 +122,7 @@ import app.ailiaili.core.model.ioDispatcher
 import app.ailiaili.feature.dynamic.DynamicRoute
 import app.ailiaili.core.designsystem.PlatformThemeEffects
 import app.ailiaili.feature.home.HomeRoute
+import app.ailiaili.feature.home.HoverVideoPreview
 import app.ailiaili.feature.home.LocalFeedPaging
 import app.ailiaili.feature.library.CacheRoute
 import app.ailiaili.feature.library.FavVideosRoute
@@ -662,7 +664,12 @@ private fun AppShell(openDownloads: Boolean, onDownloadsOpened: () -> Unit) {
             QuickActions.dismissToast(quickToast)
         }
     }
+    val cardPreview: (@Composable (VideoItem, Modifier) -> Unit)? =
+        if (isDesktopHost() && !playerAlive && heldOverlay == null && !stageVisible && !disclaimerOpen) {
+            { item, modifier -> HoverVideoPreview(item, modifier) }
+        } else null
     CompositionLocalProvider(
+        LocalVideoCardPreview provides cardPreview,
         LocalDesktopShortcuts provides settings.desktopShortcuts,
         LocalWheelSpeed provides settings.wheelSpeedPercent,
         LocalFeedPaging provides registerFeedPaging,

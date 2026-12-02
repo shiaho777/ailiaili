@@ -65,8 +65,10 @@ class SettingsCodecTest {
         assertEquals(HoldPlaybackSpeed.OneAndHalf, saved.holdPlaybackSpeed)
         assertEquals(HoldPlaybackSpeed.Double, saved.holdPlaybackSpeed.step(1))
         assertEquals(HoldPlaybackSpeed.Triple, saved.holdPlaybackSpeed.step(-1))
-        assertEquals(HoldPlaybackSpeed.Triple, decodeAppSettings(JSONObject()).holdPlaybackSpeed)
-        assertEquals(HoldPlaybackSpeed.Triple, decodeAppSettings(JSONObject().put("holdPlaybackSpeed", 2.5)).holdPlaybackSpeed)
+        assertEquals(HoldPlaybackSpeed.Double, decodeAppSettings(JSONObject()).holdPlaybackSpeed)
+        assertEquals(HoldPlaybackSpeed.Double, decodeAppSettings(JSONObject().put("holdPlaybackSpeed", 3)).holdPlaybackSpeed)
+        assertEquals(HoldPlaybackSpeed.Triple, decodeAppSettings(encodeAppSettings(src.copy(holdPlaybackSpeed = HoldPlaybackSpeed.Triple))).holdPlaybackSpeed)
+        assertEquals(HoldPlaybackSpeed.Double, decodeAppSettings(JSONObject().put("holdPlaybackSpeed", 2.5)).holdPlaybackSpeed)
     }
 
     @Test

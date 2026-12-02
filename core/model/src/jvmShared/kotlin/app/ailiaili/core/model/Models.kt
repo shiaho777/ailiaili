@@ -996,7 +996,7 @@ enum class HoldPlaybackSpeed(val factor: Float) {
     fun step(direction: Int): HoldPlaybackSpeed = entries[(ordinal + direction.mod(entries.size)) % entries.size]
 
     companion object {
-        fun fromFactor(factor: Double): HoldPlaybackSpeed = entries.firstOrNull { it.factor.toDouble() == factor } ?: Triple
+        fun fromFactor(factor: Double): HoldPlaybackSpeed = entries.firstOrNull { it.factor.toDouble() == factor } ?: Double
     }
 }
 
@@ -1048,7 +1048,7 @@ data class AppSettings(
     val httpProxy: String = "",
     /** 记忆播放倍速：与音量同规格，换片/重开应用保持上次选择。 */
     val playbackSpeed: Float = 1f,
-    val holdPlaybackSpeed: HoldPlaybackSpeed = HoldPlaybackSpeed.Triple,
+    val holdPlaybackSpeed: HoldPlaybackSpeed = HoldPlaybackSpeed.Double,
     val desktopShortcuts: Map<DesktopShortcut, String> = emptyMap(),
     /** 多 P 视频播完自动播下一 P（番剧/课程/教程场景）。 */
     val autoPlayNext: Boolean = true,
@@ -1106,7 +1106,9 @@ data class AppSettings(
     val blockedTitles: List<String> = emptyList(),
     val includeTitleKeyword: String = "",
     val includeUpKeyword: String = "",
+    val previewMuted: Boolean = false,
 ) {
+    val previewVolume: Float get() = if (previewMuted) 0f else playerVolume.takeIf { it > 0f } ?: lastAudiblePlayerVolume
     val disclaimerAccepted: Boolean get() = acceptedDisclaimerVersion >= DISCLAIMER_VERSION
 }
 

@@ -93,7 +93,7 @@ fun HomeRoute(
     }
     if (immersive) {
         ImmersiveFeed(
-            vm, active, settings.playerVolume, unread, { onImmersive(false) },
+            vm, active, settings.previewVolume, unread, { onImmersive(false) },
             onSearch, onMessages, onOpenLink, onHistory, onOffline, onFeedVideo, onAuthor, onCommentDetail,
         )
         return

@@ -274,7 +274,9 @@ internal fun decodeAppSettings(o: JSONObject): AppSettings = AppSettings(
     customUserAgent = o.optString("customUserAgent").trim().take(300),
     httpProxy = o.optString("httpProxy").trim().take(200),
     playbackSpeed = o.optDouble("playbackSpeed", 1.0).toFloat().coerceIn(0.25f, 4f),
-    holdPlaybackSpeed = HoldPlaybackSpeed.fromFactor(o.optDouble("holdPlaybackSpeed")),
+    holdPlaybackSpeed = HoldPlaybackSpeed.fromFactor(
+        o.optDouble("holdPlaybackRate", o.optDouble("holdPlaybackSpeed").takeUnless { it == 3.0 } ?: 2.0),
+    ),
     autoPlayNext = o.optBoolean("autoPlayNext", true),
     autoPlayRelated = o.optBoolean("autoPlayRelated", false),
     desktopHardwareDecoding = o.optBoolean("desktopHardwareDecoding", true),
@@ -308,6 +310,7 @@ internal fun decodeAppSettings(o: JSONObject): AppSettings = AppSettings(
     },
     closeToTray = o.optBoolean("closeToTray", true),
     liveStartNotify = o.optBoolean("liveStartNotify", true),
+    previewMuted = o.optBoolean("previewMuted", false),
     playerVolume = o.optDouble("playerVolume", 0.8).toFloat().coerceIn(0f, 1f),
     lastAudiblePlayerVolume = o.optDouble("lastAudiblePlayerVolume", o.optDouble("playerVolume", 0.8))
         .toFloat().takeIf { it.isFinite() && it > 0f }?.coerceAtMost(1f) ?: 0.8f,
@@ -381,7 +384,7 @@ internal fun encodeAppSettings(next: AppSettings): JSONObject = JSONObject()
     .put("customUserAgent", next.customUserAgent)
     .put("httpProxy", next.httpProxy)
     .put("playbackSpeed", next.playbackSpeed.coerceIn(0.25f, 4f).toDouble())
-    .put("holdPlaybackSpeed", next.holdPlaybackSpeed.factor.toDouble())
+    .put("holdPlaybackRate", next.holdPlaybackSpeed.factor.toDouble())
     .put("autoPlayNext", next.autoPlayNext)
     .put("autoPlayRelated", next.autoPlayRelated)
     .put("desktopHardwareDecoding", next.desktopHardwareDecoding)
@@ -403,6 +406,7 @@ internal fun encodeAppSettings(next: AppSettings): JSONObject = JSONObject()
     .put("acceptedDisclaimerVersion", next.acceptedDisclaimerVersion)
     .put("closeToTray", next.closeToTray)
     .put("liveStartNotify", next.liveStartNotify)
+    .put("previewMuted", next.previewMuted)
     .put("playerVolume", next.playerVolume.coerceIn(0f, 1f).toDouble())
     .put("lastAudiblePlayerVolume", next.lastAudiblePlayerVolume.toDouble())
     .put("downloadDir", next.downloadDir)

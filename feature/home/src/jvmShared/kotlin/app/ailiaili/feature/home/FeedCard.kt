@@ -66,7 +66,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -85,7 +84,6 @@ import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -93,7 +91,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.ailiaili.core.data.AppGraph
 import app.ailiaili.core.designsystem.AliColors
-import app.ailiaili.core.designsystem.AliStageSeekBar
 import app.ailiaili.core.designsystem.AliStageIconButton
 import app.ailiaili.core.designsystem.LocalAliReducedMotion
 import app.ailiaili.core.designsystem.LocalWatchLaterAids
@@ -105,7 +102,6 @@ import app.ailiaili.core.model.formatClock
 import app.ailiaili.core.model.formatCount
 import app.ailiaili.core.player.VideoSurface
 import coil3.compose.AsyncImage
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 @Composable
@@ -126,7 +122,7 @@ internal fun FeedCard(
     onRetryPage: (() -> Unit)?,
 ) {
     var retry by remember { mutableIntStateOf(0) }
-    val playback = if (active) rememberFeedPlayback(item, autoplay, if (muted) 0f else volume.takeIf { it > 0f } ?: .8f, retry) else null
+    val playback = if (active) rememberFeedPlayback(item, autoplay, volume, retry) else null
     val openPlayer = {
         val position = if (!item.isLive && playback?.hasFrame == true && !playback.ended && !playback.failed &&
             !playback.engine.isSeekPending
@@ -487,58 +483,26 @@ private fun FeedMediaButtons(
 
 @Composable
 private fun FeedTimeline(playback: FeedPlayback?, durationSec: Int, overlay: Boolean = false) {
-    val fallback = durationSec * 1000L
-    var duration by remember(playback, fallback) { mutableLongStateOf(fallback) }
-    var position by remember(playback) { mutableLongStateOf(0L) }
-    var draft by remember(playback) { mutableFloatStateOf(-1f) }
-    LaunchedEffect(playback, playback?.ready) {
-        if (playback == null || !playback.ready) return@LaunchedEffect
-        while (true) {
-            val reported = playback.engine.duration
-            duration = if (reported > 0) reported else fallback
-            if (!playback.engine.isSeekPending) position = playback.engine.currentPosition.coerceAtLeast(0L)
-            delay(250)
-        }
-    }
-    val current = if (draft >= 0f) (draft * duration).toLong() else position
-    val fraction = if (duration > 0) (current.toFloat() / duration).coerceIn(0f, 1f) else 0f
-    val enabled = playback?.hasFrame == true && !playback.failed && duration > 0
-    val showClock = !overlay || draft >= 0f || playback?.paused == true || playback?.ended == true
-    val slider: @Composable (Modifier) -> Unit = { modifier ->
-        AliStageSeekBar(
-            value = fraction,
-            onValueChange = { draft = it },
-            onValueChangeFinished = {
-                if (draft >= 0 && playback != null) {
-                    position = (draft * duration).toLong()
-                    playback.engine.seekTo(position)
+    PreviewTimeline(playback, durationSec) { current, duration, seeking, slider ->
+        val showClock = !overlay || seeking || playback?.paused == true || playback?.ended == true
+        if (overlay) {
+            Box(Modifier.fillMaxWidth().height(36.dp)) {
+                if (showClock) {
+                    FeedClock(current, Modifier.align(Alignment.TopStart))
+                    FeedClock(duration, Modifier.align(Alignment.TopEnd))
                 }
-                draft = -1f
-            },
-            modifier = modifier.semantics {
-                contentDescription = "播放进度"
-                stateDescription = "${formatClock(current)} / ${formatClock(duration)}"
-            },
-            enabled = enabled,
-        )
-    }
-    if (overlay) {
-        Box(Modifier.fillMaxWidth().height(36.dp)) {
-            if (showClock) {
-                FeedClock(current, Modifier.align(Alignment.TopStart))
-                FeedClock(duration, Modifier.align(Alignment.TopEnd))
+                slider(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(24.dp))
             }
-            slider(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(24.dp))
-        }
-    } else {
-        Row(
-            Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            FeedClock(current)
-            slider(Modifier.weight(1f).height(34.dp))
-            FeedClock(duration)
+        } else {
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                FeedClock(current)
+                slider(Modifier.weight(1f).height(34.dp))
+                FeedClock(duration)
+            }
         }
     }
 }

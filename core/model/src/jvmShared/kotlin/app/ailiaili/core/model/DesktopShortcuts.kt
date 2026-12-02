@@ -2,7 +2,7 @@ package app.ailiaili.core.model
 
 enum class DesktopShortcut(val title: String, val defaultBinding: String) {
     PlayPause("播放或暂停", "Space"),
-    SeekBackward("快退", "Left"),
+    SeekBackward("快退（长按倍速）", "Left"),
     SeekForward("快进（长按倍速）", "Right"),
     PreviousVideo("上一个视频", "Alt+Left"),
     NextVideo("下一个视频", "Alt+Right"),
