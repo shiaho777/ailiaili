@@ -9,6 +9,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -32,12 +33,13 @@ private data class BadgePalette(
 
 @Composable
 private fun badgePalette(tone: BiliBadgeTone, style: BiliBadgeStyle): BadgePalette {
+    val dark = MaterialTheme.colorScheme.surface.luminance() < .36f
     val accent = when (tone) {
         BiliBadgeTone.Accent -> MaterialTheme.colorScheme.primary
         BiliBadgeTone.Neutral -> MaterialTheme.colorScheme.onSurfaceVariant
         BiliBadgeTone.Dark -> Color.White
-        BiliBadgeTone.Success -> Color(0xFF81C784)
-        BiliBadgeTone.Warning -> Color(0xFFFFB74D)
+        BiliBadgeTone.Success -> if (dark) Color(0xFF9ED4AA) else Color(0xFF28633E)
+        BiliBadgeTone.Warning -> if (dark) Color(0xFFEFC181) else Color(0xFF795019)
     }
     return when (style) {
         BiliBadgeStyle.Solid -> when (tone) {
@@ -56,7 +58,7 @@ private fun badgePalette(tone: BiliBadgeTone, style: BiliBadgeStyle): BadgePalet
                 MaterialTheme.colorScheme.onPrimaryContainer,
                 null,
             )
-            else -> BadgePalette(accent, Color.White, null)
+            else -> BadgePalette(accent, if (dark) AliColors.Ink else Color.White, null)
         }
         BiliBadgeStyle.Soft -> when (tone) {
             BiliBadgeTone.Dark -> BadgePalette(

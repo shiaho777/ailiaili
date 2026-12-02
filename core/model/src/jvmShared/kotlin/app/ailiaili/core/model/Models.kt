@@ -699,6 +699,9 @@ data class MsgItem(
     val imageUrl: String,
     val timeText: String,
     val seqno: Long,
+    val timestampSec: Long = 0,
+    val imageWidth: Int = 0,
+    val imageHeight: Int = 0,
 )
 
 data class SponsorSegment(

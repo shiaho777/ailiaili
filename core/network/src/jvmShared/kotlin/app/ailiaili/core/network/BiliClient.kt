@@ -1668,13 +1668,15 @@ class BiliClient(
         val sessions = data.arr("session_list")?.objects().orEmpty().mapNotNull { s ->
             val id = s.lng("talker_id")
             if (id <= 0) return@mapNotNull null
+            val last = s.obj("last_msg")
+            val timestamp = last?.lng("timestamp")?.takeIf { it > 0 } ?: s.lng("at_time")
             MsgSession(
                 talkerId = id,
                 name = "",
                 face = "",
-                preview = previewOf(s.obj("last_msg")),
+                preview = previewOf(last),
                 unread = s.int("unread_count"),
-                timeText = clock(s.lng("at_time")),
+                timeText = clock(timestamp),
             )
         }
         fillNames(sessions, referer)
@@ -1700,12 +1702,17 @@ class BiliClient(
             val uid = m.lng("sender_uid")
             val type = m.int("msg_type")
             val content = m.str("content")
+            val timestamp = m.lng("timestamp")
+            val image = if (type == 2) runCatching { JSONObject(content) }.getOrNull() else null
             MsgItem(
                 senderUid = uid,
                 mine = uid == me && me > 0,
                 text = if (type == 2) "[图片]" else decodeMsg(content),
-                imageUrl = if (type == 2) extractImage(content) else "",
-                timeText = clock(m.lng("timestamp")),
+                imageUrl = image?.let { app.ailiaili.core.model.normalizeUrl(it.optString("url")) }.orEmpty(),
+                timeText = clock(timestamp),
+                timestampSec = timestamp,
+                imageWidth = image?.optInt("width") ?: 0,
+                imageHeight = image?.optInt("height") ?: 0,
                 seqno = m.lng("msg_seqno"),
             )
         }.sortedBy { it.seqno }
@@ -2564,14 +2571,14 @@ private fun clock(epochSec: Long): String = app.ailiaili.core.model.formatMonthD
 
 private fun decodeMsg(content: String): String {
     if (content.isBlank()) return ""
-    return runCatching { JSONObject(content).optString("content") }.getOrDefault(content).ifBlank { content }
+    val payload = runCatching { JSONObject(content) }.getOrNull() ?: return content
+    return (payload.opt("content") as? String)?.takeIf { it.isNotBlank() }
+        ?: (payload.opt("title") as? String).orEmpty()
 }
-
-private fun extractImage(content: String): String =
-    runCatching { app.ailiaili.core.model.normalizeUrl(JSONObject(content).optString("url")) }.getOrDefault("")
 
 private fun previewOf(last: JSONObject?): String {
     if (last == null) return ""
+    if (last.int("msg_type") == 2) return "[图片]"
     val content = last.str("content")
     return decodeMsg(content).ifBlank { "[消息]" }
 }

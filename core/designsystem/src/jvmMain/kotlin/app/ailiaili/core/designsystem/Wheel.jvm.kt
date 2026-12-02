@@ -1,6 +1,7 @@
 package app.ailiaili.core.designsystem
 
 import androidx.compose.foundation.gestures.ScrollableState
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.withFrameNanos
@@ -19,24 +20,29 @@ private class WheelState {
     val filter = WheelFilter()
     var job: Job? = null
     var lastFrame = 0L
-    /** 连续几帧几乎没滚动：到边界了，把事件放行给外层。 */
-    var stalledFrames = 0
 }
 
 @OptIn(ExperimentalComposeUiApi::class)
-actual fun Modifier.smoothWheelScroll(state: ScrollableState, speedPercent: Int): Modifier = composed {
+actual fun Modifier.smoothWheelScroll(state: ScrollableState, speedPercent: Int, reverseLayout: Boolean): Modifier = composed {
     val scope = rememberCoroutineScope()
-    val wheel = remember { WheelState() }
+    val reducedMotion = LocalAliReducedMotion.current
+    val wheel = remember(state, reducedMotion, reverseLayout) { WheelState() }
+    DisposableEffect(wheel) { onDispose { wheel.job?.cancel() } }
     onPointerEvent(PointerEventType.Scroll, pass = PointerEventPass.Initial) { event ->
         val dy = event.changes.firstOrNull()?.scrollDelta?.y ?: 0f
         if (dy == 0f) return@onPointerEvent
-        // 已经顶到边界（连续 3 帧几乎滚不动）时不拦截：让嵌套的外层列表接手，
-        // 不再出现「内层滚到头后整个区域吞滚轮」。反向滚动立即恢复接管。
-        val reversing = wheel.filter.remaining != 0f && dy * wheel.filter.remaining < 0f
-        if (wheel.stalledFrames >= 3 && !reversing) return@onPointerEvent
-        if (reversing) wheel.stalledFrames = 0
+        val delta = if (reverseLayout) -dy else dy
+        val distance = delta * 48f * (speedPercent.coerceIn(100, 500) / 100f)
+        if ((delta > 0 && !state.canScrollForward) || (delta < 0 && !state.canScrollBackward)) {
+            wheel.filter.reset()
+            return@onPointerEvent
+        }
+        if (reducedMotion) {
+            if (state.dispatchRawDelta(distance) != 0f) event.changes.forEach { it.consume() }
+            return@onPointerEvent
+        }
         event.changes.forEach { it.consume() }
-        wheel.filter.feed(dy * 48f * (speedPercent.coerceIn(100, 500) / 100f))
+        wheel.filter.feed(distance)
         if (wheel.job?.isActive != true) {
             wheel.lastFrame = 0L
             wheel.job = scope.launch {
@@ -55,14 +61,9 @@ actual fun Modifier.smoothWheelScroll(state: ScrollableState, speedPercent: Int)
                         runCatching { state.scroll { consumed = scrollBy(step) } }
                         wheel.filter.correct(step - consumed)
                     }
-                    if (abs(step) >= 1f && abs(consumed) < abs(step) * 0.2f) {
-                        wheel.stalledFrames++
-                        if (wheel.stalledFrames >= 3) {
-                            wheel.filter.reset()
-                            break
-                        }
-                    } else if (abs(consumed) >= 0.1f) {
-                        wheel.stalledFrames = 0
+                    if (abs(step) >= 1f && abs(consumed) < .1f) {
+                        wheel.filter.reset()
+                        break
                     }
                 }
             }

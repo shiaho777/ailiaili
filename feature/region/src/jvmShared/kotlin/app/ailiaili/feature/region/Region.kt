@@ -232,6 +232,7 @@ fun RegionRoute(
     val gridState = rememberLazyGridState()
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
+    val reducedMotion = app.ailiaili.core.designsystem.LocalAliReducedMotion.current
     var listMode by rememberSaveable(tid) { mutableStateOf(false) }
     val shown = app.ailiaili.core.designsystem.rememberFilteredVideos(vm.items)
     val canLoadMore = vm.hasMore && vm.error == null
@@ -324,7 +325,11 @@ fun RegionRoute(
                     modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp),
                     onClick = {
                         scope.launch {
-                            if (listMode) listState.animateScrollToItem(0) else gridState.animateScrollToItem(0)
+                            if (listMode) {
+                                if (reducedMotion) listState.scrollToItem(0) else listState.animateScrollToItem(0)
+                            } else {
+                                if (reducedMotion) gridState.scrollToItem(0) else gridState.animateScrollToItem(0)
+                            }
                         }
                     },
                 )

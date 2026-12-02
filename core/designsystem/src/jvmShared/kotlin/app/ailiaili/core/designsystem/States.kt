@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CloudOff
+import androidx.compose.material.icons.filled.HourglassEmpty
 import androidx.compose.material.icons.filled.Inbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -33,6 +34,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.progressSemantics
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.LayoutBoundsHolder
 import androidx.compose.ui.layout.onVisibilityChanged
@@ -45,6 +47,15 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.flow.first
 
 @Composable
+fun BiliBusyIndicator(modifier: Modifier = Modifier) {
+    if (LocalAliReducedMotion.current) {
+        Icon(Icons.Filled.HourglassEmpty, null, modifier.progressSemantics(), tint = MaterialTheme.colorScheme.primary)
+    } else {
+        CircularProgressIndicator(modifier, strokeWidth = 2.dp)
+    }
+}
+
+@Composable
 fun BiliLoadingState(
     modifier: Modifier = Modifier,
     label: String? = null,
@@ -54,7 +65,7 @@ fun BiliLoadingState(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        CircularProgressIndicator(Modifier.size(28.dp), strokeWidth = 2.dp)
+        BiliBusyIndicator(Modifier.size(28.dp))
         if (!label.isNullOrBlank()) {
             Text(
                 text = label,
@@ -151,7 +162,7 @@ fun BiliPaginationFooter(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+                BiliBusyIndicator(Modifier.size(16.dp))
                 Text("正在加载更多…", style = MaterialTheme.typography.bodySmall)
             }
             error != null -> {

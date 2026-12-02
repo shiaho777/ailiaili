@@ -11,4 +11,4 @@ val LocalWheelSpeed = compositionLocalOf { 250 }
  * 桌面端平滑滚轮：滚轮只累加目标距离，内容按帧指数跟随。
  * Android 上是空实现。
  */
-expect fun Modifier.smoothWheelScroll(state: ScrollableState, speedPercent: Int): Modifier
+expect fun Modifier.smoothWheelScroll(state: ScrollableState, speedPercent: Int, reverseLayout: Boolean = false): Modifier

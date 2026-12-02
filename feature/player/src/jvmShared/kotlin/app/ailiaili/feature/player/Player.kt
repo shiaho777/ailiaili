@@ -3546,17 +3546,9 @@ fun PlayerRoute(
                                 )
                             }
                             Spacer(Modifier.weight(1f))
-                            IconButton(
-                                onClick = { scope.launch { scroll.animateScrollTo(0) } },
-                                modifier = Modifier.size(32.dp),
-                            ) {
-                                Icon(
-                                    Icons.Filled.KeyboardArrowUp,
-                                    contentDescription = "回到顶部",
-                                    modifier = Modifier.size(20.dp),
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
+                            AliStageIconButton(Icons.Filled.KeyboardArrowUp, "回到顶部", onClick = {
+                                scope.launch { if (reducedMotion) scroll.scrollTo(0) else scroll.animateScrollTo(0) }
+                            })
                             BiliFilterChip(
                                 selected = commentMode == 3,
                                 onClick = { switchSort(3) },

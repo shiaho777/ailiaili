@@ -7,6 +7,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.backhandler.BackHandler
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
@@ -76,7 +77,7 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -528,22 +529,12 @@ private fun AppShell(openDownloads: Boolean, onDownloadsOpened: () -> Unit) {
         else IntOffset((if (rtl) -26.dp else 26.dp).roundToPx(), 0)
     }
     var heldOverlay by remember { mutableStateOf<Dest?>(null) }
-    var enterReady by remember { mutableStateOf(false) }
-    LaunchedEffect(overlay) {
-        if (overlay != null) {
-            if (!enterReady) delay(32)
-            heldOverlay = overlay
-            enterReady = true
-        } else {
-            enterReady = false
-        }
-    }
-    val liveOverlay = overlay.takeIf { enterReady }
+    SideEffect { if (overlay != null) heldOverlay = overlay }
     // 播放层保活：栈内还有播放层但用户已进别的页面时，播放器继续组合（引擎不断、
     // 音频继续），只是降到内容下层且不可交互；返回时立刻恢复画面。
     val playerAlive = overlay != null
     val playerVisible = playerOnTop(vm.stack)
-    val baseSemantics = if (playerVisible && liveOverlay != null) Modifier.clearAndSetSemantics {} else Modifier
+    val baseSemantics = if (playerVisible) Modifier.clearAndSetSemantics {} else Modifier
     val stageVisible = base == Dest.Home && immersiveHome
     val disclaimerOpen = settings.acceptedDisclaimerVersion < DISCLAIMER_VERSION || rereadDisclaimer
     PlatformThemeEffects(MaterialTheme.colorScheme.surface.luminance() < .5f)
@@ -596,10 +587,15 @@ private fun AppShell(openDownloads: Boolean, onDownloadsOpened: () -> Unit) {
 
     val overlayLayer: @Composable () -> Unit = {
         Box(Modifier.fillMaxSize()) {
-            if (composeOverlayLayer(liveOverlay, heldOverlay)) {
+            if (composeOverlayLayer(overlay, heldOverlay)) {
                 val effect = motion.fastEffectsSpec<Float>()
+                val visibility = remember { MutableTransitionState(false) }
+                visibility.targetState = overlay != null
+                LaunchedEffect(visibility.isIdle, overlay) {
+                    if (overlay == null && visibility.isIdle) heldOverlay = null
+                }
                 AnimatedVisibility(
-                    visible = liveOverlay != null,
+                    visibleState = visibility,
                     enter = if (reducedMotion) EnterTransition.None else fadeIn(effect),
                     exit = if (reducedMotion) ExitTransition.None else fadeOut(effect),
                 ) {
@@ -613,7 +609,7 @@ private fun AppShell(openDownloads: Boolean, onDownloadsOpened: () -> Unit) {
                             .alpha(if (keepAlive) 0f else 1f)
                             .then(if (keepAlive) Modifier.clearAndSetSemantics {} else Modifier),
                     ) {
-                        (liveOverlay ?: heldOverlay)?.let { dest ->
+                        (overlay ?: heldOverlay)?.let { dest ->
                             key(dest) {
                                 Route(
                                     dest,
@@ -629,9 +625,6 @@ private fun AppShell(openDownloads: Boolean, onDownloadsOpened: () -> Unit) {
                                     onPlaybackStarted = { vm.recordPlayback(dest, it) },
                                 )
                             }
-                        }
-                        DisposableEffect(Unit) {
-                            onDispose { heldOverlay = null }
                         }
                     }
                 }

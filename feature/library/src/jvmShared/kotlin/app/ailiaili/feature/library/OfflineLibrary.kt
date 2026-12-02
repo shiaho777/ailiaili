@@ -15,6 +15,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -63,12 +64,17 @@ fun CacheRoute(onBack: () -> Unit, openQueue: Boolean = false, onPlay: (CacheEnt
     val scope = rememberCoroutineScope()
     val list = rememberLazyListState()
     val settings by AppGraph.repo.settings.collectAsState()
-    val tasks by AppGraph.downloads.tasks.collectAsState()
+    val tasks = AppGraph.downloads.tasks.collectAsState()
+    val taskCount by remember { derivedStateOf { tasks.value.size } }
+    val savedKeys by remember {
+        derivedStateOf { tasks.value.filter { it.savedVideoPath != null }.map { it.request.key }.toSet() }
+    }
+    val savedEntries = remember(entries) { entries.associateBy { it.key } }
     val network by AppGraph.downloads.network.collectAsState()
     val completedRevision by AppGraph.downloads.completedRevision.collectAsState()
     val refresh = { reload++; Unit }
-    RegisterPageRefresh(refresh)
-    LaunchedEffect(reload, settings.downloadDir, completedRevision) {
+    RegisterPageRefresh { if (!queueSelected) refresh() }
+    LaunchedEffect(reload, settings.downloadDir, completedRevision, savedKeys) {
         loading = true
         error = null
         withContext(ioDispatcher) { runCatching { AppGraph.cache.list() } }
@@ -84,19 +90,20 @@ fun CacheRoute(onBack: () -> Unit, openQueue: Boolean = false, onPlay: (CacheEnt
     }
     Scaffold(topBar = {
         AliStagePageHeader("离线缓存", onBack = onBack) {
-            AliStageIconButton(Icons.Filled.Refresh, "刷新缓存", refresh, enabled = !loading && !deleting)
+            if (!queueSelected) AliStageIconButton(Icons.Filled.Refresh, "刷新缓存", refresh, enabled = !loading && !deleting)
         }
     }) { padding ->
         AliStageBody(Modifier.padding(padding)) {
             AliStageTabs(
-                labels = listOf("已缓存", if (tasks.isEmpty()) "下载任务" else "下载任务 · ${tasks.size}"),
+                labels = listOf("已缓存", if (taskCount == 0) "下载任务" else "下载任务 · $taskCount"),
                 selected = if (queueSelected) 1 else 0,
                 onSelect = { queueSelected = it == 1 },
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
             )
             if (queueSelected) {
                 DownloadTaskList(
-                    tasks, network, queueList, taskFilter,
+                    tasks.value, network, queueList, taskFilter,
+                    savedEntries = savedEntries, onPlay = onPlay,
                     onFilter = {
                         taskFilter = it
                         queueList.requestScrollToItem(0)
@@ -196,12 +203,16 @@ fun CacheRoute(onBack: () -> Unit, openQueue: Boolean = false, onPlay: (CacheEnt
 
 private fun cacheMetadata(entry: CacheEntry): String {
     val day = formatDay(entry.storedAtMs / 1000)
-    return listOf(day, formatBytes(entry.storedBytes)).filter { it.isNotEmpty() }.joinToString(" · ")
+    return listOfNotNull(day.takeIf { it.isNotBlank() }, entry.storedBytes.takeIf { it > 0 }?.let(::formatBytes)).joinToString(" · ")
 }
 
-internal fun formatBytes(bytes: Long): String =
-    if (bytes < 1024 * 1024) {
-        "${(bytes / 1024.0).roundToLong()} KB"
-    } else {
-        "${(bytes / (1024.0 * 1024.0) * 10).roundToLong() / 10.0} MB"
+internal fun formatBytes(bytes: Long): String {
+    val (unit, divisor) = when {
+        bytes >= (1L shl 30) -> "GB" to (1L shl 30)
+        bytes >= (1L shl 20) -> "MB" to (1L shl 20)
+        bytes >= (1L shl 10) -> "KB" to (1L shl 10)
+        else -> return "${bytes.coerceAtLeast(0)} B"
     }
+    val tenths = (bytes.toDouble() / divisor * 10).roundToLong()
+    return if (tenths % 10 == 0L) "${tenths / 10} $unit" else "${tenths / 10}.${tenths % 10} $unit"
+}

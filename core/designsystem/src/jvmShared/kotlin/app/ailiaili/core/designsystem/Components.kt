@@ -29,7 +29,7 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Schedule
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -117,7 +117,18 @@ fun LoadBox(
             else -> content()
         }
         if (loading && !empty) {
-            CircularProgressIndicator(Modifier.align(Alignment.BottomCenter).padding(16.dp))
+            var showProgress by remember { mutableStateOf(false) }
+            LaunchedEffect(Unit) {
+                kotlinx.coroutines.delay(180)
+                showProgress = true
+            }
+            if (showProgress) {
+                if (LocalAliReducedMotion.current) {
+                    BiliBusyIndicator(Modifier.align(Alignment.TopEnd).padding(8.dp).size(16.dp))
+                } else {
+                    LinearProgressIndicator(Modifier.align(Alignment.TopCenter).fillMaxWidth().height(2.dp))
+                }
+            }
         }
     }
 }

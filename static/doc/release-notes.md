@@ -4,6 +4,10 @@ Use these notes to prepare [GitHub Releases](https://github.com/shiaho777/ailiai
 
 ## Unreleased branch changes
 
+- Open private conversations at the latest message and keep the reading position during refresh. Select and copy text, insert emoji at the cursor, and retry a failed emoji panel. The compact composer groups emoji and image actions.
+- Keep download batch actions relevant to the selected filter. Show transferred bytes even when the total is unknown, and play the saved video directly while retrying missing subtitles or danmaku.
+- Start the player transition immediately. Honor reduced motion in wheel scrolling, jump-to-top actions, download progress and shared loading states. Improve success and warning badge contrast in light and dark themes.
+
 - Use the same keyboard focus marks on navigation, cards, settings rows and player controls. Remove redundant rings on feed actions and keep the long-press progress cue.
 - Keep typing after clearing a search field. Live filters update as you type without a submit button. Following and follower lists show matching profiles with avatars and keep partial results visible while loading or retrying.
 - Select videos once per row in history, favorites and Watch Later. Batch actions count visible selections, and history disables swipe-to-delete while editing.
