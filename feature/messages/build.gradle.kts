@@ -52,6 +52,9 @@ kotlin {
                 implementation(libs.coroutines.android)
             }
         }
+        val jvmTest by getting {
+            dependencies { implementation(kotlin("test")) }
+        }
         val jvmMain by getting {
             dependsOn(jvmShared)
             dependencies {

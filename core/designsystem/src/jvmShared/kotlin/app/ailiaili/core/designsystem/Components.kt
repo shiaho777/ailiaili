@@ -1,16 +1,15 @@
 package app.ailiaili.core.designsystem
 
-import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -18,6 +17,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
@@ -30,20 +30,25 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Schedule
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.delay
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -60,6 +65,9 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import app.ailiaili.core.model.VideoItem
 import app.ailiaili.core.model.formatCount
 import coil3.compose.AsyncImage
+import coil3.compose.LocalPlatformContext
+import coil3.request.ImageRequest
+import coil3.request.crossfade
 
 @Composable
 inline fun <reified VM : ViewModel> appViewModel(
@@ -79,7 +87,7 @@ inline fun <reified VM : ViewModel> accountViewModel(
     key: String,
     noinline create: () -> VM,
 ): VM {
-    val uid = app.ailiaili.core.data.AppGraph.repo.session.value.dedeUserId.orEmpty()
+    val uid = app.ailiaili.core.data.AppGraph.repo.session.collectAsState().value.accountKey.orEmpty()
     return viewModel(key = "$key@$uid") { create() }
 }
 
@@ -91,6 +99,7 @@ fun LoadBox(
     emptyText: String,
     onRetry: () -> Unit,
     modifier: Modifier = Modifier,
+    emptyMessage: String? = null,
     content: @Composable () -> Unit,
 ) {
     Box(modifier.fillMaxSize()) {
@@ -106,12 +115,24 @@ fun LoadBox(
             )
             empty && !loading -> BiliEmptyState(
                 title = emptyText,
+                message = emptyMessage,
                 modifier = Modifier.align(Alignment.Center),
             )
             else -> content()
         }
         if (loading && !empty) {
-            CircularProgressIndicator(Modifier.align(Alignment.BottomCenter).padding(16.dp))
+            var showProgress by remember { mutableStateOf(false) }
+            LaunchedEffect(Unit) {
+                kotlinx.coroutines.delay(180)
+                showProgress = true
+            }
+            if (showProgress) {
+                if (LocalAliReducedMotion.current) {
+                    BiliBusyIndicator(Modifier.align(Alignment.TopEnd).padding(8.dp).size(16.dp))
+                } else {
+                    LinearProgressIndicator(Modifier.align(Alignment.TopCenter).fillMaxWidth().height(2.dp))
+                }
+            }
         }
     }
 }
@@ -125,25 +146,40 @@ fun VideoGrid(
     onLoadMore: (() -> Unit)? = null,
     state: LazyGridState = rememberLazyGridState(),
     contentPadding: PaddingValues = PaddingValues(12.dp),
+    /** 提供后卡片菜单出现「不感兴趣」（推荐流负反馈）；其他列表不传。 */
+    onDislike: ((VideoItem) -> Unit)? = null,
+    footer: (@Composable () -> Unit)? = null,
+    header: (@Composable () -> Unit)? = null,
 ) {
+    val textScale = LocalDensity.current.fontScale.coerceIn(1f, 1.35f)
+    val loadLatest by rememberUpdatedState(onLoadMore)
     if (onLoadMore != null) {
-        LaunchedEffect(state, items.size) {
+        LaunchedEffect(state, items.size, header != null) {
             snapshotFlow { state.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0 }
                 .collect { last ->
-                    if (items.isNotEmpty() && last >= items.size - 4) onLoadMore()
+                    val videoIndex = last - if (header == null) 0 else 1
+                    if (items.isNotEmpty() && videoIndex >= items.size - 4) loadLatest?.invoke()
                 }
         }
     }
     LazyVerticalGrid(
-        columns = GridCells.Adaptive(LocalWindowForm.current.gridMin),
+        columns = GridCells.Adaptive(LocalWindowForm.current.gridMin * textScale),
         state = state,
         modifier = modifier.fillMaxSize().smoothWheelScroll(state, LocalWheelSpeed.current),
         contentPadding = contentPadding,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        if (header != null) {
+            item(key = "video-grid-header", span = { GridItemSpan(maxLineSpan) }) {
+                Box(Modifier.withItemMotion { animateItem() }) { header() }
+            }
+        }
         items(items, key = { it.stableKey + it.title }) { item ->
-            VideoCard(item, onClick, onAuthor, Modifier.animateItem())
+            VideoCard(item, onClick, onAuthor, Modifier.withItemMotion { animateItem() }, onDislike)
+        }
+        if (footer != null) {
+            item(span = { GridItemSpan(maxLineSpan) }) { footer() }
         }
     }
 }
@@ -154,73 +190,66 @@ fun VideoCard(
     onClick: (VideoItem) -> Unit,
     onAuthor: (VideoItem) -> Unit,
     modifier: Modifier = Modifier,
+    onDislike: ((VideoItem) -> Unit)? = null,
 ) {
     var previewCover by remember(item.cover) { mutableStateOf(false) }
     var menuOpen by remember(item.stableKey) { mutableStateOf(false) }
     val interaction = remember { MutableInteractionSource() }
-    Surface(
-        modifier = modifier
-            .fillMaxWidth()
-            .biliPressScale(interaction, pressedScale = 0.98f),
-        shape = MaterialTheme.shapes.large,
-        color = MaterialTheme.colorScheme.surfaceContainerLow,
-    ) {
-        Column(
-            Modifier
-                .combinedClickable(
-                    interactionSource = interaction,
-                    indication = LocalIndication.current,
-                    onClick = { onClick(item) },
-                    onLongClick = {
-                        // 安卓没有右键/悬停：长按必须能打开菜单（稍后再看/屏蔽），
-                        // 否则这些操作在安卓完全不可达。桌面长按仍是封面预览。
-                        if (app.ailiaili.core.data.isDesktopHost()) {
-                            if (item.cover.isNotBlank()) previewCover = true
-                        } else {
-                            menuOpen = true
-                        }
-                    },
-                )
-                .secondaryClick {
-                    menuOpen = true
+    val colors = MaterialTheme.colorScheme
+    val authorStyle = MaterialTheme.typography.labelMedium
+    val authorHeight = with(LocalDensity.current) { maxOf(18.dp, authorStyle.lineHeight.toDp()) }
+    Column(
+        modifier.fillMaxWidth()
+            .biliPressScale(interaction, pressedScale = .98f)
+            .aliMaterial(AliMaterial.Panel, MaterialTheme.shapes.medium)
+            .aliControlFeedback(interaction, leadingMark = true)
+            .combinedClickable(
+                interactionSource = interaction,
+                indication = null,
+                onClick = { onClick(item) },
+                onLongClick = {
+                    // 安卓没有右键/悬停：长按必须能打开菜单（稍后再看/屏蔽），
+                    // 否则这些操作在安卓完全不可达。桌面长按仍是封面预览。
+                    if (app.ailiaili.core.data.isDesktopHost()) {
+                        if (item.cover.isNotBlank()) previewCover = true
+                    } else {
+                        menuOpen = true
+                    }
                 },
+            )
+            .secondaryClick {
+                menuOpen = true
+            },
+    ) {
+        VideoCover(item, previewEnabled = !menuOpen && !previewCover)
+        Column(
+            Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 9.dp),
+            verticalArrangement = Arrangement.spacedBy(5.dp),
         ) {
-            VideoCover(item)
-            Column(
-                Modifier.padding(start = 10.dp, end = 10.dp, top = 8.dp, bottom = 10.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
+            Text(
+                item.title,
+                style = MaterialTheme.typography.titleSmall,
+                color = colors.onSurface,
+                minLines = 2,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            val authorLink = if (item.author.isNotBlank() && item.ownerMid > 0) {
+                Modifier.clip(RoundedCornerShape(50)).clickable(onClickLabel = "查看作者主页") { onAuthor(item) }
+            } else Modifier
+            Row(
+                modifier = Modifier.height(authorHeight).then(authorLink),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                Text(
-                    item.title,
-                    style = MaterialTheme.typography.titleSmall,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    minLines = 2,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                if (item.reason.isNotBlank()) {
-                    BiliBadge(
-                        text = item.reason,
-                        tone = BiliBadgeTone.Warning,
-                        style = BiliBadgeStyle.Soft,
-                    )
-                }
                 if (item.author.isNotBlank()) {
-                    Row(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(50))
-                            .clickable(enabled = item.ownerMid > 0) { onAuthor(item) },
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
+                    Box(Modifier.size(18.dp), contentAlignment = Alignment.Center) {
                         if (item.ownerFace.isNotBlank()) {
                             AsyncImage(
                                 model = app.ailiaili.core.model.cdnThumb(item.ownerFace, 48),
                                 contentDescription = null,
-                                modifier = Modifier
-                                    .size(18.dp)
-                                    .clip(CircleShape)
-                                    .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+                                modifier = Modifier.matchParentSize().clip(CircleShape)
+                                    .background(colors.surfaceContainerHighest),
                                 contentScale = ContentScale.Crop,
                             )
                         } else {
@@ -228,63 +257,69 @@ fun VideoCard(
                                 Icons.Filled.Person,
                                 contentDescription = null,
                                 modifier = Modifier.size(16.dp),
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                tint = colors.onSurfaceVariant,
                             )
                         }
-                        if (item.authorFollowed) {
-                            BiliBadge(
-                                text = "已关注",
-                                tone = BiliBadgeTone.Accent,
-                                style = BiliBadgeStyle.Solid,
-                            )
-                        }
-                        Text(
-                            item.author,
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
+                    }
+                    Text(
+                        item.author,
+                        modifier = Modifier.weight(1f, fill = false),
+                        style = authorStyle,
+                        color = colors.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    if (item.authorFollowed) {
+                        Text("已关注", color = colors.primary, style = MaterialTheme.typography.labelSmall, maxLines = 1)
                     }
                 }
             }
-            DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                if (!item.isLive && item.aid > 0) {
-                    DropdownMenuItem(
-                        text = { Text(if (QuickActions.inLater(item)) "已在稍后再看" else "稍后再看") },
-                        onClick = {
-                            menuOpen = false
-                            QuickActions.addWatchLater(item)
-                        },
-                    )
-                }
-                if (item.cover.isNotBlank()) {
-                    DropdownMenuItem(
-                        text = { Text("预览封面") },
-                        onClick = {
-                            menuOpen = false
-                            previewCover = true
-                        },
-                    )
-                }
-                if (item.author.isNotBlank() || item.ownerMid > 0) {
-                    DropdownMenuItem(
-                        text = { Text("屏蔽此 UP 主") },
-                        onClick = {
-                            menuOpen = false
-                            ContentFilter.blockUp(item.ownerMid, item.author)
-                        },
-                    )
-                }
-                if (item.title.isNotBlank()) {
-                    DropdownMenuItem(
-                        text = { Text("屏蔽此标题") },
-                        onClick = {
-                            menuOpen = false
-                            ContentFilter.blockTitle(item.title)
-                        },
-                    )
-                }
+        }
+        AliStageMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+            if (onDislike != null && !item.isLive && item.feedbackId.isNotBlank()) {
+                DropdownMenuItem(
+                    text = { Text("不感兴趣") },
+                    onClick = {
+                        menuOpen = false
+                        onDislike(item)
+                    },
+                )
+            }
+            if (!item.isLive && item.aid > 0) {
+                DropdownMenuItem(
+                    text = { Text(if (item.aid in LocalWatchLaterAids.current) "已在稍后再看" else "稍后再看") },
+                    onClick = {
+                        menuOpen = false
+                        QuickActions.addWatchLater(item)
+                    },
+                )
+            }
+            if (item.cover.isNotBlank()) {
+                DropdownMenuItem(
+                    text = { Text("预览封面") },
+                    onClick = {
+                        menuOpen = false
+                        previewCover = true
+                    },
+                )
+            }
+            if (item.author.isNotBlank() || item.ownerMid > 0) {
+                DropdownMenuItem(
+                    text = { Text("屏蔽此 UP 主") },
+                    onClick = {
+                        menuOpen = false
+                        ContentFilter.blockUp(item.ownerMid, item.author)
+                    },
+                )
+            }
+            if (item.title.isNotBlank()) {
+                DropdownMenuItem(
+                    text = { Text("屏蔽此标题") },
+                    onClick = {
+                        menuOpen = false
+                        ContentFilter.blockTitle(item.title)
+                    },
+                )
             }
         }
     }
@@ -303,11 +338,29 @@ private val CoverScrim = Brush.verticalGradient(
     1f to Color.Black.copy(alpha = 0.72f),
 )
 
+val LocalVideoCardPreview = staticCompositionLocalOf<(@Composable (VideoItem, Modifier) -> Unit)?> { null }
+
 @Composable
-private fun VideoCover(item: VideoItem) {
-    val later = QuickActions.inLater(item)
+private fun VideoCover(item: VideoItem, previewEnabled: Boolean) {
+    val later = item.aid in LocalWatchLaterAids.current
     var hovered by remember(item.stableKey) { mutableStateOf(false) }
+    val preview = LocalVideoCardPreview.current
+    val eligible = hovered && previewEnabled && preview != null && !item.isLive && item.bvid.isNotBlank() &&
+        LocalWindowInfo.current.isWindowFocused
+    var showPreview by remember(eligible, item.bvid, item.cid) { mutableStateOf(false) }
+    if (eligible) LaunchedEffect(item.bvid, item.cid) {
+        delay(350)
+        showPreview = true
+    }
     var coverLoading by remember(item.cover) { mutableStateOf(true) }
+    val context = LocalPlatformContext.current
+    val reducedMotion = LocalAliReducedMotion.current
+    val image = remember(context, item.cover, reducedMotion) {
+        ImageRequest.Builder(context)
+            .data(app.ailiaili.core.model.cdnThumb(item.cover, 800, 500))
+            .crossfade(if (reducedMotion) 0 else 140)
+            .build()
+    }
     Box(
         Modifier
             .fillMaxWidth()
@@ -317,15 +370,16 @@ private fun VideoCover(item: VideoItem) {
             .hoverAware { hovered = it },
     ) {
         AsyncImage(
-            // 卡片封面最大也就 400dp 宽，2x 缩图足够清晰，流量省一个量级。
-            model = app.ailiaili.core.model.cdnThumb(item.cover, 800, 500),
-            contentDescription = item.title,
+            model = image,
+            contentDescription = null,
             modifier = Modifier.matchParentSize(),
             contentScale = ContentScale.Crop,
             onState = { state ->
                 coverLoading = state is coil3.compose.AsyncImagePainter.State.Loading
             },
         )
+        if (showPreview && preview != null) preview(item, Modifier.matchParentSize())
+        else VideoCoverDetails(item)
         if (!item.isLive && item.aid > 0 && (hovered || later)) {
             Surface(
                 onClick = { QuickActions.addWatchLater(item) },
@@ -343,28 +397,44 @@ private fun VideoCover(item: VideoItem) {
                 }
             }
         }
-        Box(
-            Modifier
-                .align(Alignment.BottomCenter)
-                .fillMaxWidth()
-                .height(44.dp)
-                .background(CoverScrim),
-        )
-        if (item.isLive) {
-            BiliBadge(
-                text = "直播中",
-                modifier = Modifier.align(Alignment.TopStart).padding(6.dp),
-                tone = BiliBadgeTone.Accent,
-                style = BiliBadgeStyle.Solid,
-            )
+    }
+}
+
+@Composable
+private fun BoxScope.VideoCoverDetails(item: VideoItem) {
+    val compactStats = LocalWindowForm.current.widthClass == WidthClass.Compact ||
+        LocalDensity.current.fontScale > 1.15f
+    Box(
+        Modifier
+            .align(Alignment.BottomCenter)
+            .fillMaxWidth()
+            .height(44.dp)
+            .background(CoverScrim),
+    )
+    if (item.isLive || item.reason.isNotBlank()) {
+        Column(
+            Modifier.align(Alignment.TopStart)
+                .padding(start = 6.dp, top = 6.dp, end = if (!item.isLive && item.aid > 0) 42.dp else 6.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            if (item.isLive) {
+                BiliBadge("直播中", tone = BiliBadgeTone.Dark, style = BiliBadgeStyle.Solid)
+            }
+            BiliBadge(item.reason, tone = BiliBadgeTone.Dark, style = BiliBadgeStyle.Solid)
         }
+    }
+    Row(
+        Modifier
+            .align(Alignment.BottomStart)
+            .fillMaxWidth()
+            .padding(horizontal = 8.dp, vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
         Row(
-            Modifier
-                .align(Alignment.BottomStart)
-                .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = 6.dp),
+            Modifier.weight(1f),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             if (item.isLive) {
                 formatCount(item.viewCount).takeIf { it.isNotBlank() }?.let {
@@ -374,21 +444,22 @@ private fun VideoCover(item: VideoItem) {
                 formatCount(item.viewCount).takeIf { it.isNotBlank() }?.let {
                     CoverStat(Icons.Filled.PlayArrow, it)
                 }
-                formatCount(item.danmakuCount).takeIf { it.isNotBlank() }?.let {
-                    CoverStat(Icons.AutoMirrored.Filled.Comment, it)
+                if (!compactStats) {
+                    formatCount(item.danmakuCount).takeIf { it.isNotBlank() }?.let {
+                        CoverStat(Icons.AutoMirrored.Filled.Comment, it)
+                    }
                 }
             }
-            Spacer(Modifier.weight(1f))
-            val duration = item.durationText
-            if (!item.isLive && duration.isNotBlank() && duration != "--:--") {
-                Text(
-                    duration,
-                    color = Color.White,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Medium,
-                    maxLines = 1,
-                )
-            }
+        }
+        val duration = item.durationText
+        if (!item.isLive && duration.isNotBlank() && duration != "--:--") {
+            Text(
+                duration,
+                color = Color.White,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Medium,
+                maxLines = 1,
+            )
         }
     }
 }
@@ -411,6 +482,7 @@ private fun CoverStat(icon: ImageVector, text: String) {
             fontSize = 11.sp,
             fontWeight = FontWeight.Medium,
             maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
         )
     }
 }

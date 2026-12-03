@@ -2,6 +2,7 @@ package app.ailiaili.core.network
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -102,6 +103,11 @@ class DynamicEntryDecodeTest {
         assertEquals("转发者", entry.authorName)
         assertEquals("转发附言", entry.desc)
         assertNotNull(entry.post)
+        assertTrue(entry.matchesSearch("转发附言"))
+        assertTrue(entry.matchesSearch("阿婆主"))
+        assertTrue(entry.matchesSearch("图文标题"))
+        assertTrue(entry.matchesSearch("EXAMPLE.COM"))
+        assertFalse(entry.matchesSearch("无匹配的词"))
     }
 
     @Test
@@ -123,6 +129,7 @@ class DynamicEntryDecodeTest {
         assertTrue(entry.isVideo)
         assertEquals("BV1xx411c7mD", entry.video!!.bvid)
         assertEquals(100, entry.video!!.viewCount)
+        assertTrue(entry.matchesSearch("视频"))
     }
 
     @Test

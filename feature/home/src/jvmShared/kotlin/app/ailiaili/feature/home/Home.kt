@@ -1,37 +1,22 @@
 package app.ailiaili.feature.home
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
+import app.ailiaili.core.designsystem.AliStagePanel
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Message
-import androidx.compose.material.icons.filled.BrightnessAuto
-import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.KeyboardArrowUp
-import androidx.compose.material.icons.filled.LightMode
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
@@ -40,134 +25,37 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
+import app.ailiaili.core.designsystem.offerUndo
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.ViewModel
-import androidx.lifecycle.viewModelScope
 import app.ailiaili.core.data.AppGraph
+import app.ailiaili.core.data.ResumePlayback
 import app.ailiaili.core.designsystem.BiliEmptyState
 import app.ailiaili.core.designsystem.BiliFilterChip
 import app.ailiaili.core.designsystem.BiliFloatButton
-import app.ailiaili.core.designsystem.BiliHeaderAction
+import app.ailiaili.core.designsystem.BiliPaginationFooter
 import app.ailiaili.core.designsystem.ContentFilter
+import app.ailiaili.core.designsystem.rememberContentFilterEditor
 import app.ailiaili.core.designsystem.FilterAutoLoad
-import app.ailiaili.core.designsystem.BiliPageHeader
-import app.ailiaili.core.designsystem.BiliRuleChip
-import app.ailiaili.core.designsystem.BiliSurfaceCard
-import app.ailiaili.core.designsystem.BiliSearchEntry
-import app.ailiaili.core.designsystem.BiliUnderlineTabs
+import app.ailiaili.core.designsystem.LocalAliReducedMotion
 import app.ailiaili.core.designsystem.LoadBox
-import app.ailiaili.core.designsystem.shellBottomPadding
-import app.ailiaili.core.designsystem.shellNavigationBottom
+import app.ailiaili.core.designsystem.shellBottomClearance
 import app.ailiaili.core.designsystem.VideoGrid
 import app.ailiaili.core.designsystem.appViewModel
 import app.ailiaili.core.designsystem.smoothWheelScroll
-import app.ailiaili.core.model.ThemeMode
+import app.ailiaili.core.model.UrlHit
 import app.ailiaili.core.model.VideoItem
 
 import kotlinx.coroutines.launch
-
-enum class HomeTab(val label: String) { Recommend("推荐"), Popular("热门"), Ranking("排行榜"), Live("直播") }
-
-class HomeViewModel : ViewModel() {
-    var tab by mutableStateOf(HomeTab.Recommend)
-    var items by mutableStateOf<List<VideoItem>>(emptyList())
-    var loading by mutableStateOf(true)
-    var refreshing by mutableStateOf(false)
-    var error by mutableStateOf<String?>(null)
-    var page by mutableIntStateOf(1)
-    var hasMore by mutableStateOf(true)
-    /** 直播分区：-1 = 热门（跨分区兜底），其余为官方大分区 id。 */
-    var liveAreas by mutableStateOf<List<app.ailiaili.core.model.LiveArea>>(emptyList())
-    var liveAreaId by mutableIntStateOf(-1)
-    private var source = AppGraph.repo.settings.value.recommendSource
-    private var loadTicket = 0
-
-    init {
-        refresh()
-        viewModelScope.launch {
-            AppGraph.repo.liveAreas().onSuccess { liveAreas = it }
-        }
-    }
-
-    fun selectLiveArea(id: Int) {
-        if (liveAreaId == id) return
-        liveAreaId = id
-        if (tab == HomeTab.Live) refresh()
-    }
-
-    fun onSourceChanged() {
-        val next = AppGraph.repo.settings.value.recommendSource
-        if (next == source) return
-        source = next
-        if (tab == HomeTab.Recommend) refresh()
-    }
-
-    fun select(next: HomeTab) {
-        if (tab == next) return
-        tab = next
-        refresh()
-    }
-
-    fun refresh() {
-        page = 1
-        hasMore = true
-        refreshing = true
-        load(reset = true)
-    }
-
-    fun loadMore() {
-        if (loading || !hasMore || tab == HomeTab.Ranking) return
-        load(reset = false)
-    }
-
-    private fun load(reset: Boolean) {
-        val current = tab
-        // 刷新会作废所有在途请求（含加载更多）：旧页后回会把第 N 页拼到
-        // 新的第 1 页后面，中间页丢失且页码跳号。
-        val ticketNow = if (reset) ++loadTicket else loadTicket
-        val requestPage = if (reset) 1 else page + 1
-        loading = true
-        error = null
-        viewModelScope.launch {
-            val result = when (current) {
-                HomeTab.Recommend -> AppGraph.repo.recommend(requestPage)
-                HomeTab.Popular -> AppGraph.repo.popular(requestPage)
-                HomeTab.Ranking -> AppGraph.repo.ranking()
-                HomeTab.Live -> AppGraph.repo.liveList(requestPage, liveAreaId)
-            }
-            if (tab != current || ticketNow != loadTicket) return@launch
-            loading = false
-            refreshing = false
-            result.onSuccess { list ->
-                page = requestPage
-                val merged = if (reset) list else (items + list).distinctBy { it.stableKey }
-                val grew = reset || merged.size > items.size
-                items = merged
-                hasMore = when (current) {
-                    HomeTab.Ranking -> false
-                    HomeTab.Recommend -> list.isNotEmpty() && grew
-                    else -> list.isNotEmpty()
-                }
-                if (list.isEmpty() && reset) error = null
-            }.onFailure {
-                if (reset) items = emptyList()
-                error = it.message ?: "加载失败"
-                hasMore = false
-                refreshing = false
-            }
-        }
-    }
-}
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -176,185 +64,59 @@ fun HomeRoute(
     onAuthor: (VideoItem) -> Unit,
     onSearch: () -> Unit,
     onMessages: () -> Unit,
-    vm: HomeViewModel = appViewModel { HomeViewModel() },
+    onOpenLink: (UrlHit) -> Unit,
+    onHistory: () -> Unit,
+    onOffline: () -> Unit,
+    immersive: Boolean,
+    onImmersive: (Boolean) -> Unit,
+    active: Boolean,
+    onCommentDetail: (Long, Long) -> Unit,
+    onFeedVideo: (VideoItem, Long) -> Unit,
+    onResume: (ResumePlayback) -> Unit,
 ) {
-    app.ailiaili.core.designsystem.RegisterPageRefresh(vm::refresh)
-    val grid = rememberLazyGridState()
+    val session by AppGraph.repo.session.collectAsState()
+    val account = session.dedeUserId.orEmpty()
+    val vm = appViewModel(key = "home@$account") { HomeViewModel() }
+    val feed = vm.feed
+    val gridStates = key(account) { rememberSaveableStateHolder() }
+    if (active) app.ailiaili.core.designsystem.RegisterPageRefresh(vm::refresh)
     val scope = rememberCoroutineScope()
-    val haptic = LocalHapticFeedback.current
     val settings by AppGraph.repo.settings.collectAsState()
     LaunchedEffect(settings.recommendSource) { vm.onSourceChanged() }
-    val greeting = remember { greetingNow() }
-    val away by remember {
-        derivedStateOf { grid.firstVisibleItemIndex > 0 || grid.firstVisibleItemScrollOffset > 240 }
+    var unread by remember(session.dedeUserId) { mutableIntStateOf(0) }
+    LaunchedEffect(session.dedeUserId, session.loggedIn) {
+        if (!session.loggedIn) return@LaunchedEffect
+        while (true) {
+            AppGraph.repo.unreadMessages().onSuccess { unread = it }
+            kotlinx.coroutines.delay(90_000)
+        }
     }
-    val navBottom = shellNavigationBottom()
+    if (immersive) {
+        ImmersiveFeed(
+            vm, active, settings.previewVolume, unread, { onImmersive(false) },
+            onSearch, onMessages, onOpenLink, onHistory, onOffline, onFeedVideo, onAuthor, onCommentDetail,
+        )
+        return
+    }
+
+    val reducedMotion = LocalAliReducedMotion.current
+    val navBottom = shellBottomClearance()
+    val removalFeedback = remember(account) { SnackbarHostState() }
+    fun dismissResume(playback: ResumePlayback, onRestored: () -> Unit) {
+        val memory = AppGraph.playbackMemory
+        val removed = memory.dismiss(playback.video.bvid, playback.video.cid) ?: return
+        removalFeedback.currentSnackbarData?.dismiss()
+        scope.launch {
+            if (removalFeedback.offerUndo("已移出继续观看") && memory.undoDismiss(removed)) onRestored()
+        }
+    }
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
-            BiliPageHeader(
-                title = "首页",
-                subtitle = {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(greeting.first)
-                        Text(
-                            greeting.second,
-                            modifier = Modifier.padding(start = 6.dp),
-                            color = MaterialTheme.colorScheme.primary,
-                        )
-                    }
-                },
-                actions = {
-                    val (themeIcon, themeLabel) = when (settings.theme) {
-                        ThemeMode.System -> Icons.Filled.BrightnessAuto to "主题：跟随系统"
-                        ThemeMode.Light -> Icons.Filled.LightMode to "主题：浅色"
-                        ThemeMode.Dark -> Icons.Filled.DarkMode to "主题：深色"
-                    }
-                    BiliHeaderAction(themeIcon, themeLabel, onClick = {
-                        haptic.performHapticFeedback(HapticFeedbackType.SegmentTick)
-                        val next = when (settings.theme) {
-                            ThemeMode.System -> ThemeMode.Light
-                            ThemeMode.Light -> ThemeMode.Dark
-                            ThemeMode.Dark -> ThemeMode.System
-                        }
-                        AppGraph.repo.updateSettings { it.copy(theme = next) }
-                    })
-                    Spacer(Modifier.width(8.dp))
-                    BiliHeaderAction(Icons.Filled.Refresh, "刷新", onClick = vm::refresh, enabled = !vm.loading)
-                    Spacer(Modifier.width(8.dp))
-                    BiliHeaderAction(Icons.AutoMirrored.Filled.Message, "消息", onClick = onMessages)
-                },
+            val manageFilters = rememberContentFilterEditor()
+            HomeDiscovery(
+                vm = vm, unread = unread, onSearch = onSearch, onOpenLink = onOpenLink, onHistory = onHistory,
+                onOffline = onOffline, onMessages = onMessages, onFeed = { onImmersive(true) }, onFilters = manageFilters,
             )
-            BoxWithConstraints(
-                Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 10.dp),
-            ) {
-                BiliSearchEntry(
-                    placeholder = "搜索你感兴趣的视频",
-                    onClick = onSearch,
-                    modifier = Modifier
-                        .width(minOf(maxWidth, 440.dp))
-                        .align(Alignment.Center),
-                )
-            }
-            BiliUnderlineTabs(
-                labels = HomeTab.entries.map { it.label },
-                selected = vm.tab.ordinal,
-                onSelect = { vm.select(HomeTab.entries[it]) },
-            )
-            var filterOpen by remember { mutableStateOf(false) }
-    // 关键词输入落盘：防抖在 ContentFilter 内部的独立作用域里做，
-    // 切页取消这里的协程也不会丢掉最后一次输入。
-    LaunchedEffect(ContentFilter.title, ContentFilter.up) {
-        ContentFilter.persist()
-    }
-            Row(
-                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                BiliFilterChip(
-                    selected = ContentFilter.active || filterOpen,
-                    onClick = { filterOpen = !filterOpen },
-                    label = { Text(if (ContentFilter.active) "屏蔽中" else "屏蔽") },
-                    leadingIcon = {
-                        Icon(Icons.Filled.FilterList, contentDescription = null, Modifier.size(18.dp))
-                    },
-                )
-                if (ContentFilter.active) {
-                    Text(
-                        ContentFilter.summary(),
-                        modifier = Modifier.weight(1f),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        style = MaterialTheme.typography.bodySmall,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                    TextButton(onClick = {
-                        ContentFilter.clear()
-                        filterOpen = false
-                    }) {
-                        Text("清除")
-                    }
-                }
-            }
-            AnimatedVisibility(
-                visible = filterOpen,
-                enter = expandVertically() + fadeIn(),
-                exit = shrinkVertically() + fadeOut(),
-            ) {
-                BiliSurfaceCard(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
-                    contentPadding = PaddingValues(12.dp),
-                ) {
-                    if (ContentFilter.blockedUps.isNotEmpty()) {
-                        Text(
-                            "已屏蔽的 UP 主",
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            style = MaterialTheme.typography.labelMedium,
-                        )
-                        FlowRow(
-                            modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            ContentFilter.blockedUps.forEach { rule ->
-                                BiliRuleChip(
-                                    label = rule.name.ifBlank { "UID ${rule.mid}" },
-                                    onRemove = { ContentFilter.removeBlockedUp(rule) },
-                                )
-                            }
-                        }
-                    }
-                    if (ContentFilter.blockedTitles.isNotEmpty()) {
-                        Text(
-                            "已屏蔽的标题",
-                            modifier = Modifier.padding(top = 10.dp),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            style = MaterialTheme.typography.labelMedium,
-                        )
-                        FlowRow(
-                            modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            ContentFilter.blockedTitles.forEach { blocked ->
-                                BiliRuleChip(
-                                    label = blocked.take(24),
-                                    onRemove = { ContentFilter.removeBlockedTitle(blocked) },
-                                )
-                            }
-                        }
-                    }
-                    Text(
-                        "命中任意关键词就隐藏，多个词用空格或逗号分开",
-                        modifier = Modifier.padding(top = if (ContentFilter.blockedUps.isEmpty() && ContentFilter.blockedTitles.isEmpty()) 0.dp else 10.dp),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        style = MaterialTheme.typography.bodySmall,
-                    )
-                    OutlinedTextField(
-                        value = ContentFilter.title,
-                        onValueChange = { ContentFilter.title = it },
-                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-                        singleLine = true,
-                        label = { Text("标题关键词") },
-                        shape = MaterialTheme.shapes.medium,
-                    )
-                    OutlinedTextField(
-                        value = ContentFilter.up,
-                        onValueChange = { ContentFilter.up = it },
-                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-                        singleLine = true,
-                        label = { Text("UP 主名称") },
-                        shape = MaterialTheme.shapes.medium,
-                    )
-                    if (ContentFilter.active) {
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                            TextButton(onClick = ContentFilter::clear) { Text("清除全部屏蔽") }
-                        }
-                    }
-                }
-            }
             // 直播分区浏览：热门 + 官方大分区，横向滚动选择。
             if (vm.tab == HomeTab.Live && vm.liveAreas.isNotEmpty()) {
                 val areaRow = androidx.compose.foundation.lazy.rememberLazyListState()
@@ -381,67 +143,100 @@ fun HomeRoute(
                     }
                 }
             }
-            val shown = app.ailiaili.core.designsystem.rememberFilteredVideos(vm.items)
-            val blockedOut = vm.items.isNotEmpty() && shown.isEmpty() && ContentFilter.active
+            val shown = app.ailiaili.core.designsystem.rememberFilteredVideos(feed.items)
+            val resume by AppGraph.playbackMemory.resume.collectAsState()
+            val resumeCard: (@Composable (LazyGridState?) -> Unit)? = resume
+                ?.takeIf { vm.tab == HomeTab.Recommend && ContentFilter.allows(it.video) }
+                ?.let { playback ->
+                    { grid ->
+                        HomeResumeCard(
+                            playback,
+                            onResume = { onResume(playback) },
+                            onDismiss = {
+                                val offset = grid?.firstVisibleItemScrollOffset ?: 0
+                                dismissResume(playback) {
+                                    if (grid != null && grid.firstVisibleItemIndex == 0) grid.requestScrollToItem(0, offset)
+                                }
+                            },
+                        )
+                    }
+                }
+            val blockedOut = feed.items.isNotEmpty() && shown.isEmpty() && ContentFilter.active
+            val autoLoadMore = feed.hasMore && feed.paginationError == null && feed.error == null
+            val footer: (@Composable () -> Unit)? = if (feed.hasMore && feed.error == null) {
+                { BiliPaginationFooter(feed.loading && !feed.refreshing, feed.paginationError, vm::loadMore) }
+            } else {
+                null
+            }
             FilterAutoLoad(
                 shownEmpty = blockedOut,
-                hasMore = vm.hasMore,
-                loading = vm.loading,
+                hasMore = autoLoadMore,
+                loading = feed.loading,
                 onLoadMore = vm::loadMore,
             )
+            if (feed.items.isNotEmpty() && feed.error != null) {
+                AliStagePanel(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = "刷新失败，可以继续浏览已加载内容",
+                            modifier = Modifier.weight(1f),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        TextButton(onClick = vm::refresh) { Text("重试") }
+                    }
+                }
+            }
+            if (shown.isEmpty() && resumeCard != null) {
+                Box(Modifier.padding(horizontal = 12.dp, vertical = 4.dp)) { resumeCard(null) }
+            }
             PullToRefreshBox(
-                isRefreshing = vm.refreshing,
+                isRefreshing = feed.refreshing && feed.items.isNotEmpty(),
                 onRefresh = vm::refresh,
                 modifier = Modifier.fillMaxSize(),
             ) {
-                LoadBox(vm.loading, vm.error, shown.isEmpty() && !blockedOut, "这里还没有内容", vm::refresh) {
+                LoadBox(feed.loading && feed.items.isEmpty(), feed.error, shown.isEmpty() && !blockedOut, "这里还没有内容", vm::refresh) {
                     if (blockedOut) {
                         BiliEmptyState(
-                            title = "这一页都被屏蔽了",
+                            title = "本页没有符合筛选条件的内容",
                             message = ContentFilter.summary(),
                             icon = Icons.Filled.FilterList,
                             modifier = Modifier.fillMaxSize(),
                             action = {
-                                TextButton(onClick = { ContentFilter.clear() }) { Text("清除屏蔽") }
+                                TextButton(onClick = manageFilters) { Text("调整内容筛选") }
+                                footer?.invoke()
                             },
                         )
-                    } else VideoGrid(
-                        items = shown,
-                        onClick = onVideo,
-                        onAuthor = onAuthor,
-                        state = grid,
-                        onLoadMore = if (vm.hasMore) vm::loadMore else null,
-                        contentPadding = PaddingValues(12.dp, 4.dp, 12.dp, 96.dp + navBottom),
-                    )
+                    } else gridStates.SaveableStateProvider(feed.key) {
+                        val grid = rememberLazyGridState()
+                        val away by remember(grid) {
+                            derivedStateOf { grid.firstVisibleItemIndex > 0 || grid.firstVisibleItemScrollOffset > 240 }
+                        }
+                        Box(Modifier.fillMaxSize()) {
+                            VideoGrid(
+                                items = shown,
+                                onClick = onVideo,
+                                onAuthor = onAuthor,
+                                state = grid,
+                                onLoadMore = if (autoLoadMore) vm::loadMore else null,
+                                contentPadding = PaddingValues(12.dp, 10.dp, 12.dp, 64.dp + navBottom),
+                                onDislike = if (vm.tab == HomeTab.Recommend) vm::dismiss else null,
+                                footer = footer,
+                                header = resumeCard?.let { card -> { card(grid) } },
+                            )
+                            if (away) {
+                                BiliFloatButton(
+                                    icon = Icons.Filled.KeyboardArrowUp,
+                                    label = "回到顶部",
+                                    modifier = Modifier.align(Alignment.BottomEnd).padding(end = 12.dp, bottom = 16.dp + navBottom),
+                                    onClick = { scope.launch { if (reducedMotion) grid.scrollToItem(0) else grid.animateScrollToItem(0) } },
+                                )
+                            }
+                        }
+                    }
                 }
             }
         }
-        Column(
-            Modifier
-                .align(Alignment.BottomEnd)
-                .shellBottomPadding()
-                .padding(end = 12.dp, bottom = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            BiliFloatButton(
-                icon = Icons.Filled.KeyboardArrowUp,
-                label = "回到顶部",
-                enabled = away,
-                onClick = { scope.launch { grid.scrollToItem(0) } },
-            )
-            BiliFloatButton(Icons.Filled.Refresh, "刷新", onClick = vm::refresh)
-        }
+        SnackbarHost(removalFeedback, Modifier.align(Alignment.BottomCenter).padding(bottom = navBottom))
     }
-}
-
-private fun greetingNow(): Pair<String, String> {
-    val hour = app.ailiaili.core.model.currentHourOfDay()
-    val (text, faces) = when (hour) {
-        in 5..10 -> "早上好" to arrayOf("(｡･ω･｡)", "(＾▽＾)", "(・ω・)")
-        in 11..12 -> "中午好" to arrayOf("(￣▽￣)", "(＾ω＾)", "(・ω・)")
-        in 13..17 -> "下午好" to arrayOf("(´・ω・`)", "(・ω・)ノ", "(￣ω￣)")
-        in 18..22 -> "晚上好" to arrayOf("(￣▽￣)ノ", "(・ω・)ﾉ", "(＾▽＾)")
-        else -> "夜深了" to arrayOf("(。-ω-)zzz", "(-ω-)zZ", "(´-ω-`)")
-    }
-    return text to faces.random()
 }

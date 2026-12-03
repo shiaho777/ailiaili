@@ -12,11 +12,13 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.DropdownMenu
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -29,11 +31,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import app.ailiaili.core.model.VideoItem
 import coil3.compose.AsyncImage
 
@@ -62,12 +63,34 @@ fun VideoListRow(
     extraMenuItems: (@Composable (closeMenu: () -> Unit) -> Unit)? = null,
     leading: (@Composable () -> Unit)? = null,
     meta: (@Composable () -> Unit)? = null,
+    panel: Boolean = false,
+    coverProgress: Float? = null,
+    checked: Boolean? = null,
+    videoActions: Boolean = true,
     trailing: (@Composable RowScope.() -> Unit)? = null,
 ) {
     val interaction = remember { MutableInteractionSource() }
     var menuOpen by remember(title, author) { mutableStateOf(false) }
+    val colors = MaterialTheme.colorScheme
+    val shape = MaterialTheme.shapes.medium
+    val hasVideoActions = videoActions && (aid > 0 || author.isNotBlank() || ownerMid > 0 || title.isNotBlank())
+    val hasMenu = extraMenuItems != null || hasVideoActions
+    val input = if (checked != null) {
+        Modifier.toggleable(checked, interaction, indication = null, role = Role.Checkbox) { onClick() }
+    } else {
+        Modifier.combinedClickable(
+            interactionSource = interaction,
+            indication = null,
+            onClick = onClick,
+            onLongClick = onLongClick ?: if (hasMenu) ({ menuOpen = true }) else null,
+        )
+    }
     val background by animateColorAsState(
-        if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.10f) else Color.Transparent,
+        when {
+            checked ?: selected -> if (panel) colors.primaryContainer else colors.primary.copy(alpha = .10f)
+            else -> Color.Transparent
+        },
+        animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
         label = "videoListRowBg",
     )
     Row(
@@ -75,31 +98,23 @@ fun VideoListRow(
             .fillMaxWidth()
             .padding(horizontal = 8.dp, vertical = 3.dp)
             .biliPressScale(interaction, pressedScale = 0.985f)
-            .clip(RoundedCornerShape(14.dp))
+            .then(if (panel) Modifier.aliMaterial(AliMaterial.Panel, shape) else Modifier.clip(shape))
             .background(background)
-            .combinedClickable(
-                interactionSource = interaction,
-                indication = androidx.compose.foundation.LocalIndication.current,
-                onClick = onClick,
-                // 安卓没有右键：长按未被页面占用（编辑态等）时兜底打开菜单，
-                // 否则「屏蔽此 UP/标题」在安卓列表页不可达。
-                onLongClick = onLongClick ?: {
-                    if (!app.ailiaili.core.data.isDesktopHost()) menuOpen = true
-                },
-            )
-            .secondaryClick { menuOpen = true }
+            .aliControlFeedback(interaction, leadingMark = true)
+            .then(input)
+            .then(if (hasMenu) Modifier.secondaryClick { menuOpen = true } else Modifier)
             .padding(horizontal = 8.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        leading?.invoke()
+        if (checked != null) Checkbox(checked = checked, onCheckedChange = null) else leading?.invoke()
         if (cover.isNotBlank() || coverPlaceholder) {
             var coverLoading by remember(cover) { mutableStateOf(cover.isNotBlank()) }
             Box(
                 Modifier
                     .width(coverWidth)
                     .aspectRatio(16f / 10f)
-                    .clip(RoundedCornerShape(10.dp))
+                    .clip(MaterialTheme.shapes.small)
                     .background(MaterialTheme.colorScheme.surfaceContainerHighest)
                     .coverShimmer(coverLoading),
             ) {
@@ -111,7 +126,7 @@ fun VideoListRow(
                             (coverWidth.value * 2).toInt(),
                             (coverWidth.value * 2 * 10 / 16).toInt(),
                         ),
-                        contentDescription = title,
+                        contentDescription = null,
                         modifier = Modifier.matchParentSize(),
                         contentScale = ContentScale.Crop,
                         onState = { state ->
@@ -122,33 +137,42 @@ fun VideoListRow(
                 if (badge.isNotBlank()) {
                     BiliBadge(
                         text = badge,
-                        modifier = Modifier.align(Alignment.BottomEnd).padding(5.dp),
+                        modifier = Modifier.align(Alignment.BottomEnd)
+                            .padding(end = 5.dp, bottom = if (coverProgress == null) 5.dp else 7.dp),
                         tone = BiliBadgeTone.Dark,
                         style = BiliBadgeStyle.Solid,
+                    )
+                }
+                if (coverProgress != null) {
+                    LinearProgressIndicator(
+                        progress = { coverProgress },
+                        modifier = Modifier.align(Alignment.BottomCenter)
+                            .fillMaxWidth().padding(start = 2.dp, end = 2.dp, bottom = 2.dp).height(3.dp),
+                        trackColor = Color.Black.copy(alpha = 0.55f),
+                        gapSize = 0.dp,
+                        drawStopIndicator = {},
                     )
                 }
             }
         }
         Column(
             Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             Text(
                 title.ifBlank { "未命名" },
                 color = MaterialTheme.colorScheme.onSurface,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Medium,
-                lineHeight = 19.sp,
+                style = MaterialTheme.typography.titleSmall,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
             meta?.invoke()
         }
         trailing?.invoke(this)
-        DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+        AliStageMenu(expanded = hasMenu && menuOpen, onDismissRequest = { menuOpen = false }) {
             extraMenuItems?.invoke { menuOpen = false }
-            if (aid > 0) {
-                val inLater = aid in QuickActions.laterAids
+            if (videoActions && aid > 0) {
+                val inLater = aid in LocalWatchLaterAids.current
                 DropdownMenuItem(
                     text = { Text(if (inLater) "已在稍后再看" else "稍后再看") },
                     onClick = {
@@ -157,7 +181,7 @@ fun VideoListRow(
                     },
                 )
             }
-            if (author.isNotBlank() || ownerMid > 0) {
+            if (videoActions && (author.isNotBlank() || ownerMid > 0)) {
                 DropdownMenuItem(
                     text = { Text("屏蔽此 UP 主") },
                     onClick = {
@@ -166,7 +190,7 @@ fun VideoListRow(
                     },
                 )
             }
-            if (title.isNotBlank()) {
+            if (videoActions && title.isNotBlank()) {
                 DropdownMenuItem(
                     text = { Text("屏蔽此标题") },
                     onClick = {

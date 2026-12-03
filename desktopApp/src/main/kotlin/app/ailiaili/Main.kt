@@ -7,7 +7,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Tray
@@ -17,10 +16,13 @@ import androidx.compose.ui.window.WindowPosition
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberTrayState
 import androidx.compose.ui.window.rememberWindowState
+import app.ailiaili.core.data.APP_ISSUES_URL
 import app.ailiaili.core.data.AppGraph
 import app.ailiaili.core.data.DesktopHost
+import app.ailiaili.core.data.openUrl
 import app.ailiaili.core.designsystem.BiliTheme
 import app.ailiaili.core.designsystem.InstallBiliImages
+import app.ailiaili.core.designsystem.appIconPainter
 import kotlin.math.roundToInt
 import java.awt.Dimension
 import java.awt.Frame
@@ -32,6 +34,7 @@ import java.util.prefs.Preferences
 
 fun main() {
     if (!SingleInstance.tryAcquire()) return
+    UiWatchdog.start()
     application {
         AppGraph.init()
         DesktopHost.exit = ::exitApplication
@@ -64,12 +67,15 @@ fun main() {
                 }
             }
         }
-        val icon = painterResource("icon.png")
+        val icon = appIconPainter()
         val trayOk = remember { SystemTray.isSupported() }
         val trayState = rememberTrayState()
         var visible by remember { mutableStateOf(true) }
+        var miniPlayerActive by remember { mutableStateOf(false) }
+        val mainWindowVisible = visible && !miniPlayerActive
         fun showMain() {
             visible = true
+            DesktopHost.restoreMiniPlayer?.invoke()
         }
         fun hideMain() {
             // 不弹「仍在后台运行」气泡：收进托盘是用户主动操作，无需系统通知打扰。
@@ -77,6 +83,18 @@ fun main() {
         }
         DesktopHost.showWindow = { showMain() }
         DesktopHost.hideWindow = { hideMain() }
+        DesktopHost.setMiniPlayerActive = { active ->
+            if (miniPlayerActive && !active) visible = true
+            miniPlayerActive = active
+        }
+        // 开播提醒走托盘气泡；无托盘的环境（部分 Linux）静默跳过。
+        if (trayOk) {
+            app.ailiaili.core.data.DesktopNotify.send = { title, message ->
+                trayState.sendNotification(
+                    androidx.compose.ui.window.Notification(title, message, androidx.compose.ui.window.Notification.Type.Info),
+                )
+            }
+        }
         if (trayOk) {
             Tray(
                 icon = icon,
@@ -87,6 +105,7 @@ fun main() {
                 Item("显示主界面", onClick = { showMain() })
                 Item("最小化到托盘", onClick = { hideMain() })
                 Separator()
+                Item("反馈问题", onClick = { openUrl(APP_ISSUES_URL) })
                 Item("退出", onClick = {
                     saveWindowSize()
                     exitApplication()
@@ -100,7 +119,7 @@ fun main() {
                 if (closeToTray && trayOk) hideMain() else exitApplication()
             },
             state = state,
-            visible = visible,
+            visible = mainWindowVisible,
             title = "ailiaili",
             icon = icon,
         ) {
@@ -128,9 +147,19 @@ fun main() {
             DesktopHost.fullscreen = { on ->
                 state.placement = if (on) WindowPlacement.Fullscreen else WindowPlacement.Floating
             }
-            LaunchedEffect(visible) {
-                if (visible) {
-                    window.extendedState = Frame.NORMAL
+            DesktopHost.windowWorkArea = {
+                val graphics = window.graphicsConfiguration
+                val bounds = graphics.bounds
+                val insets = Toolkit.getDefaultToolkit().getScreenInsets(graphics)
+                Rectangle(
+                    bounds.x + insets.left, bounds.y + insets.top,
+                    bounds.width - insets.left - insets.right, bounds.height - insets.top - insets.bottom,
+                )
+            }
+            LaunchedEffect(mainWindowVisible) {
+                if (mainWindowVisible) {
+                    val state = window.extendedState
+                    if (state and Frame.ICONIFIED != 0) window.extendedState = state and Frame.ICONIFIED.inv()
                     window.toFront()
                     window.requestFocus()
                 }
@@ -138,7 +167,7 @@ fun main() {
             DisposableEffect(Unit) { onDispose { saveWindowSize() } }
             InstallBiliImages()
             val settings by AppGraph.repo.settings.collectAsState()
-            BiliTheme(settings.theme, settings.accentHex, settings.accentFollowSystem, settings.fontPath) {
+            BiliTheme(settings.theme, settings.accentHex, settings.accentFollowSystem, settings.fontPath, settings.reduceMotion) {
                 AppRoot()
                 UpdatePrompt(settings.autoCheckUpdate, settings.skippedVersion)
             }

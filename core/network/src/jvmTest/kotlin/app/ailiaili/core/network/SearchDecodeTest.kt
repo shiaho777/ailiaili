@@ -55,6 +55,19 @@ class SearchDecodeTest {
     }
 
     @Test
+    fun keepsPagingWhileEitherSeasonCatalogHasMore() {
+        val kind = ContentKind.Bangumi
+        val primary = JSONObject("""{"numResults":1,"result":[{"season_id":1}]}""")
+        val films = (2L..21L).map { app.ailiaili.core.model.BangumiItem(it) }
+        val first = decodeSearchSuccess(kind, 1, primary, films, extraHasMore = true)
+        assertEquals(21, first.bangumiItems.size)
+        assertTrue(first.hasMore)
+        assertFalse(decodeSearchSuccess(kind, 2, null, films.takeLast(5)).hasMore)
+        primary.put("numResults", 25)
+        assertTrue(decodeSearchSuccess(kind, 1, primary).hasMore)
+    }
+
+    @Test
     fun documentaryOnlyLivesInFt() {
         val ft = parseBangumiItem(JSONObject("""{"season_id":9,"title":"人生一串","cover":"d","badge":"纪录片"}"""))!!
         val page = decodeSearchSuccess(ContentKind.Bangumi, 1, null, extraFt = listOf(ft))

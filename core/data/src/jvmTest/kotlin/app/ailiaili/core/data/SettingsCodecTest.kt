@@ -4,8 +4,13 @@ import app.ailiaili.core.model.AppSettings
 import app.ailiaili.core.model.BlockedUp
 import app.ailiaili.core.model.CdnMode
 import app.ailiaili.core.model.ContentKind
+import app.ailiaili.core.model.DesktopShortcut
+import app.ailiaili.core.model.HoldPlaybackSpeed
+import app.ailiaili.core.model.shortcutBinding
 import app.ailiaili.core.model.RecommendSource
 import app.ailiaili.core.model.ShellLayout
+import app.ailiaili.core.model.StartupPage
+import app.ailiaili.core.model.PlayerScale
 import app.ailiaili.core.model.ThemeMode
 import app.ailiaili.core.model.NETWORK_CACHING_DEFAULT_MS
 import app.ailiaili.core.model.NETWORK_CACHING_MAX_MS
@@ -17,10 +22,13 @@ import kotlin.test.assertTrue
 class SettingsCodecTest {
     @Test
     fun roundTripsVolumeAndSearchKind() {
-        val src = decodeAppSettings(JSONObject()).copy(playerVolume = 0f, lastSearchKind = ContentKind.Bangumi)
+        val src = decodeAppSettings(JSONObject()).copy(
+            playerVolume = 0f, lastAudiblePlayerVolume = .32f, lastSearchKind = ContentKind.Bangumi,
+        )
         val json = encodeAppSettings(src)
         val out = decodeAppSettings(json)
         assertEquals(0f, out.playerVolume)
+        assertEquals(.32f, out.lastAudiblePlayerVolume)
         assertEquals(ContentKind.Bangumi, out.lastSearchKind)
     }
 
@@ -29,6 +37,50 @@ class SettingsCodecTest {
         val out = decodeAppSettings(JSONObject())
         assertEquals(0.8f, out.playerVolume)
         assertEquals(ContentKind.Video, out.lastSearchKind)
+        assertEquals("F5", out.desktopShortcuts.shortcutBinding(DesktopShortcut.Refresh))
+    }
+
+    @Test
+    fun roundTripsRemappedAndClearedShortcuts() {
+        val overrides = mapOf(DesktopShortcut.PlayPause to "Ctrl+Shift+J", DesktopShortcut.Refresh to "")
+        val decoded = decodeAppSettings(encodeAppSettings(AppSettings(desktopShortcuts = overrides)))
+        assertEquals(overrides, decoded.desktopShortcuts)
+        assertEquals("", decoded.desktopShortcuts.shortcutBinding(DesktopShortcut.Refresh))
+    }
+
+    @Test
+    fun previousAndNextDefaultsPreserveExistingAltArrowBindings() {
+        val oldSettings = JSONObject("""{"desktopShortcuts":{"PlayPause":"Alt+Left"}}""")
+        val bindings = decodeAppSettings(oldSettings).desktopShortcuts
+        assertEquals("Alt+Left", bindings.shortcutBinding(DesktopShortcut.PlayPause))
+        assertEquals("", bindings.shortcutBinding(DesktopShortcut.PreviousVideo))
+        assertEquals("Alt+Right", bindings.shortcutBinding(DesktopShortcut.NextVideo))
+    }
+
+    @Test
+    fun remembersTheHoldSpeedSeparatelyFromNormalPlaybackSpeed() {
+        val src = AppSettings(playbackSpeed = 1.25f, holdPlaybackSpeed = HoldPlaybackSpeed.Triple.step(1))
+        val saved = decodeAppSettings(encodeAppSettings(src))
+        assertEquals(1.25f, saved.playbackSpeed)
+        assertEquals(HoldPlaybackSpeed.OneAndHalf, saved.holdPlaybackSpeed)
+        assertEquals(HoldPlaybackSpeed.Double, saved.holdPlaybackSpeed.step(1))
+        assertEquals(HoldPlaybackSpeed.Triple, saved.holdPlaybackSpeed.step(-1))
+        assertEquals(HoldPlaybackSpeed.Double, decodeAppSettings(JSONObject()).holdPlaybackSpeed)
+        assertEquals(HoldPlaybackSpeed.Double, decodeAppSettings(JSONObject().put("holdPlaybackSpeed", 3)).holdPlaybackSpeed)
+        assertEquals(HoldPlaybackSpeed.Triple, decodeAppSettings(encodeAppSettings(src.copy(holdPlaybackSpeed = HoldPlaybackSpeed.Triple))).holdPlaybackSpeed)
+        assertEquals(HoldPlaybackSpeed.Double, decodeAppSettings(JSONObject().put("holdPlaybackSpeed", 2.5)).holdPlaybackSpeed)
+    }
+
+    @Test
+    fun resolvesConflictsFromImportedSettingsWithoutBreakingValidSwaps() {
+        val out = decodeAppSettings(JSONObject("""{"desktopShortcuts":{"PlayPause":"F","Fullscreen":"Space","Refresh":"P","Mute":"Ctrl+C","Like":"Alt+F4","Unknown":"J"}}"""))
+        assertEquals(mapOf(DesktopShortcut.PlayPause to "F", DesktopShortcut.Fullscreen to "Space"), out.desktopShortcuts)
+    }
+
+    @Test
+    fun readsTheLastAudibleVolumeFromOlderSettings() {
+        assertEquals(.35f, decodeAppSettings(JSONObject().put("playerVolume", .35)).lastAudiblePlayerVolume)
+        assertEquals(.8f, decodeAppSettings(JSONObject().put("playerVolume", 0)).lastAudiblePlayerVolume)
     }
 
     @Test
@@ -136,7 +188,17 @@ class SettingsCodecTest {
         val src = AppSettings(
             theme = ThemeMode.Dark,
             shellLayout = ShellLayout.Rail,
+            startupPage = StartupPage.Mine,
+            favoriteGrid = false,
             recommendSource = RecommendSource.App,
+            downloadQuality = 64,
+            backgroundDownloads = false,
+            unmeteredDownloads = true,
+            downloadDanmaku = true,
+            downloadSubtitles = false,
+            playerScale = PlayerScale.Crop,
+            seekStepSeconds = 15,
+            danmakuDelayMs = -1500,
             danmakuEnabled = false,
             danmakuAreaPercent = 50,
             danmakuSmartFilter = false,
@@ -147,6 +209,8 @@ class SettingsCodecTest {
             danmakuFilterFixed = false,
             danmakuFilterColorful = false,
             danmakuFilterAdvanced = false,
+            danmakuOpacityPercent = 55,
+            danmakuMaxOnScreen = 30,
             defaultQn = 116,
             noLogin1080 = false,
             showRelated = false,
@@ -156,8 +220,12 @@ class SettingsCodecTest {
             subtitleFontSp = 24,
             subtitleBottomPercent = 12,
             customUserAgent = "ailiaili/1.3.0 (test)",
+            httpProxy = "127.0.0.1:7890",
             playbackSpeed = 1.75f,
             autoPlayNext = false,
+            autoPlayRelated = true,
+            desktopHardwareDecoding = false,
+            desktopHighQualityAudio = true,
             sponsorBlock = true,
             sponsorCategories = "sponsor,selfpromo",
             cdnMode = CdnMode.Auto,
@@ -169,6 +237,7 @@ class SettingsCodecTest {
             fontPath = "fonts/x.ttf",
             accentFollowSystem = true,
             autoCheckUpdate = false,
+            reduceMotion = true,
             skippedVersion = "9.9.9",
             acceptedDisclaimerVersion = 2,
             closeToTray = false,

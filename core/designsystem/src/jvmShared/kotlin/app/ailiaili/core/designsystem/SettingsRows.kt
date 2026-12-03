@@ -2,6 +2,7 @@ package app.ailiaili.core.designsystem
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,7 +13,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material3.Icon
@@ -20,9 +20,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -41,11 +41,15 @@ fun BiliSettingsRow(
     modifier: Modifier = Modifier,
     supporting: String? = null,
     icon: ImageVector? = null,
-    tone: MetricTone = MetricTone.Accent,
+    tone: MetricTone = MetricTone.Neutral,
     onClick: (() -> Unit)? = null,
     trailing: (@Composable RowScope.() -> Unit)? = null,
 ) {
-    val clickModifier = if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier
+    val clickModifier = if (onClick != null) {
+        val interaction = remember { MutableInteractionSource() }
+        Modifier.aliControlFeedback(interaction, leadingMark = true)
+            .clickable(interaction, indication = null, role = Role.Button, onClick = onClick)
+    } else Modifier
     SettingsRowLayout(
         title = title,
         supporting = supporting,
@@ -75,16 +79,19 @@ fun BiliSwitchRow(
     modifier: Modifier = Modifier,
     supporting: String? = null,
     icon: ImageVector? = null,
-    tone: MetricTone = MetricTone.Accent,
+    tone: MetricTone = MetricTone.Neutral,
     enabled: Boolean = true,
 ) {
+    val interaction = remember { MutableInteractionSource() }
     SettingsRowLayout(
         title = title,
         supporting = supporting,
         icon = icon,
         tone = tone,
-        modifier = modifier.toggleable(
+        modifier = modifier.aliControlFeedback(interaction, leadingMark = true).toggleable(
             value = checked,
+            interactionSource = interaction,
+            indication = null,
             enabled = enabled,
             role = Role.Switch,
             onValueChange = onCheckedChange,
@@ -152,9 +159,8 @@ private fun SettingsRowLayout(
             val tint = metricToneColor(tone)
             Box(
                 Modifier
-                    .size(36.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(tint.copy(alpha = 0.14f)),
+                    .size(32.dp)
+                    .background(MaterialTheme.colorScheme.surfaceContainer, MaterialTheme.shapes.small),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(20.dp))
@@ -164,9 +170,9 @@ private fun SettingsRowLayout(
             Text(
                 title,
                 color = MaterialTheme.colorScheme.onSurface,
-                fontSize = 15.sp,
+                style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.Medium,
-                maxLines = 1,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
             if (!supporting.isNullOrBlank()) {

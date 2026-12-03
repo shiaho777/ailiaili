@@ -7,6 +7,7 @@ import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,18 +24,19 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -50,6 +52,26 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+
+@Composable
+fun BiliPrimaryButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    content: @Composable RowScope.() -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    Button(
+        onClick = onClick,
+        modifier = modifier,
+        enabled = enabled,
+        colors = ButtonDefaults.buttonColors(
+            containerColor = colors.primaryContainer,
+            contentColor = colors.onPrimaryContainer,
+        ),
+        content = content,
+    )
+}
 
 /**
  * 播放器/详情页的操作按钮：点赞、投币、收藏、稍后、分享、缓存。
@@ -67,25 +89,21 @@ fun BiliActionPill(
     val interaction = remember { MutableInteractionSource() }
     val container = if (active) accent.copy(alpha = 0.16f) else MaterialTheme.colorScheme.surfaceContainerHigh
     val content = if (active) accent else MaterialTheme.colorScheme.onSurface
-    val border = if (active) {
-        BorderStroke(1.dp, accent.copy(alpha = 0.35f))
-    } else {
-        BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-    }
     Surface(
         modifier = modifier
             .heightIn(min = 44.dp)
+            .clip(MaterialTheme.shapes.small)
+            .aliControlFeedback(interaction)
             .clickable(
                 interactionSource = interaction,
-                indication = LocalIndication.current,
+                indication = null,
                 role = Role.Button,
                 onClick = onClick,
             )
             .biliPressScale(interaction),
-        shape = RoundedCornerShape(12.dp),
+        shape = MaterialTheme.shapes.small,
         color = container,
         contentColor = content,
-        border = border,
     ) {
         Row(
             Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp),
@@ -129,21 +147,24 @@ fun BiliActionItem(
 ) {
     val interaction = remember { MutableInteractionSource() }
     val haptic = LocalHapticFeedback.current
+    val reducedMotion = LocalAliReducedMotion.current
     val tint by animateColorAsState(
         targetValue = if (active) accent else MaterialTheme.colorScheme.onSurfaceVariant,
+        animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
         label = "biliActionTint",
     )
     val pop = remember { Animatable(1f) }
     var seen by remember { mutableStateOf(active) }
-    LaunchedEffect(active) {
-        if (active && !seen) {
-            pop.snapTo(0.72f)
+    LaunchedEffect(active, reducedMotion) {
+        val activate = active && !seen
+        seen = active
+        if (activate && !reducedMotion) {
+            pop.snapTo(0.92f)
             pop.animateTo(
                 1f,
-                spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
+                spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMedium),
             )
-        }
-        seen = active
+        } else pop.snapTo(1f)
     }
     val ring = remember { Animatable(0f) }
     var holding by remember { mutableStateOf(false) }
@@ -157,13 +178,14 @@ fun BiliActionItem(
                 }
             }
         }
-        LaunchedEffect(holding) {
+        LaunchedEffect(holding, reducedMotion) {
             if (!holding) {
                 ring.snapTo(0f)
                 return@LaunchedEffect
             }
             ring.snapTo(0f)
-            ring.animateTo(1f, tween(durationMillis = 650, easing = LinearEasing))
+            if (reducedMotion) kotlinx.coroutines.delay(650)
+            else ring.animateTo(1f, tween(durationMillis = 650, easing = LinearEasing))
             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
             latestLongClick?.invoke()
             holding = false
@@ -171,13 +193,14 @@ fun BiliActionItem(
     }
     Column(
         modifier = modifier
-            .biliPressScale(interaction, pressedScale = 0.92f)
-            .clip(RoundedCornerShape(14.dp))
+            .biliPressScale(interaction, pressedScale = 0.97f)
+            .clip(MaterialTheme.shapes.small)
+            .aliControlFeedback(interaction)
             .then(
                 if (onLongClick != null) {
                     Modifier.combinedClickable(
                         interactionSource = interaction,
-                        indication = LocalIndication.current,
+                        indication = null,
                         role = Role.Button,
                         onClick = onClick,
                         onLongClick = { holding = true },
@@ -185,7 +208,7 @@ fun BiliActionItem(
                 } else {
                     Modifier.clickable(
                         interactionSource = interaction,
-                        indication = LocalIndication.current,
+                        indication = null,
                         role = Role.Button,
                         onClick = onClick,
                     )
@@ -195,7 +218,10 @@ fun BiliActionItem(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        Box(Modifier.size(30.dp), contentAlignment = Alignment.Center) {
+        Box(
+            Modifier.size(38.dp),
+            contentAlignment = Alignment.Center,
+        ) {
             if (onLongClick != null && ring.value > 0f) {
                 val stroke = 2.5.dp
                 Canvas(Modifier.matchParentSize()) {
@@ -216,7 +242,7 @@ fun BiliActionItem(
                 contentDescription = null,
                 tint = tint,
                 modifier = Modifier
-                    .size(24.dp)
+                    .size(20.dp)
                     .graphicsLayer {
                         scaleX = pop.value
                         scaleY = pop.value

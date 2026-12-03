@@ -59,6 +59,7 @@ fun decodeSearchSuccess(
     page: Int,
     data: JSONObject?,
     extraFt: List<BangumiItem> = emptyList(),
+    extraHasMore: Boolean = extraFt.size >= ContentKind.Bangumi.pageSize(),
 ): SearchPage {
     val results = data?.arr("result")?.objects().orEmpty()
     val items: List<VideoItem>
@@ -88,14 +89,15 @@ fun decodeSearchSuccess(
     }
     val numResults = data?.int("numResults") ?: 0
     val got = when (kind) {
-        ContentKind.Bangumi -> bangumiItems.size
+        ContentKind.Bangumi -> results.size
         ContentKind.User -> userItems.size
         else -> items.size
     }
     return SearchPage(
         items = items,
         bangumiItems = bangumiItems,
-        hasMore = searchHasMore(got, page, kind.pageSize(), numResults),
+        hasMore = searchHasMore(got, page, kind.pageSize(), numResults) ||
+            kind == ContentKind.Bangumi && extraHasMore,
         blocked = false,
         userItems = userItems,
     )

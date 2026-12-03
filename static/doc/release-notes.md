@@ -2,6 +2,179 @@
 
 Use these notes to prepare [GitHub Releases](https://github.com/shiaho777/ailiaili/releases). The version headings below are retained from the previous changelog. The notes are drafts and do not confirm that a version has been published.
 
+## Unreleased branch changes
+
+- Hold either seek key for 2× playback by default and release to restore the previous speed. Use a short desktop presentation buffer while retaining network read-ahead for on-demand media.
+
+- Preview videos by hovering over desktop grid covers. The preview includes pause, mute and a seek bar, and stops when the pointer leaves. Card and feed previews start with sound on and remember explicit mute changes.
+
+- Filter lists by title and creator using inclusion keywords alongside existing block rules. Each field accepts alternatives. When both inclusion fields are filled, a video must match both.
+- Center the Home search toolbar and underlined channel row together on wide windows. Show the search shortcut on wide desktop windows and put secondary actions in the menu on narrow screens.
+
+- Keep the playback queue beside the video on wide screens and open it in a bottom sheet on narrow screens. Selecting from the sidebar keeps it open.
+- Use the same resume range for Home, series, and the player. Show the saved time on the episode button and start the next episode or replay from the beginning.
+- Undo a dismissed Home resume card or a single Watch Later removal. Keep the original list order when undoing.
+- Show the configured desktop key in playback tooltips and the clear-screen menu. Hide key hints for unbound actions.
+
+- Resume a series from local viewing progress, open the next episode near the end, and jump within long seasons. Display episode titles and keep the playback queue chronological when the list is reversed.
+- Keep followed series and film catalogs, pagination and scroll positions separate. Retain results on refresh failure and update the shelf after following or unfollowing a season.
+- Search Watch Later by title, creator or BV ID. Use the filtered list for playback and synchronize its membership across the player and cards. Show available progress and use it to resume a known part when local progress is unavailable.
+- Jump to a page in a favorite folder, retry a failed page in place, and keep blocked videos out of Play All queues.
+
+- Keep search results, loaded pages, and scroll positions when revisiting a category or video sort order for the current keyword.
+- Edit content filters from Home or a fully blocked list. Apply keyword changes, individual removals, or a blocklist import together. Match blocked creators by UID when both profiles supply one.
+- Focus the comment composer when replying on videos, activity posts, and reply threads. Keep the next draft while sending, and restore the previous reaction if a like or dislike fails. Changing the order of loaded replies retains their pages.
+
+- Open private conversations at the latest message and keep the reading position during refresh. Select and copy text, insert emoji at the cursor, and retry a failed emoji panel. The compact composer groups emoji and image actions.
+- Keep download batch actions relevant to the selected filter. Show transferred bytes even when the total is unknown, and play the saved video directly while retrying missing subtitles or danmaku.
+- Start the player transition immediately. Honor reduced motion in wheel scrolling, jump-to-top actions, download progress and shared loading states. Improve success and warning badge contrast in light and dark themes.
+
+- Use the same keyboard focus marks on navigation, cards, settings rows and player controls. Remove redundant rings on feed actions and keep the long-press progress cue.
+- Keep typing after clearing a search field. Live filters update as you type without a submit button. Following and follower lists show matching profiles with avatars and keep partial results visible while loading or retrying.
+- Select videos once per row in history, favorites and Watch Later. Batch actions count visible selections, and history disables swipe-to-delete while editing.
+- Keep account switching and removal on separate targets, identify the current account and confirm local removal. Clear the previous account’s profile details when switching.
+- Remove the lingering focus ring after clicking player overlay buttons. Keyboard focus remains visible on buttons and sliders, and keeps the controls on screen.
+- Show the actual volume while hovering and mark the current playback speed in its menu. Focused controls receive keyboard input first, and Space can pause or resume live playback.
+- Switch to audio-only playback using the current queue item and part. Keep the video view until an audio stream starts.
+
+- Keep activity feeds and unread markers separate for each account, and retry a failed activity page in place.
+- Keep the next chat draft while sending. Retry failed text and image messages from the conversation.
+- Restart completed offline videos from the beginning and share the video currently selected in the playback queue.
+- Keep successful Watch Later removals when another removal fails, and clear both video and live history tabs together.
+- Continue season searches while either catalog has more results. Retry missing offline subtitles and danmaku without downloading the video again.
+
+- Open b23.tv share links from Home and Search. Show a retry option if resolution fails.
+- Keep playback open after adding downloads and offer a View queue action in the confirmation.
+
+- Label the Home view switch, keep channel names readable at larger font sizes, and group narrow-screen shortcuts beside search.
+- Group danmaku appearance and timing controls in the player. Move audio-only listening into playback options and put expandable video tags below the introduction. On narrow screens, show elapsed and total time at the ends of the seek bar.
+- Respect reduced motion in list item and media action animations. Audio-only playback uses a static indicator when paused, buffering, or using reduced motion.
+
+- Keep the loaded Home feeds and their scroll positions when switching channels.
+- Fix desktop Settings search results for keyboard shortcuts.
+- Expose the action name, count, and current state of player like, coin, and favorite controls to screen readers.
+- Ask for Android notification access when using background downloads or enabling live alerts. A denied request leaves downloads available.
+
+- Show each video's cover in the player's collection list.
+- Keep desktop controls responsive when seeking or changing speed during buffering.
+- Smooth the desktop playback speed transition to reduce audio dropouts when holding or releasing the fast-forward key.
+- Open a user's profile from their name in the live chat list.
+- Reveal the player volume slider on hover on desktop, and provide a separate expand button on touch and in narrow layouts. Use 5% steps for wheel and keyboard adjustments, and restore the selected volume when the desktop audio output is recreated.
+- Load the next page of comments and replies automatically when you scroll to the bottom.
+- Keep the desktop mini-player's play/pause icon and label in sync with playback.
+- Restore the desktop player from its mini-player button or Escape even while the main window is hidden.
+- Keep arrow-key seeks inside the playable range and recover desktop video when the seek lands before the picture resumes.
+- Recover stalled desktop audio by reselecting the current track and, if needed, reopening the stream at the current position.
+- Use desktop mouse side buttons to revisit pages and navigation tabs. Going back from a detail page returns to its parent first.
+- Navigate backward and forward through the current app session’s videos, live streams, and downloads from the player.
+- Reuse a bounded temporary desktop playback cache when seeking backward through previously loaded on-demand streams.
+- Save available video chapters with downloads and reuse the same chapter controls during offline playback.
+- Remember the last selected hold-to-boost rate across videos and app restarts, separately from regular playback speed.
+- Open desktop playback in a draggable, resizable always-on-top window and restore the main player without restarting playback.
+- Rebind, clear, or reset desktop player and page refresh shortcuts in Settings. Detect conflicts before saving a binding.
+- Show watched progress and elapsed time on video history cards when available, and show viewing time in video and live history.
+- Search uploads from a creator’s profile, or filter loaded posts, collections, series, and collection videos by keyword.
+- Retry a failed desktop single-stream seek with separate audio and video streams at the requested position.
+- Search loaded activity by title, text, or author, including the original content of reposts. Delete your own video and activity comments and replies after confirmation.
+
+- Add temporary clear-screen mode and restore the last audible volume when unmuting. Filter download tasks by status, retry failed tasks in bulk, and jump from Settings search to individual controls.
+- Keep Android downloads waiting when the device loses its default network, and resume queued tasks after connectivity returns.
+- Show matching recent and trending queries as you type, allow deleting a single recent query, and preview the destination of pasted links. Give titles in Continue Watching more room on narrow screens by placing the play button over the cover.
+- Add a dismissible Continue Watching card to Home and let the player copy links to the current part and timestamp. Open those links from Home or search.
+- Use cool white in light mode and Chromium-inspired neutral grays in dark mode. Use blue for primary actions, selection, and progress. Custom accents apply to those elements while surfaces stay neutral.
+- Let immersive feed navigation, search, and comments follow the app theme.
+- Open Home in the grid by default. Give the optional immersive feed a single wide video stage with floating actions and separate previous and next controls.
+- Keep video grid cards aligned by moving recommendation labels onto the cover and giving the author line a consistent height.
+- Fix desktop videos resuming after repeated pause requests when switching windows.
+- Apply the cool-white and mist-blue icon palette to shared surfaces. Expand navigation on wide windows and use the same selection treatment in the floating dock and section tabs. Simplify video cards and float the full-player controls directly over the video, with a single-row transport on wide stages.
+- Default to the system appearance on new installs. Simplify navigation, tabs, and overlays with compact selection indicators.
+- Redesign the full player with neutral dark overlays, a slim timeline, and fullscreen beside playback and volume controls. Move screenshots to the playback options menu.
+- Add a persistent download queue with multi-part selection, pause, resume, retry, and separate video and audio progress. Keep previous offline files available until their replacement has been saved, and validate range responses before resuming.
+- Show download speed and estimated time, and pause or resume all tasks from the queue. Keep active downloads running in the Android foreground service and optionally wait for an unmetered connection. Offer offline subtitles and danmaku per download.
+- Name Android exports by video, part, and track. Keep existing files in the export folder when names collide. Open the original video from offline playback using the current part and position.
+- Add searchable settings, a startup page preference, a default download quality, configurable seek steps, and a remembered cover or list view for favorites.
+- Add playback information, a buffer indicator where the engine reports a buffered position, and an independent danmaku time offset for recorded video.
+- Add fit, crop, and stretch modes and let users lock fullscreen controls against accidental taps, gestures, and shortcuts. Keep playback controls visible while a menu or playback dialog is open.
+
+- Remove the press ripple from navigation, keep page backgrounds opaque during transitions, and use a short fade for tab switches.
+- Keep search results visible when refreshing and retry the failed request in place. Dismiss the mobile keyboard when scrolling results.
+- Preserve separate filters and scroll positions for video and live history. Search offline videos by title or BV ID, see their size and date, and confirm before deleting a download.
+- Keep desktop double-click fullscreen independent of play and pause. Cancel an interactive seek when the drag ends outside the video and restore normal speed if a press-and-hold is interrupted.
+- Open downloaded videos and separate audio tracks on desktop using file URLs accepted by VLC, including names with spaces or non-ASCII characters.
+
+- Use Xiaomi's MiSans Regular for the interface and danmaku. General settings offer the system font and imported fonts.
+
+- Simplify surfaces and navigation, make the browsing grid cover-first, and use series artwork in the detail header. Give tab switches a short fade and detail routes a directional transition. Restore scroll position when returning to a Settings tab.
+
+- Float the bottom navigation and Settings tabs over the page and extend the portrait feed behind the dock. Keep the last item and playback controls reachable.
+
+- Add rounded layered surfaces, sliding tab indicators, floating navigation, and focus and press feedback across the feed, player, search, detail pages, and dialogs. Match these surfaces to the current theme and respect reduced motion.
+
+- Use the feed’s shared styling for creator spaces, activity and comment details, series, QR sign-in, dialogs, menus, and image previews. Open posts directly from creator spaces and jump to the comment composer from a post or reply.
+- Extend the feed’s visual style to categories, settings, private messages, favorites, history, and their detail screens. Add category and folder search, unread filtering, and a list view for categories. Restore section tabs and filters after returning from detail pages.
+- Unify the search, activity, profile, and full player with the feed’s navigation and controls. Reorganize search discovery, make followed creators easier to scan, and expose offline downloads while signed out. Keep the player’s introduction, comments, and collection tabs within reach while scrolling.
+- Let video fill the portrait feed viewport with floating channel tabs, video actions, and a full-width seek bar. Add direct link copying and comment sorting, and compact the desktop feed header.
+- Introduce an immersive home feed with vertical paging, muted autoplay, inline comments, and playback handoff. Keep grid browsing accessible from the feed header.
+- Include the Java module required by VLC video rendering in packaged desktop builds.
+- Add home shortcuts for links, history, and offline videos and a reduced-motion setting.
+- Fix Android offline playback by opening local tracks with a file data source and reading playback state on the playback thread during cache cleanup.
+- Keep searches scoped to the submitted keyword, wrap sorting controls on narrow screens, and retry failed pagination without discarding results. Keep the current home feed visible if a refresh fails.
+- Use a cool-white app icon with the ailiaili wordmark and a mist-blue television motif across Android and desktop. Use the wordmark as the Android themed icon.
+- Improve quality switching, seek recovery, and live danmaku connection fallback. Fix Android player initialization with the current Media3 load-control API.
+- Add cancelable autoplay, in-player episode selection, chapter navigation, and adjustable hold-to-speed controls.
+- Add full-folder favorites search and playback, paginated history search, series follows, and follow-list search.
+- Add comment emoji, comment counts, an unread message badge, a video-only activity view, and blacklist import.
+
+## 1.6.0（未发布）
+
+### 播放
+
+- 番剧/影视独立取流：选集携带 ep_id/aid 进入播放器，优先走 pgc/player/web/playurl（大会员/付费内容只有这条链路给源），失败自动回退 UGC bvid 取流；DASH 解析/CDN 选择/不可播档过滤与 UGC 同一套。
+- 列表「播放全部」：收藏夹内容、稍后再看顶栏与空间合集页新增入口，整列表作为连播队列从第一条起播；播放器顶栏「队列 n/m」面板可跳选任意条目。
+- 自动连播升级为三级：列表队列 > 同稿件分P > UGC 合集下一集（此前只覆盖分P）；番剧跨集连播随 PGC 链路生效。
+- A-B 循环：顶栏「循环」菜单设 A/B 锚点，播到 B 自动回 A（400ms 判定粒度，seek 宽限防重复触发）；进度条上方琥珀色区间标记；换片自动清除；判定纯函数有单测。
+- 弹幕不透明度（30–100%）与同屏上限（10–80 条）：设置页滑杆调节，文字与底衬整层一致变淡；密度在过滤后计数，调小即时生效不清屏。
+
+### 桌面
+
+- Windows 全局媒体键：播放/暂停、上一曲、下一曲、停止（RegisterHotKey + 专用消息泵线程，JNA 复用 vlcj 依赖树零新构件）；上一曲/下一曲按队列 > 分P > 合集导航；离开播放页注销不误触。macOS/Linux 不做（需 objc 桥接/D-Bus，窗口内快捷键仍可用）。
+
+### 内容
+
+- 历史页搜索与按日分组：本地关键词过滤（标题/UP 名，忽略大小写），列表按观看日分组（今天/昨天/日期，sticky 组头）；分组与搜索纯函数有单测。
+- 评论区「只看UP」：本地过滤已加载页（接口 up 标记），与热门/时间排序并存，整页无 UP 评论时提示继续翻页。
+- 关注直播看板补未开播主播：解析保留全部直播状态（此前丢弃未开播），直播中在前、未开播灰态芯片垫后。
+- 开播提醒：应用运行期间每 90 秒轮询关注列表，已知未开播→直播中跳变发系统通知（桌面托盘气泡/安卓通知渠道）；首次快照不通知防启动轰炸；设置可关。官方预约场次接口无验证线索，不做服务端预约（诚实边界）。
+
+### 工程
+
+- 路由序列化升级 play3：携带 epId 与紧凑队列编码，旧 play/play2 格式兼容读取。
+- 新增单测：A-B 回跳判定、历史分组/搜索、开播跳变判定、关注直播全状态解析；设置全字段往返测试补齐新字段。
+
+## 1.5.0（未发布）
+
+### 互动闭环
+
+- 弹幕发送：播放器顶栏「发弹幕」输入条，滚动/顶部/底部类型与七色可选，最长 100 字；发送成功本地即时回显（并入弹幕列表，不被分段轮询冲掉）；错误码中文映射（等级不足/禁发/频繁等）。表单校验为模型层纯函数，有单测。
+- 直播间发言：聊天列表下方发言框（最长 30 字），登录态校验，发送后聊天列表与滚动弹幕本地回显；csrf/csrf_token 双字段。
+- 推荐「不感兴趣」：推荐卡长按/右键菜单新增，本地立即移除（带动画）；登录态下上报服务端负反馈（x/feed/dislike），网页与 App 推荐源均保留 goto/id 反馈字段。与本地关键词屏蔽互补。
+
+### 播放
+
+- 睡眠定时器：顶栏「定时」菜单，15/30/60/90 分钟与「播完当前」档；到点自动暂停，菜单显示剩余倒计时，可随时取消；页面级状态，离开播放页即失效。到点判定为纯函数，有单测。
+- Android 画中画：播放中按 Home 自动进小窗继续播（登记播放状态钩子，非播放页不进 PiP）；小窗内收起全部控制栏，返回键不弹页；manifest 开启 supportsPictureInPicture。
+
+### 数据与账号
+
+- 多账号切换：我的页账号卡片新增切换菜单，最多保存 8 个账号（accounts.json，与 session.json 同规格原子落盘）；登录成功自动归档，昵称/头像随资料加载补齐；切换保留设备指纹（buvid/bNut），GET 缓存键含 uid 不串号；可删除槽位（删当前账号即退出登录）。
+- Android 下载目录解锁：设置「下载保存位置」双端可点；安卓走系统 SAF 目录选择（持久授权），下载/断点/合流仍在应用缓存完成，成品自动复制到所选目录（DocumentFile 流式写入，失败不影响应用内缓存）。桌面行为不变。
+- HTTP 代理设置：播放设置高级区新增代理地址输入（host:port 或 http://host:port，实时格式校验）；API/图片/下载/直播弹幕长连接统一生效，设置变化下一次请求即热切换（共享连接池不重建）；非法地址按直连兜底。视频流走系统播放器不受此代理影响（文案已注明）。地址解析为纯函数，有单测。
+
+### 工程
+
+- 新增单测：弹幕发送表单、直播发言表单、睡眠定时判定、代理地址解析、推荐负反馈字段解析、多账号存储（去重/上限/持久化/资料补齐）。
+- 设置备份自动包含代理字段（编解码复用，全字段往返测试已补）。
+
 ## 1.4.1（未发布）
 
 ### 修复（对齐 BiliDesk v1.7.5）

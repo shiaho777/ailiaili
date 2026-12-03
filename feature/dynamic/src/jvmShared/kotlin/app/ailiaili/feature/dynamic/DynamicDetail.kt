@@ -1,8 +1,27 @@
 package app.ailiaili.feature.dynamic
 
+import app.ailiaili.core.designsystem.CommentActions
+import app.ailiaili.core.designsystem.CommentComposer
+import app.ailiaili.core.designsystem.rememberCommentComposerFocus
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.runtime.rememberCoroutineScope
+import app.ailiaili.core.designsystem.AliStageBody
+import app.ailiaili.core.designsystem.AliStageIconButton
+import app.ailiaili.core.designsystem.AliStagePageHeader
+import app.ailiaili.core.designsystem.AliStagePanel
+import app.ailiaili.core.designsystem.AliStageTabs
+import app.ailiaili.core.designsystem.BiliAutoPaginationFooter
+import app.ailiaili.core.designsystem.BiliEmptyState
+import app.ailiaili.core.designsystem.LocalAliReducedMotion
+import app.ailiaili.core.designsystem.QuickActions
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -19,16 +38,11 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Comment
-import androidx.compose.material.icons.automirrored.filled.Reply
-import androidx.compose.material.icons.filled.ThumbDown
 import androidx.compose.material.icons.filled.ThumbUp
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -44,6 +58,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.LayoutBoundsHolder
+import androidx.compose.ui.layout.layoutBounds
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -54,23 +70,35 @@ import app.ailiaili.core.data.AppGraph
 import app.ailiaili.core.data.openUrl
 import app.ailiaili.core.designsystem.AvatarPreviewDialog
 import app.ailiaili.core.designsystem.smoothWheelScroll
-import app.ailiaili.core.designsystem.BiliBackHeader
 import app.ailiaili.core.designsystem.BiliFilterChip
 import app.ailiaili.core.designsystem.BiliSectionTitle
+import app.ailiaili.core.designsystem.CommentDeletion
 import app.ailiaili.core.designsystem.LinkifiedText
 import app.ailiaili.core.designsystem.LoadBox
 import app.ailiaili.core.designsystem.MetaRow
 import app.ailiaili.core.designsystem.MetaSpec
 import app.ailiaili.core.designsystem.MetricTone
 import app.ailiaili.core.designsystem.RegisterPageRefresh
-import app.ailiaili.core.designsystem.appViewModel
+import app.ailiaili.core.designsystem.accountViewModel
+import app.ailiaili.core.designsystem.rememberCommentDeletion
+import app.ailiaili.core.designsystem.visibleComments
 import app.ailiaili.core.model.Comment
+import app.ailiaili.core.model.toggleReaction
+import app.ailiaili.core.model.updateReaction
 import app.ailiaili.core.model.DynamicEntry
 import app.ailiaili.core.model.VideoItem
 import app.ailiaili.core.model.formatCount
 import app.ailiaili.core.model.formatRelativeTime
 import coil3.compose.AsyncImage
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
+
+internal data class ReplyPagination(
+    val nextPage: Int? = 1,
+    val loading: Boolean = false,
+    val error: String? = null,
+)
 
 class DynamicDetailViewModel(
     private val id: String,
@@ -85,11 +113,13 @@ class DynamicDetailViewModel(
     var commentMode by mutableIntStateOf(3)
     var commentLoading by mutableStateOf(false)
     var commentError by mutableStateOf<String?>(null)
-    var commentsMore by mutableStateOf(false)
-    private var commentPage = 1
+    var nextCommentCursor by mutableStateOf<Int?>(null)
+        private set
+    private var commentRequest: Job? = null
+    private var retryCommentReset = false
     var replyExtra by mutableStateOf<Map<Long, List<Comment>>>(emptyMap())
-    var replyDone by mutableStateOf(setOf<Long>())
-    private var replyPage = emptyMap<Long, Int>()
+    internal var replyPagination by mutableStateOf<Map<Long, ReplyPagination>>(emptyMap())
+        private set
 
     var draft by mutableStateOf("")
     var sending by mutableStateOf(false)
@@ -121,40 +151,80 @@ class DynamicDetailViewModel(
     fun loadComments(reset: Boolean) {
         val post = entry?.post ?: return
         if (post.oid <= 0) return
-        if (commentLoading) return
+        if (commentLoading && !reset) return
+        val cursor = if (reset) 0 else nextCommentCursor ?: return
+        commentRequest?.cancel()
         commentLoading = true
         commentError = null
-        val page = if (reset) 1 else commentPage + 1
-        viewModelScope.launch {
-            AppGraph.repo.comments(post.oid, page, commentMode, post.commentType)
+        val mode = commentMode
+        commentRequest = viewModelScope.launch {
+            val result = AppGraph.repo.comments(post.oid, cursor, mode, post.commentType)
+            ensureActive()
+            result
                 .onSuccess { got ->
-                    comments = if (reset) got.items else (comments + got.items).distinctBy { it.rpid }
-                    commentPage = page
-                    commentsMore = got.hasMore
-                    if (got.total > 0) commentTotal = got.total
+                    val loaded = if (reset) got else got.appendTo(comments)
+                    comments = loaded.items
+                    nextCommentCursor = loaded.next
+                    commentTotal = loaded.total
                     if (reset) {
                         replyExtra = emptyMap()
-                        replyDone = emptySet()
-                        replyPage = emptyMap()
+                        replyPagination = emptyMap()
                     }
                 }
-                .onFailure { commentError = it.message ?: "评论加载失败" }
+                .onFailure {
+                    retryCommentReset = reset
+                    commentError = it.message ?: "评论加载失败"
+                }
             commentLoading = false
         }
     }
 
+    fun loadNextCommentPage(cursor: Int) {
+        if (commentError == null && nextCommentCursor == cursor) loadComments(reset = false)
+    }
+
+    fun retryComments() = loadComments(reset = retryCommentReset)
+
     fun expandReplies(root: Comment) {
+        if (root.rpid !in replyPagination) loadReplies(root, ReplyPagination())
+    }
+
+    fun loadNextReplyPage(root: Comment, page: Int) {
+        val pagination = replyPagination[root.rpid] ?: return
+        if (pagination.error == null && pagination.nextPage == page) loadReplies(root, pagination)
+    }
+
+    fun retryReplies(root: Comment) {
+        val pagination = replyPagination[root.rpid] ?: return
+        if (pagination.error != null) loadReplies(root, pagination)
+    }
+
+    private fun loadReplies(root: Comment, pagination: ReplyPagination) {
+        if (pagination.loading) return
         val post = entry?.post ?: return
+        val requestedPage = pagination.nextPage ?: return
+        val request = pagination.copy(loading = true, error = null)
+        replyPagination = replyPagination + (root.rpid to request)
         viewModelScope.launch {
-            val next = (replyPage[root.rpid] ?: 0) + 1
-            AppGraph.repo.replies(post.oid, root.rpid, next, post.commentType).onSuccess { got ->
+            val result = AppGraph.repo.replies(post.oid, root.rpid, requestedPage, post.commentType)
+            if (replyPagination[root.rpid] !== request) return@launch
+            result.onSuccess { got ->
                 val base = replyExtra[root.rpid] ?: root.replies
-                val merged = (base + got).distinctBy { it.rpid }
-                replyExtra = replyExtra + (root.rpid to merged)
-                replyPage = replyPage + (root.rpid to next)
-                if (got.isEmpty() || merged.size >= root.replyCount) replyDone = replyDone + root.rpid
-            }.onFailure { commentError = it.message ?: "回复加载失败" }
+                val loaded = got.appendTo(base)
+                replyExtra = replyExtra + (root.rpid to loaded.items)
+                val followingPage = if (requestedPage == 1) got.next else loaded.next
+                replyPagination = replyPagination + (root.rpid to ReplyPagination(nextPage = followingPage))
+            }.onFailure {
+                replyPagination = replyPagination + (root.rpid to pagination.copy(error = it.message ?: "回复加载失败"))
+            }
         }
+    }
+
+    private val reacting = mutableSetOf<Long>()
+
+    private fun applyReaction(source: Comment) {
+        comments = comments.updateReaction(source)
+        replyExtra = replyExtra.mapValues { (_, items) -> items.updateReaction(source) }
     }
 
     fun react(target: Comment, like: Boolean) {
@@ -163,31 +233,21 @@ class DynamicDetailViewModel(
             toast = "请先登录"
             return
         }
-        val turningOn = if (like) !target.liked else !target.disliked
-        fun patch(list: List<Comment>): List<Comment> = list.map { c ->
-            if (c.rpid != target.rpid) c else if (like) {
-                c.copy(
-                    liked = turningOn,
-                    like = (c.like + if (turningOn) 1 else -1).coerceAtLeast(0),
-                    disliked = if (turningOn) false else c.disliked,
-                )
-            } else {
-                c.copy(
-                    disliked = turningOn,
-                    liked = if (turningOn) false else c.liked,
-                    like = if (turningOn && c.liked) (c.like - 1).coerceAtLeast(0) else c.like,
-                )
-            }
-        }
-        comments = patch(comments)
-        replyExtra = replyExtra.mapValues { (_, v) -> patch(v) }
+        if (!reacting.add(target.rpid)) return
+        val updated = target.toggleReaction(like)
+        val turningOn = if (like) updated.liked else updated.disliked
+        applyReaction(updated)
         viewModelScope.launch {
             val result = if (like) {
                 AppGraph.repo.commentLike(post.oid, target.rpid, turningOn, post.commentType)
             } else {
                 AppGraph.repo.commentDislike(post.oid, target.rpid, turningOn, post.commentType)
             }
-            result.onFailure { toast = it.message ?: "操作失败" }
+            result.onFailure {
+                applyReaction(target)
+                toast = it.message ?: "操作失败"
+            }
+            reacting.remove(target.rpid)
         }
     }
 
@@ -217,8 +277,10 @@ class DynamicDetailViewModel(
 
     fun send() {
         val post = entry?.post ?: return
-        val text = draft.trim()
-        if (text.isEmpty() || sending) return
+        val sentDraft = draft
+        val root = replyRoot
+        val parent = replyTarget?.rpid ?: 0L
+        if (sentDraft.isBlank() || sending) return
         if (!AppGraph.repo.session.value.loggedIn) {
             toast = "请先登录后再评论"
             return
@@ -226,14 +288,13 @@ class DynamicDetailViewModel(
         sending = true
         viewModelScope.launch {
             AppGraph.repo.postComment(
-                post.oid, text,
-                root = replyRoot,
-                parent = replyTarget?.rpid ?: 0,
-                type = post.commentType,
+                post.oid, sentDraft.trim(), root = root, parent = parent, type = post.commentType,
             ).onSuccess {
-                draft = ""
-                replyRoot = 0
-                replyTarget = null
+                if (draft == sentDraft && replyRoot == root && (replyTarget?.rpid ?: 0L) == parent) {
+                    draft = ""
+                    replyRoot = 0
+                    replyTarget = null
+                }
                 toast = "已发送"
                 loadComments(reset = true)
             }.onFailure { toast = it.message ?: "发送失败" }
@@ -250,14 +311,25 @@ fun DynamicDetailRoute(
     onBack: () -> Unit,
     onAuthor: (Long) -> Unit,
     onVideo: (VideoItem) -> Unit,
-    vm: DynamicDetailViewModel = appViewModel(key = "dyn-$id") { DynamicDetailViewModel(id, seed) },
+    vm: DynamicDetailViewModel = accountViewModel(key = "dyn-$id") { DynamicDetailViewModel(id, seed) },
 ) {
     val haptic = LocalHapticFeedback.current
     RegisterPageRefresh(vm::reload)
+    val currentPost = vm.entry?.post
+    val deletion = rememberCommentDeletion(currentPost?.oid ?: 0L, currentPost?.commentType ?: 0)
+    val deletedIds = deletion?.deletedIds.orEmpty()
+    LaunchedEffect(deletedIds) {
+        if (vm.replyRoot in deletedIds || vm.replyTarget?.rpid in deletedIds) {
+            vm.replyRoot = 0L
+            vm.replyTarget = null
+        }
+    }
+    val visibleComments = deletion.visibleComments(vm.comments)
+    val visibleTotal = (vm.commentTotal - (vm.comments.size - visibleComments.size)).coerceAtLeast(0)
     var preview by remember { mutableStateOf<Triple<List<String>, Int, String>?>(null) }
     LaunchedEffect(vm.toast) {
         val message = vm.toast ?: return@LaunchedEffect
-        kotlinx.coroutines.delay(1800)
+        QuickActions.showToast(message)
         if (vm.toast == message) vm.toast = null
     }
     preview?.let { (urls, index, name) ->
@@ -269,211 +341,216 @@ fun DynamicDetailRoute(
             urls = urls,
         )
     }
-    Scaffold(topBar = { BiliBackHeader("动态详情", onBack) }) { padding ->
-        LoadBox(
-            loading = vm.loading,
-            error = vm.error,
-            empty = vm.entry == null,
-            emptyText = "动态不存在",
-            onRetry = vm::reload,
-            modifier = Modifier.fillMaxSize().padding(padding),
-        ) {
-            val entry = vm.entry ?: return@LoadBox
-            val post = entry.post
-            val listState = androidx.compose.foundation.lazy.rememberLazyListState()
-            val uiScope = androidx.compose.runtime.rememberCoroutineScope()
-            LazyColumn(
-                Modifier.fillMaxSize().smoothWheelScroll(listState, app.ailiaili.core.designsystem.LocalWheelSpeed.current),
-                state = listState,
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+    Scaffold(topBar = {
+        AliStagePageHeader("动态详情", onBack = onBack) {
+            AliStageIconButton(Icons.Filled.Refresh, "刷新动态", vm::reload, enabled = !vm.loading)
+        }
+    }) { padding ->
+        AliStageBody(Modifier.padding(padding).imePadding(), maxWidth = 820.dp) {
+            val commentFocus = rememberCommentComposerFocus()
+            LoadBox(
+                modifier = Modifier.weight(1f),
+                loading = vm.loading,
+                error = vm.error,
+                empty = vm.entry == null,
+                emptyText = "动态不存在",
+                onRetry = vm::reload,
             ) {
-                item(key = "author") {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        if (entry.authorFace.isNotBlank()) {
-                            AsyncImage(
-                                model = app.ailiaili.core.model.cdnThumb(entry.authorFace, 96),
-                                contentDescription = entry.authorName,
-                                modifier = Modifier
-                                    .size(40.dp)
-                                    .clip(CircleShape)
-                                    .clickable(enabled = entry.authorMid > 0) { onAuthor(entry.authorMid) },
-                                contentScale = ContentScale.Crop,
+                val entry = vm.entry ?: return@LoadBox
+                val post = entry.post
+                val canComment = post != null && post.oid > 0
+                val showPost = entry.video == null || post != null || entry.desc.isNotBlank()
+                val listState = rememberLazyListState()
+                val viewport = remember { LayoutBoundsHolder() }
+                val uiScope = rememberCoroutineScope()
+                val reducedMotion = LocalAliReducedMotion.current
+                val commentsIndex = if (entry.video == null) 1 else 2
+                fun showComments() {
+                    uiScope.launch {
+                        if (reducedMotion) listState.scrollToItem(commentsIndex)
+                        else listState.animateScrollToItem(commentsIndex)
+                    }
+                }
+                val openLink: (String, String?) -> Unit = { url, bvid ->
+                    if (bvid != null) onVideo(VideoItem(bvid = bvid)) else openUrl(url)
+                }
+                LazyColumn(
+                    Modifier.fillMaxSize().layoutBounds(viewport)
+                        .smoothWheelScroll(listState, app.ailiaili.core.designsystem.LocalWheelSpeed.current),
+                    state = listState,
+                    contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    if (showPost) {
+                        item(key = "post") {
+                            AliStagePanel(Modifier.fillMaxWidth()) {
+                                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                                    Row(
+                                        modifier = Modifier.clip(MaterialTheme.shapes.medium)
+                                            .clickable(enabled = entry.authorMid > 0) { onAuthor(entry.authorMid) },
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    ) {
+                                        Box(
+                                            Modifier.size(44.dp).background(MaterialTheme.colorScheme.surfaceContainerHigh, CircleShape),
+                                            contentAlignment = Alignment.Center,
+                                        ) {
+                                            if (entry.authorFace.isBlank()) {
+                                                Icon(Icons.Filled.Person, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                                            } else {
+                                                AsyncImage(
+                                                    model = app.ailiaili.core.model.cdnThumb(entry.authorFace, 96),
+                                                    contentDescription = null,
+                                                    modifier = Modifier.fillMaxSize().clip(CircleShape),
+                                                    contentScale = ContentScale.Crop,
+                                                )
+                                            }
+                                        }
+                                        Column {
+                                            Text(entry.authorName, style = MaterialTheme.typography.titleMedium)
+                                            if (entry.pubTs > 0) {
+                                                Text(
+                                                    formatRelativeTime(entry.pubTs),
+                                                    style = MaterialTheme.typography.bodySmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                )
+                                            }
+                                        }
+                                    }
+                                    if (post != null && post.title.isNotBlank()) {
+                                        Text(post.title, style = MaterialTheme.typography.titleLarge)
+                                    }
+                                    if (entry.desc.isNotBlank()) {
+                                        LinkifiedText(entry.desc, onOpenLink = openLink, fontSize = 15.sp, lineHeight = 23.sp)
+                                    }
+                                    if (post != null) {
+                                        if (post.text.isNotBlank() && post.text != entry.desc) {
+                                            LinkifiedText(post.text, onOpenLink = openLink, fontSize = 15.sp, lineHeight = 23.sp)
+                                        }
+                                        if (post.pics.isNotEmpty()) {
+                                            PostPicGrid(post.pics, onPreview = { index ->
+                                                preview = Triple(post.pics, index, entry.authorName)
+                                            })
+                                        }
+                                        Row(
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            BiliFilterChip(
+                                                selected = post.liked,
+                                                onClick = {
+                                                    haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                                                    vm.togglePostLike()
+                                                },
+                                                leadingIcon = { Icon(Icons.Filled.ThumbUp, null, Modifier.size(15.dp)) },
+                                                label = { Text("点赞 ${formatCount(post.likeCount)}".trim()) },
+                                            )
+                                            if (canComment) {
+                                                BiliFilterChip(
+                                                    selected = false,
+                                                    onClick = ::showComments,
+                                                    leadingIcon = { Icon(Icons.AutoMirrored.Filled.Comment, null, Modifier.size(15.dp)) },
+                                                    label = { Text("评论 ${formatCount(post.commentCount)}".trim()) },
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    entry.video?.let {
+                        item(key = "video") {
+                            DynamicEntryCard(
+                                entry = entry.copy(desc = "", post = null),
+                                onVideo = onVideo,
+                                onAuthor = { onAuthor(it.ownerMid) },
+                                onPost = {},
+                                showAuthor = !showPost,
                             )
                         }
-                        Column(Modifier.weight(1f)) {
-                            Text(
-                                entry.authorName,
-                                style = MaterialTheme.typography.titleMedium,
-                                modifier = Modifier.clickable(enabled = entry.authorMid > 0) { onAuthor(entry.authorMid) },
-                            )
-                            if (entry.pubTs > 0) {
-                                Text(
-                                    formatRelativeTime(entry.pubTs),
-                                    fontSize = 12.sp,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    }
+                    if (canComment) {
+                        stickyHeader(key = "comment-head") {
+                            Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background)) {
+                                BiliSectionTitle(if (visibleTotal > 0) "评论 ${formatCount(visibleTotal.toLong())}" else "评论")
+                                AliStageTabs(
+                                    labels = listOf("热门", "最新"),
+                                    selected = if (vm.commentMode == 3) 0 else 1,
+                                    onSelect = { vm.switchSort(if (it == 0) 3 else 2) },
+                                    modifier = Modifier.widthIn(max = 280.dp).fillMaxWidth(),
+                                )
+                                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                            }
+                        }
+                        items(visibleComments, key = { it.rpid }) { c ->
+                            val replies = vm.replyExtra[c.rpid] ?: c.replies
+                            val visibleReplies = deletion.visibleComments(replies)
+                            val replyPagination = vm.replyPagination[c.rpid]
+                            AliStagePanel(Modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)) {
+                                PostCommentBlock(
+                                    comment = c,
+                                    replies = visibleReplies,
+                                    canExpand = replyPagination == null && c.replyCount > replies.size,
+                                    onExpand = { vm.expandReplies(c) },
+                                    replyFooter = replyPagination?.takeIf { it.nextPage != null }?.let { pagination ->
+                                        {
+                                            BiliAutoPaginationFooter(
+                                                viewport = viewport,
+                                                nextPage = pagination.nextPage,
+                                                loading = pagination.loading,
+                                                error = pagination.error,
+                                                onLoadMore = { page -> vm.loadNextReplyPage(c, page) },
+                                                onRetry = { vm.retryReplies(c) },
+                                            )
+                                        }
+                                    },
+                                    onLike = { vm.react(it, like = true) },
+                                    onDislike = { vm.react(it, like = false) },
+                                    onReply = { target ->
+                                        vm.replyRoot = c.rpid
+                                        vm.replyTarget = target
+                                        commentFocus.request()
+                                    },
+                                    onAuthor = onAuthor,
+                                    onVideo = onVideo,
+                                    onPreview = { urls, index -> preview = Triple(urls, index, c.name) },
+                                    deletion = deletion,
                                 )
                             }
                         }
-                    }
-                }
-                if (entry.desc.isNotBlank()) {
-                    item(key = "desc") {
-                        LinkifiedText(
-                            text = entry.desc,
-                            onOpenLink = { url, bvid ->
-                                if (bvid != null) onVideo(VideoItem(bvid = bvid)) else openUrl(url)
-                            },
-                            fontSize = 15.sp,
-                            lineHeight = 22.sp,
-                        )
-                    }
-                }
-                if (post != null) {
-                    if (post.title.isNotBlank()) {
-                        item(key = "title") {
-                            Text(post.title, style = MaterialTheme.typography.titleLarge)
-                        }
-                    }
-                    if (post.text.isNotBlank() && post.text != entry.desc) {
-                        item(key = "text") {
-                            LinkifiedText(
-                                text = post.text,
-                                onOpenLink = { url, bvid ->
-                                    if (bvid != null) onVideo(VideoItem(bvid = bvid)) else openUrl(url)
-                                },
-                                fontSize = 15.sp,
-                                lineHeight = 23.sp,
-                            )
-                        }
-                    }
-                    if (post.pics.isNotEmpty()) {
-                        item(key = "pics") {
-                            PostPicGrid(post.pics, onPreview = { index ->
-                                preview = Triple(post.pics, index, entry.authorName)
-                            })
-                        }
-                    }
-                    item(key = "actions") {
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                            BiliFilterChip(
-                                selected = post.liked,
-                                onClick = {
-                                    haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                                    vm.togglePostLike()
-                                },
-                                leadingIcon = { Icon(Icons.Filled.ThumbUp, null, Modifier.size(15.dp)) },
-                                label = { Text("点赞 ${formatCount(post.likeCount)}".trim()) },
-                            )
-                            BiliFilterChip(
-                                selected = false,
-                                onClick = {
-                                    // 评论区就在下方：滚到 comment-head；不在屏内时
-                                    // 先跳到底部附近让它进组合，再精确定位。
-                                    uiScope.launch {
-                                        val idx = listState.layoutInfo.visibleItemsInfo
-                                            .firstOrNull { it.key == "comment-head" }?.index
-                                        if (idx != null) {
-                                            listState.animateScrollToItem(idx)
-                                        } else {
-                                            listState.scrollToItem(listState.layoutInfo.totalItemsCount.coerceAtLeast(1) - 1)
-                                            val near = listState.layoutInfo.visibleItemsInfo
-                                                .firstOrNull { it.key == "comment-head" }?.index
-                                            if (near != null) listState.animateScrollToItem(near)
-                                        }
-                                    }
-                                },
-                                leadingIcon = { Icon(Icons.AutoMirrored.Filled.Comment, null, Modifier.size(15.dp)) },
-                                label = { Text("评论 ${formatCount(post.commentCount)}".trim()) },
-                            )
-                        }
-                    }
-                }
-                entry.video?.let { video ->
-                    item(key = "video") {
-                        DynamicEntryCard(
-                            entry = entry.copy(desc = ""),
-                            onVideo = onVideo,
-                            onAuthor = { onAuthor(it.ownerMid) },
-                            onPost = {},
-                        )
-                    }
-                }
-                item(key = "comment-head") {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        BiliSectionTitle("评论 ${if (vm.commentTotal > 0) formatCount(vm.commentTotal.toLong()) else ""}".trim())
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            BiliFilterChip(
-                                selected = vm.commentMode == 3,
-                                onClick = { vm.switchSort(3) },
-                                label = { Text("热门") },
-                            )
-                            BiliFilterChip(
-                                selected = vm.commentMode == 2,
-                                onClick = { vm.switchSort(2) },
-                                label = { Text("时间") },
-                            )
-                        }
-                        OutlinedTextField(
-                            value = vm.draft,
-                            onValueChange = { vm.draft = it },
-                            modifier = Modifier.fillMaxWidth(),
-                            placeholder = {
-                                Text(if (vm.replyTarget != null) "回复 @${vm.replyTarget?.name}" else "写下你的评论…")
-                            },
-                            minLines = 2,
-                        )
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            if (vm.replyTarget != null) {
-                                TextButton(onClick = { vm.replyTarget = null; vm.replyRoot = 0 }) { Text("取消回复") }
+                        when {
+                            vm.commentLoading || vm.nextCommentCursor != null || vm.commentError != null -> item(key = "more") {
+                                BiliAutoPaginationFooter(
+                                    viewport = viewport,
+                                    nextPage = vm.nextCommentCursor,
+                                    loading = vm.commentLoading,
+                                    error = vm.commentError,
+                                    onLoadMore = vm::loadNextCommentPage,
+                                    onRetry = vm::retryComments,
+                                )
                             }
-                            Spacer(Modifier.weight(1f))
-                            FilledTonalButton(
-                                onClick = vm::send,
-                                enabled = !vm.sending && vm.draft.isNotBlank(),
-                            ) { Text(if (vm.sending) "发送中…" else "发送") }
-                        }
-                        vm.commentError?.let {
-                            Text(it, color = MaterialTheme.colorScheme.error, fontSize = 13.sp)
+                            visibleComments.isEmpty() -> item(key = "empty") {
+                                BiliEmptyState("暂无评论", icon = Icons.AutoMirrored.Filled.Comment)
+                            }
                         }
                     }
+                    item(key = "bottom") { Spacer(Modifier.height(24.dp)) }
                 }
-                items(vm.comments, key = { it.rpid }) { c ->
-                    PostCommentBlock(
-                        comment = c,
-                        replies = vm.replyExtra[c.rpid] ?: c.replies,
-                        canExpand = c.replyCount > (vm.replyExtra[c.rpid] ?: c.replies).size && c.rpid !in vm.replyDone,
-                        onExpand = { vm.expandReplies(c) },
-                        onLike = { vm.react(it, like = true) },
-                        onDislike = { vm.react(it, like = false) },
-                        onReply = { target ->
-                            vm.replyRoot = c.rpid
-                            vm.replyTarget = target
-                        },
-                        onAuthor = onAuthor,
-                        onVideo = onVideo,
-                        onPreview = { urls, index -> preview = Triple(urls, index, c.name) },
-                    )
-                }
-                if (vm.commentsMore) {
-                    item(key = "more") {
-                        FilledTonalButton(
-                            onClick = { vm.loadComments(reset = false) },
-                            enabled = !vm.commentLoading,
-                            modifier = Modifier.fillMaxWidth(),
-                        ) { Text(if (vm.commentLoading) "加载中…" else "加载更多评论") }
-                    }
-                }
-                item(key = "bottom") { Spacer(Modifier.height(24.dp)) }
             }
+            if ((currentPost?.oid ?: 0L) > 0) CommentComposer(
+                draft = vm.draft,
+                onDraft = { vm.draft = it },
+                replyingTo = vm.replyTarget?.name?.ifBlank { "用户" },
+                sending = vm.sending,
+                focus = commentFocus,
+                onCancelReply = {
+                    vm.replyTarget = null
+                    vm.replyRoot = 0L
+                },
+                onSend = vm::send,
+            )
         }
-    }
-    vm.toast?.let { message ->
-        AlertDialog(
-            onDismissRequest = { vm.toast = null },
-            confirmButton = {},
-            text = { Text(message) },
-        )
     }
 }
 
@@ -483,49 +560,19 @@ private fun PostCommentBlock(
     replies: List<Comment>,
     canExpand: Boolean,
     onExpand: () -> Unit,
+    replyFooter: (@Composable () -> Unit)?,
     onLike: (Comment) -> Unit,
     onDislike: (Comment) -> Unit,
     onReply: (Comment) -> Unit,
     onAuthor: (Long) -> Unit,
     onVideo: (VideoItem) -> Unit,
     onPreview: (List<String>, Int) -> Unit,
+    deletion: CommentDeletion?,
 ) {
     Column(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        CommentLine(comment, onAuthor, onVideo, onPreview, compact = false)
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-            Row(
-                Modifier.clickable { onLike(comment) },
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(3.dp),
-            ) {
-                Icon(
-                    Icons.Filled.ThumbUp,
-                    contentDescription = "点赞",
-                    modifier = Modifier.size(15.dp),
-                    tint = if (comment.liked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Text(
-                    formatCount(comment.like.toLong()).ifBlank { "赞" },
-                    fontSize = 12.sp,
-                    color = if (comment.liked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            Icon(
-                Icons.Filled.ThumbDown,
-                contentDescription = "点踩",
-                modifier = Modifier.size(15.dp).clickable { onDislike(comment) },
-                tint = if (comment.disliked) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            Row(
-                Modifier.clickable { onReply(comment) },
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(3.dp),
-            ) {
-                Icon(Icons.AutoMirrored.Filled.Reply, null, Modifier.size(15.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text("回复", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-        }
-        if (replies.isNotEmpty() || canExpand) {
+        CommentLine(comment, onAuthor, onVideo, onPreview, compact = false, deletion = deletion)
+        CommentActions(comment, { onLike(comment) }, { onDislike(comment) }, { onReply(comment) })
+        if (replies.isNotEmpty() || canExpand || replyFooter != null) {
             Column(
                 Modifier
                     .fillMaxWidth()
@@ -536,11 +583,13 @@ private fun PostCommentBlock(
             ) {
                 replies.forEachIndexed { index, reply ->
                     if (index > 0) HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
-                    CommentLine(reply, onAuthor, onVideo, onPreview, compact = true)
+                    CommentLine(reply, onAuthor, onVideo, onPreview, compact = true, deletion = deletion)
+                    CommentActions(reply, { onLike(reply) }, { onDislike(reply) }, { onReply(reply) })
                 }
                 if (canExpand) {
-                    TextButton(onClick = onExpand) { Text("展开更多回复", fontSize = 12.sp) }
+                    TextButton(onClick = onExpand) { Text("展开回复", fontSize = 12.sp) }
                 }
+                replyFooter?.invoke()
             }
         }
     }
@@ -553,6 +602,7 @@ private fun CommentLine(
     onVideo: (VideoItem) -> Unit,
     onPreview: (List<String>, Int) -> Unit,
     compact: Boolean,
+    deletion: CommentDeletion?,
 ) {
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         if (comment.face.isNotBlank()) {
@@ -590,12 +640,12 @@ private fun CommentLine(
                 )
             }
             if (comment.pictures.isNotEmpty()) {
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     val urls = comment.pictures.map { it.url }
                     urls.forEachIndexed { index, url ->
                         AsyncImage(
-                            model = url,
-                            contentDescription = "评论图片",
+                            model = app.ailiaili.core.model.cdnThumb(url, 180),
+                            contentDescription = "查看评论图片 ${index + 1}，共 ${urls.size} 张",
                             modifier = Modifier
                                 .size(72.dp)
                                 .clip(MaterialTheme.shapes.small)
@@ -606,5 +656,6 @@ private fun CommentLine(
                 }
             }
         }
+        deletion?.Button(comment)
     }
 }
