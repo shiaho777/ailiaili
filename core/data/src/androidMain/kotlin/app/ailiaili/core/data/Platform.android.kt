@@ -10,6 +10,9 @@ import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
 import android.provider.Settings
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import java.io.File
 
 object AndroidHost {
@@ -205,7 +208,16 @@ actual fun setWindowBrightness(value: Float) {
 }
 
 actual fun setFullscreen(on: Boolean) {
-    AndroidHost.activity?.requestedOrientation = if (on) {
+    val activity = AndroidHost.activity ?: return
+    val bars = WindowCompat.getInsetsController(activity.window, activity.window.decorView)
+    if (on) {
+        bars.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        bars.hide(WindowInsetsCompat.Type.systemBars())
+    } else {
+        bars.show(WindowInsetsCompat.Type.systemBars())
+        bars.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_DEFAULT
+    }
+    activity.requestedOrientation = if (on) {
         ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
     } else {
         ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED

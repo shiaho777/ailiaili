@@ -34,23 +34,27 @@ internal fun shareAddress(bvid: String, page: Int, at: Long?) =
 internal fun shareQr(url: String) = QRCodeWriter().encode(url, BarcodeFormat.QR_CODE, 1, 1)
 
 @Composable
-internal fun VideoShareAction(
-    initialBvid: String, currentBvid: String?, modifier: Modifier, page: Int = 1, labeled: Boolean = true,
-    title: String = "", duration: Long = 0L,
-    position: () -> Long? = { null }, onCopy: (String, String) -> Unit, share: (String) -> Unit,
-) {
-    val bvid = currentBvid?.takeIf(String::isNotBlank) ?: initialBvid
-    var open by remember(bvid, page) { mutableStateOf(false) }
-    var point by remember(bvid, page) { mutableStateOf<Long?>(null) }
+internal fun VideoShareButton(modifier: Modifier, labeled: Boolean, show: () -> Unit) {
     Box(modifier) {
-        val show = {
-            point = position()?.coerceIn(0, if (duration > 0) duration - 1 else Long.MAX_VALUE)
-            open = true
-        }
         if (labeled) BiliActionPill(Icons.Filled.Share, "分享", onClick = show)
         else PlayerControlHint("分享") { AliStageIconButton(Icons.Filled.Share, "分享", show) }
     }
-    if (!open) return
+}
+
+@Composable
+internal fun rememberVideoShareAction(
+    initialBvid: String, currentBvid: String?, page: Int = 1,
+    title: String = "", duration: Long = 0L,
+    position: () -> Long? = { null }, onCopy: (String, String) -> Unit, share: (String) -> Unit,
+): () -> Unit {
+    val bvid = currentBvid?.takeIf(String::isNotBlank) ?: initialBvid
+    var open by remember(bvid, page) { mutableStateOf(false) }
+    var point by remember(bvid, page) { mutableStateOf<Long?>(null) }
+    val show = {
+        point = position()?.coerceIn(0, if (duration > 0) duration - 1 else Long.MAX_VALUE)
+        open = true
+    }
+    if (!open) return show
     val clock = point?.let(::formatClock)
     var useTime by remember { mutableStateOf(false) }
     var input by remember { mutableStateOf(clock.orEmpty()) }
@@ -119,6 +123,7 @@ internal fun VideoShareAction(
             }
         }
     }
+    return show
 }
 
 @Composable

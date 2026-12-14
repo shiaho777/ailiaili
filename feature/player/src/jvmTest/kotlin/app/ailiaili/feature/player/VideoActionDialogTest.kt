@@ -38,8 +38,8 @@ class VideoActionDialogTest {
         var copied = ""
         setContent {
             MaterialTheme {
-                VideoShareAction(id, id, Modifier, page = 2, title = "旅行", duration = 90000, position = { 50000 },
-                    onCopy = { url, _ -> copied = url }, share = {})
+                VideoShareButton(Modifier, true, rememberVideoShareAction(id, id, page = 2, title = "旅行", duration = 90000, position = { 50000 },
+                    onCopy = { url, _ -> copied = url }, share = {}))
             }
         }
         onNodeWithText("分享").performClick()

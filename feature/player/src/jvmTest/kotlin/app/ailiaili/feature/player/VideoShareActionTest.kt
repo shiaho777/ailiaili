@@ -17,7 +17,7 @@ class VideoShareActionTest {
         val detailBvid = mutableStateOf<String?>(null)
         val urls = mutableListOf<String>()
         setContent {
-            MaterialTheme { VideoShareAction("BVfirst", detailBvid.value, Modifier, onCopy = { url, _ -> urls.add(url) }, share = {}) }
+            MaterialTheme { VideoShareButton(Modifier, true, rememberVideoShareAction("BVfirst", detailBvid.value, onCopy = { url, _ -> urls.add(url) }, share = {})) }
         }
         onNodeWithText("分享").performClick()
         onNodeWithText("复制视频链接").performClick()
