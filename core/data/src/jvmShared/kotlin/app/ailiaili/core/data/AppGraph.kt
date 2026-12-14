@@ -5,6 +5,14 @@ import app.ailiaili.core.network.HttpEngine
 import app.ailiaili.core.network.SharedHttp
 
 object AppGraph {
+    private val libraries = mutableMapOf<String?, PersonalLibrary>()
+
+    @Synchronized
+    fun library(accountKey: String?): PersonalLibrary = libraries.getOrPut(accountKey) {
+        val profile = accountKey?.let { java.util.UUID.nameUUIDFromBytes(it.toByteArray()) } ?: "guest"
+        PersonalLibrary(AppFile(appStorageDir(), "library-$profile.json"))
+    }
+
     lateinit var repo: BiliRepository
         private set
     lateinit var settings: SettingsStore
@@ -31,7 +39,7 @@ object AppGraph {
         accounts = AccountStore(AppFile(dir, "accounts.json")).apply { load() }
         settings = SettingsStore(AppFile(dir, "settings.json")).apply { load() }
         searchHistory = SearchHistory(AppFile(dir, "search-history.json")).apply { load() }
-        playbackMemory = PlaybackMemory(AppFile(dir, "play-memory.json"))
+        playbackMemory = PlaybackMemory(AppFile(dir, "play-memory.json"), sessionStore.current.accountKey)
         dynamicSeen = DynamicSeenStore(AppFile(dir, "dynamic-seen.json")).apply { load() }
         cache = OfflineCache(AppFile(dir, "vcache")).apply {
             setExtraRoot(settings.current.downloadDir)

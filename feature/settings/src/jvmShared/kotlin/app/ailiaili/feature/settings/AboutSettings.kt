@@ -1,6 +1,18 @@
 package app.ailiaili.feature.settings
 
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.material3.TextButton
+import app.ailiaili.core.designsystem.AliStageDialog
+import app.ailiaili.core.designsystem.ExternalLinkDialog
+import app.ailiaili.core.designsystem.BiliPrimaryButton
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -8,6 +20,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.ContentCopy
@@ -18,11 +31,13 @@ import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.SystemUpdate
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
@@ -36,7 +51,7 @@ import app.ailiaili.core.data.AppRelease
 import app.ailiaili.core.data.Diagnostics
 import app.ailiaili.core.data.openUrl
 import app.ailiaili.core.designsystem.AliStageIconButton
-import app.ailiaili.core.designsystem.BiliSectionTitle
+import app.ailiaili.core.designsystem.BiliBusyIndicator
 import app.ailiaili.core.designsystem.BiliSettingsRow
 import app.ailiaili.core.designsystem.BiliSwitchRow
 import app.ailiaili.core.designsystem.MetricTone
@@ -54,6 +69,7 @@ internal fun AboutSettings(
     onCheckUpdate: () -> Unit,
     onOpenAuthor: () -> Unit,
     onOpenDisclaimer: () -> Unit,
+    onOpenUrl: (String) -> Unit = ::openUrl,
 ) {
     val clipboard = LocalClipboardManager.current
     val newerRelease = updateResult?.getOrNull()?.takeIf { isNewerVersion(it.tag, APP_VERSION) }
@@ -99,8 +115,7 @@ internal fun AboutSettings(
         }
     }
 
-    BiliSectionTitle("应用更新", Modifier.padding(horizontal = 20.dp))
-    SettingsCard {
+    SettingsCard("应用更新", Icons.Filled.SystemUpdate) {
         BiliSettingsRow(
             title = "检查更新",
             modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
@@ -108,12 +123,18 @@ internal fun AboutSettings(
             icon = Icons.Filled.Refresh,
             tone = MetricTone.Danmaku,
             onClick = onCheckUpdate.takeUnless { checkingUpdate },
+            trailing = if (checkingUpdate) {
+                { BiliBusyIndicator(Modifier.size(18.dp)) }
+            } else {
+                null
+            },
         )
-        BiliSettingsRow(
+        ExternalLinkRow(
             title = if (newerRelease == null) "发布记录" else "下载新版本",
             supporting = if (newerRelease == null) "在 GitHub 查看发布说明和安装包" else "在 GitHub 查看 v${newerRelease.tag}",
             icon = Icons.Filled.Download,
-            onClick = { openUrl(newerRelease?.page ?: APP_RELEASES_URL) },
+            url = newerRelease?.page ?: APP_RELEASES_URL,
+            onOpen = onOpenUrl,
         )
         BiliSwitchRow(
             title = "启动时检查更新",
@@ -125,44 +146,42 @@ internal fun AboutSettings(
         )
     }
 
-    BiliSectionTitle("项目与反馈", Modifier.padding(horizontal = 20.dp))
-    SettingsCard {
-        BiliSettingsRow(
+    var report by remember { mutableStateOf<String?>(null) }
+    SettingsCard("项目与反馈", Icons.Filled.BugReport) {
+        ExternalLinkRow(
             title = "反馈问题",
             supporting = "在 GitHub Issues 搜索或提交反馈",
             icon = Icons.Filled.BugReport,
-            onClick = { openUrl(APP_ISSUES_URL) },
+            url = APP_ISSUES_URL,
+            onOpen = onOpenUrl,
         )
         BiliSettingsRow(
-            title = "复制诊断信息",
-            supporting = "可用于反馈播放或网络问题，发送前可检查内容",
+            title = "查看诊断信息",
+            supporting = "先预览，再选择是否复制",
             icon = Icons.Filled.Info,
             tone = MetricTone.Neutral,
-            onClick = {
-                clipboard.setText(AnnotatedString(Diagnostics.build(APP_VERSION)))
-                QuickActions.showToast("诊断信息已复制到剪贴板")
-            },
+            onClick = { report = Diagnostics.build(APP_VERSION) },
         )
-        BiliSettingsRow(
+        ExternalLinkRow(
             title = "项目主页",
             supporting = "在 GitHub 查看源码和贡献指南",
             icon = Icons.Filled.Code,
-            tone = MetricTone.Neutral,
-            onClick = { openUrl(APP_PROJECT_URL) },
+            url = APP_PROJECT_URL,
+            onOpen = onOpenUrl,
         )
-        BiliSettingsRow(
+        ExternalLinkRow(
             title = "开源许可",
             supporting = "GPL-3.0",
             icon = Icons.Filled.Description,
-            tone = MetricTone.Neutral,
-            onClick = { openUrl("$APP_PROJECT_URL/blob/main/LICENSE") },
+            url = "$APP_PROJECT_URL/blob/main/LICENSE",
+            onOpen = onOpenUrl,
         )
-        BiliSettingsRow(
+        ExternalLinkRow(
             title = "MiSans 字体",
-            supporting = "由小米提供 · 查看字体许可",
+            supporting = "前往小米 MiSans 字体官网",
             icon = Icons.Filled.FontDownload,
-            tone = MetricTone.Neutral,
-            onClick = { openUrl("https://hyperos.mi.com/font/download/") },
+            url = "https://hyperos.mi.com/font/zh/",
+            onOpen = onOpenUrl,
         )
         BiliSettingsRow(
             title = "原作者 ABing",
@@ -178,4 +197,39 @@ internal fun AboutSettings(
             onClick = onOpenDisclaimer,
         )
     }
+    report?.let { detail ->
+        AliStageDialog(
+            onDismissRequest = { report = null },
+            title = { Text("诊断信息") },
+            text = {
+                SelectionContainer {
+                    Text(detail, Modifier.heightIn(max = 320.dp).verticalScroll(rememberScrollState()),
+                        style = MaterialTheme.typography.bodySmall)
+                }
+            },
+            dismissButton = { TextButton(onClick = { report = null }) { Text("关闭") } },
+            confirmButton = {
+                BiliPrimaryButton({
+                    clipboard.setText(AnnotatedString(detail))
+                    QuickActions.showToast("诊断信息已复制")
+                    report = null
+                }) { Text("复制全部") }
+            },
+        )
+    }
+}
+
+@Composable
+private fun ExternalLinkRow(
+    title: String,
+    supporting: String,
+    icon: ImageVector,
+    url: String,
+    onOpen: (String) -> Unit,
+) {
+    var confirming by remember(url) { mutableStateOf(false) }
+    BiliSettingsRow(title, supporting = supporting, icon = icon, onClick = { confirming = true }) {
+        Icon(Icons.AutoMirrored.Filled.OpenInNew, "外部链接", Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+    if (confirming) ExternalLinkDialog(title, url, { confirming = false }, onOpen)
 }

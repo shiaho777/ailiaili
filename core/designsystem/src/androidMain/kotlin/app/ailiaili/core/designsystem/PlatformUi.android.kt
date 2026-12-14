@@ -1,15 +1,18 @@
 package app.ailiaili.core.designsystem
 
 import android.app.Activity
+import android.app.ActivityManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.os.Build
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalView
@@ -26,8 +29,16 @@ actual fun platformDynamicAccent(dark: Boolean, enabled: Boolean): Color? {
 actual fun PlatformThemeEffects(dark: Boolean) {
     val view = LocalView.current
     if (view.isInEditMode) return
+    val activity = view.context as? Activity ?: return
+    val icon = appIconPainter(LocalSavedPalette.current)
+    LaunchedEffect(activity, icon) {
+        val size = activity.getSystemService(ActivityManager::class.java).launcherLargeIconSize
+        val bitmap = icon.renderAppIcon(size).asAndroidBitmap()
+        @Suppress("DEPRECATION")
+        activity.setTaskDescription(ActivityManager.TaskDescription(activity.title.toString(), bitmap))
+    }
     SideEffect {
-        val window = (view.context as? Activity)?.window ?: return@SideEffect
+        val window = activity.window
         WindowCompat.getInsetsController(window, view).apply {
             isAppearanceLightStatusBars = !dark
             isAppearanceLightNavigationBars = !dark

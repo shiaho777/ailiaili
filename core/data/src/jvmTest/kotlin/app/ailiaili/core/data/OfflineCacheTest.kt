@@ -16,6 +16,51 @@ import kotlin.test.assertTrue
 
 class OfflineCacheTest {
     @Test
+    fun deletionChecksTheDisplayedCopyAndPreservesOtherPartsAndPartialDownloads() {
+        val dir = Files.createTempDirectory("offline-selection").toFile()
+        try {
+            fun part(root: String, cid: Int) = dir.resolve("$root/BV1/$cid").apply {
+                mkdirs()
+                resolve("video.m4s").writeText("video")
+                resolve("audio.m4s").writeText("audio")
+                resolve("playback.json").writeText("{}")
+                resolve("meta.json").writeText("""{"bvid":"BV1","cid":$cid,"title":"part $cid","qn":80}""")
+                resolve(".pending-80").mkdir()
+                resolve(".pending-80/partial").writeText("partial")
+            }
+            val cache = OfflineCache(AppFile(dir.resolve("default").path))
+            val a = part("default", 1)
+            val b = part("default", 2)
+            val entry = cache.list().single { it.cid == 1L }
+            assertEquals(entry, cache.cachedPart("BV1", 1))
+            assertEquals(setOf(1L, 2L), cache.videoParts("BV1").map { it.cid }.toSet())
+            assertTrue(cache.videoParts("BV2").isEmpty())
+            assertEquals(null, cache.cachedPart("BV1", 3))
+            assertEquals(null, cache.cachedPart("BV2", 1))
+            val second = part("other", 1)
+            cache.setExtraRoot(dir.resolve("other").path)
+            a.resolve("video.m4s").appendText("changed")
+            assertFalse(cache.deleteEntry(entry))
+            assertTrue(a.resolve("video.m4s").exists())
+            cache.setExtraRoot(null)
+            val current = OfflineCache(AppFile(dir.resolve("default").path))
+            val copy = current.list().first { it.cid == 1L }
+            assertTrue(current.deleteEntry(copy))
+            val removed = if (copy.videoPath.startsWith(a.path)) a else second
+            val preserved = if (removed == a) second else a
+            assertFalse(removed.resolve("video.m4s").exists())
+            assertFalse(removed.resolve("audio.m4s").exists())
+            assertFalse(removed.resolve("playback.json").exists())
+            assertTrue(removed.resolve(".pending-80/partial").exists())
+            assertTrue(b.resolve("video.m4s").exists())
+            assertTrue(preserved.resolve("video.m4s").exists())
+            assertEquals(preserved.resolve("video.m4s").absolutePath, current.cachedPart("BV1", 1)?.videoPath)
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
     fun exportsUseDifferentNamesForEachPartAndTrack() {
         val entry = CacheEntry("BV1xx411c7mD", "标题 / 含特殊字符", "", "/video.m4s", "/audio.m4s", 80, 101)
         val names = (downloadExports(entry) + downloadExports(entry.copy(cid = 202))).map { it.name }

@@ -45,8 +45,6 @@ import app.ailiaili.core.data.DownloadPhase
 import app.ailiaili.core.data.DownloadTask
 import app.ailiaili.core.designsystem.AliStageDialog
 import app.ailiaili.core.designsystem.AliStageIconButton
-import app.ailiaili.core.designsystem.LocalAliReducedMotion
-import app.ailiaili.core.designsystem.withItemMotion
 import app.ailiaili.core.designsystem.AliStageNotice
 import app.ailiaili.core.designsystem.AliStagePanel
 import app.ailiaili.core.designsystem.BiliFilterChip
@@ -146,7 +144,7 @@ internal fun DownloadTaskList(
         items(visible, key = { it.request.key }) { task ->
             val saved = if (task.savedVideoPath == null) null else savedEntries[task.request.key]
             DownloadTaskCard(
-                task, network, modifier = Modifier.withItemMotion { animateItem() },
+                task, network, modifier = Modifier.animateItem(),
                 onPlay = saved?.let { { onPlay(it) } }, onDiscard = { discardKey = task.request.key },
             )
         }
@@ -179,7 +177,6 @@ private fun DownloadTaskCard(
     val transferring = task.phase == DownloadPhase.Video || task.phase == DownloadPhase.Audio
     val showBytes = transferring || task.phase.canResume && task.savedVideoPath == null
     val bytesKnown = showBytes && task.total > 0
-    val reducedMotion = LocalAliReducedMotion.current
     val speed = task.bytesPerSecond.takeIf { transferring && it > 0 }
     val bytesLeft = task.total - task.done
     val remaining = if (speed != null && bytesLeft > 0) formatClock((bytesLeft * 1000.0 / speed).toLong()) else null
@@ -220,7 +217,7 @@ private fun DownloadTaskCard(
                 key(task.phase) {
                     val progress = animateFloatAsState(
                         (task.done.toDouble() / task.total).toFloat().coerceIn(0f, 1f),
-                        animationSpec = if (reducedMotion) snap() else tween(125, easing = LinearEasing),
+                        animationSpec = tween(125, easing = LinearEasing),
                         label = "download-progress",
                     )
                     LinearProgressIndicator(
@@ -228,7 +225,7 @@ private fun DownloadTaskCard(
                         trackColor = colors.surfaceContainerHighest, gapSize = 0.dp, drawStopIndicator = {},
                     )
                 }
-            } else if (!reducedMotion && (transferring || task.phase == DownloadPhase.Finalizing)) {
+            } else if (transferring || task.phase == DownloadPhase.Finalizing) {
                 LinearProgressIndicator(Modifier.fillMaxWidth().height(3.dp), trackColor = colors.surfaceContainerHighest)
             }
             val details = listOfNotNull(

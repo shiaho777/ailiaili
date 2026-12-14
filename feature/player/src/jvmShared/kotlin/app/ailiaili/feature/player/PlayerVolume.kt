@@ -181,8 +181,8 @@ internal fun PlayerVolumeFeedback(percent: Int, visible: Boolean, reducedMotion:
     AnimatedVisibility(
         visible = visible,
         modifier = modifier,
-        enter = if (reducedMotion) EnterTransition.None else fadeIn(tween(120)),
-        exit = if (reducedMotion) ExitTransition.None else fadeOut(tween(220)),
+        enter = fadeIn(tween(120)),
+        exit = fadeOut(tween(220)),
     ) {
         Row(
             Modifier.background(AliColors.StageMedia.copy(alpha = .75f), MaterialTheme.shapes.medium)

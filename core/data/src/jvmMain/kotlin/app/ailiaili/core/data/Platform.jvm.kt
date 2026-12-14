@@ -42,10 +42,6 @@ actual fun openUrl(url: String) {
 actual fun shareText(title: String, text: String): String {
     val clipboard = Toolkit.getDefaultToolkit().systemClipboard
     clipboard.setContents(StringSelection(text), null)
-    val page = text.lineSequence().firstOrNull { it.startsWith("http") }
-    if (page != null && Desktop.isDesktopSupported()) {
-        runCatching { Desktop.getDesktop().browse(URI(page.trim())) }
-    }
     return "链接已复制"
 }
 

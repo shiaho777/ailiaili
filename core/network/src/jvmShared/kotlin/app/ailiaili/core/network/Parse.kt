@@ -4,6 +4,7 @@ import app.ailiaili.core.model.Comment
 import app.ailiaili.core.model.CommentEmote
 import app.ailiaili.core.model.CommentPage
 import app.ailiaili.core.model.CommentPicture
+import app.ailiaili.core.model.DynamicPost
 import app.ailiaili.core.model.Episode
 import app.ailiaili.core.model.PlayInfo
 import app.ailiaili.core.model.Quality
@@ -40,10 +41,25 @@ internal fun parseVideo(e: JSONObject): VideoItem? {
         viewCount = stat?.lng("view") ?: e.lng("play"),
         danmakuCount = stat?.lng("danmaku") ?: 0,
         likeCount = stat?.lng("like") ?: 0,
+        replyCount = stat?.optLong("reply", -1)?.takeIf { it >= 0 },
         coinCount = stat?.lng("coin") ?: 0,
         favoriteCount = stat?.lng("favorite") ?: 0,
         pubdate = e.lng("pubdate"),
         reason = e.reasonText(),
+    )
+}
+
+internal fun parseWatchLater(row: JSONObject): VideoItem? {
+    val video = parseVideo(row) ?: return null
+    val pages = row.arr("pages")?.objects().orEmpty()
+    val part = if (video.cid > 0) pages.firstOrNull { it.lng("cid") == video.cid } else pages.firstOrNull()
+    val duration = part?.int("duration")?.takeIf { it > 0 } ?: video.durationSec
+    return video.copy(
+        cid = part?.lng("cid") ?: video.cid,
+        durationSec = duration,
+        durationText = if (duration > 0) formatSeconds(duration) else video.durationText,
+        historyProgressSec = row.optInt("progress", -2).takeIf { it >= -1 },
+        watchLaterAddedAt = row.lng("add_at"),
     )
 }
 
@@ -103,6 +119,7 @@ internal fun parseAppRecommend(e: JSONObject): VideoItem? {
         durationSec = player?.int("duration") ?: 0,
         viewCount = parseCountText(e.str("cover_left_text_1")),
         danmakuCount = parseCountText(e.str("cover_left_text_2")),
+        replyCount = e.obj("stat")?.optLong("reply", -1)?.takeIf { it >= 0 },
         feedbackGoto = "av",
         feedbackId = e.str("param").ifBlank { aid.toString() },
     )
@@ -213,6 +230,8 @@ internal fun parseDetail(bvid: String, d: JSONObject): VideoDetail {
         pubdate = d.lng("pubdate"),
         coined = d.int("coin") == 1,
         replyCount = stat?.lng("reply") ?: 0,
+        hasFullStats = stat != null && listOf("view", "like", "coin", "favorite", "share", "reply", "danmaku")
+            .all { stat.optLong(it, -1) >= 0 },
     )
 }
 
@@ -349,10 +368,10 @@ internal fun parseFollowingLive(data: JSONObject): List<VideoItem> {
         if (roomId <= 0) roomId = e.lng("roomid")
         if (roomId <= 0) roomId = e.lng("short_id")
         if (roomId <= 0 || !seenRooms.add(roomId)) return@mapNotNull null
-        val cover = e.str("face")
-            .ifBlank { e.str("cover_from_user") }
-            .ifBlank { e.str("keyframe") }
+        val cover = e.str("keyframe")
             .ifBlank { e.str("room_cover") }
+            .ifBlank { e.str("cover_from_user") }
+            .ifBlank { e.str("face") }
         VideoItem(
             roomId = roomId,
             title = e.str("title").stripHtml(),
@@ -443,8 +462,28 @@ internal fun parseDynamicEntry(e: JSONObject): app.ailiaili.core.model.DynamicEn
     val stat = modules.obj("module_stat")
     val likeCount = stat?.obj("like")?.lng("count") ?: 0
     val liked = stat?.obj("like")?.int("status") == 1
-    val commentCount = stat?.obj("comment")?.lng("count") ?: 0
+    val commentStat = stat?.obj("comment")
+    val commentCount = commentStat?.lng("count") ?: 0
     val forwardCount = stat?.obj("forward")?.lng("count") ?: 0
+    val basic = e.obj("basic")
+    val threadId = basic?.lng("comment_id_str")?.takeIf { it > 0 }
+        ?: basic?.lng("comment_id")?.takeIf { it > 0 }
+    val threadType = basic?.int("comment_type")?.takeIf { it > 0 }
+
+    fun post(
+        fallbackOid: Long,
+        fallbackType: Int,
+        title: String = "",
+        text: String = "",
+        pics: List<String> = emptyList(),
+    ) = DynamicPost(
+        id = id,
+        oid = threadId ?: fallbackOid,
+        commentType = threadType ?: fallbackType,
+        title = title, text = text, pics = pics,
+        likeCount = likeCount, commentCount = commentCount, forwardCount = forwardCount, liked = liked,
+        commentsClosed = commentStat?.optBoolean("forbidden") == true || commentStat?.int("forbidden") == 1,
+    )
 
     // 转发：内容取原稿，外层作者/附言保留。
     if (type == "DYNAMIC_TYPE_FORWARD") {
@@ -459,6 +498,12 @@ internal fun parseDynamicEntry(e: JSONObject): app.ailiaili.core.model.DynamicEn
             desc = descText.ifBlank { inner.desc },
             forwarded = true,
             original = inner,
+            post = post(
+                id.toLongOrNull() ?: 0L, 17,
+                title = inner.post?.title.orEmpty(),
+                text = inner.post?.text.orEmpty(),
+                pics = inner.post?.pics.orEmpty(),
+            ),
         )
     }
 
@@ -487,11 +532,11 @@ internal fun parseDynamicEntry(e: JSONObject): app.ailiaili.core.model.DynamicEn
         )
         return app.ailiaili.core.model.DynamicEntry(
             id = id, authorName = name, authorMid = mid, authorFace = face,
-            pubTs = pubTs, desc = descText, video = video,
+            pubTs = pubTs, desc = descText, video = video, post = post(video.aid, 1),
         )
     }
 
-    val parsed: app.ailiaili.core.model.DynamicPost? = when {
+    val parsed = when {
         majorType == "MAJOR_TYPE_OPUS" -> {
             val opus = major?.obj("opus") ?: return null
             val pics = opus.arr("pics")?.objects().orEmpty().mapNotNull { p ->
@@ -501,25 +546,16 @@ internal fun parseDynamicEntry(e: JSONObject): app.ailiaili.core.model.DynamicEn
             val jump = opus.str("jump_url")
             val oid = OPUS_ID.find(jump)?.groupValues?.get(1)?.toLongOrNull()
                 ?: id.toLongOrNull() ?: 0L
-            app.ailiaili.core.model.DynamicPost(
-                id = id, oid = oid, commentType = 11,
-                title = opus.str("title"), text = text, pics = pics,
-                likeCount = likeCount, commentCount = commentCount,
-                forwardCount = forwardCount, liked = liked,
-            )
+            post(oid, if (type == "DYNAMIC_TYPE_WORD") 17 else 11, opus.str("title"), text, pics)
         }
         majorType == "MAJOR_TYPE_ARTICLE" -> {
             val article = major?.obj("article") ?: return null
             val covers = article.arr("covers")?.let { arr ->
                 buildList { for (i in 0 until arr.length()) arr.optString(i).takeIf { it.isNotBlank() }?.let { add(normalizeUrl(it)) } }
             }.orEmpty().ifEmpty { listOfNotNull(article.str("cover").takeIf { it.isNotBlank() }?.let { normalizeUrl(it) }) }
-            app.ailiaili.core.model.DynamicPost(
-                id = id, oid = article.lng("id"), commentType = 12,
-                title = article.str("title"),
-                text = article.str("desc").ifBlank { article.str("summary") }.ifBlank { descText },
-                pics = covers,
-                likeCount = likeCount, commentCount = commentCount,
-                forwardCount = forwardCount, liked = liked,
+            post(
+                article.lng("id"), 12, article.str("title"),
+                article.str("desc").ifBlank { article.str("summary") }.ifBlank { descText }, covers,
             )
         }
         type == "DYNAMIC_TYPE_DRAW" -> {
@@ -536,29 +572,23 @@ internal fun parseDynamicEntry(e: JSONObject): app.ailiaili.core.model.DynamicEn
             }
             val text = e.obj("item")?.str("description").orEmpty().ifBlank { descText }
             if (pics.isEmpty() && text.isBlank()) return null
-            app.ailiaili.core.model.DynamicPost(
-                id = id, oid = if (oid > 0) oid else id.toLongOrNull() ?: 0L, commentType = 2,
-                title = "", text = text, pics = pics,
-                likeCount = likeCount, commentCount = commentCount,
-                forwardCount = forwardCount, liked = liked,
+            post(
+                if (oid > 0) oid else id.toLongOrNull() ?: 0L,
+                if (majorType == "MAJOR_TYPE_DRAW") 11 else 2,
+                text = text, pics = pics,
             )
         }
         type == "DYNAMIC_TYPE_WORD" -> {
             if (descText.isBlank()) return null
-            app.ailiaili.core.model.DynamicPost(
-                id = id, oid = id.toLongOrNull() ?: 0L, commentType = 17,
-                title = "", text = descText, pics = emptyList(),
-                likeCount = likeCount, commentCount = commentCount,
-                forwardCount = forwardCount, liked = liked,
-            )
+            post(id.toLongOrNull() ?: 0L, 17, text = descText)
         }
         else -> null
     }
-    val post = parsed ?: return null
+    parsed ?: return null
 
     return app.ailiaili.core.model.DynamicEntry(
         id = id, authorName = name, authorMid = mid, authorFace = face,
-        pubTs = pubTs, desc = if (post.text == descText) "" else descText, post = post,
+        pubTs = pubTs, desc = if (parsed.text == descText) "" else descText, post = parsed,
     )
 }
 

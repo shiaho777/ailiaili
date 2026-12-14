@@ -11,6 +11,13 @@ class RecommendDecodeTest {
     )
 
     @Test
+    fun commentCountsDistinguishMissingStatsFromZero() {
+        assertEquals(null, parseRecommend(item(""", "stat":{"danmaku":80}"""))!!.replyCount)
+        assertEquals(0L, parseRecommend(item(""", "stat":{"reply":0}"""))!!.replyCount)
+        assertEquals(2120L, parseRecommend(item(""", "stat":{"reply":2120}"""))!!.replyCount)
+    }
+
+    @Test
     fun readsIsFollowedFlag() {
         assertTrue(parseRecommend(item(""","is_followed":1"""))!!.authorFollowed)
         assertFalse(parseRecommend(item(""","is_followed":0"""))!!.authorFollowed)

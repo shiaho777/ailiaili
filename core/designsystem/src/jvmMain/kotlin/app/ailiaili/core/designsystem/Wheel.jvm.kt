@@ -25,8 +25,7 @@ private class WheelState {
 @OptIn(ExperimentalComposeUiApi::class)
 actual fun Modifier.smoothWheelScroll(state: ScrollableState, speedPercent: Int, reverseLayout: Boolean): Modifier = composed {
     val scope = rememberCoroutineScope()
-    val reducedMotion = LocalAliReducedMotion.current
-    val wheel = remember(state, reducedMotion, reverseLayout) { WheelState() }
+    val wheel = remember(state, reverseLayout) { WheelState() }
     DisposableEffect(wheel) { onDispose { wheel.job?.cancel() } }
     onPointerEvent(PointerEventType.Scroll, pass = PointerEventPass.Initial) { event ->
         val dy = event.changes.firstOrNull()?.scrollDelta?.y ?: 0f
@@ -35,10 +34,6 @@ actual fun Modifier.smoothWheelScroll(state: ScrollableState, speedPercent: Int,
         val distance = delta * 48f * (speedPercent.coerceIn(100, 500) / 100f)
         if ((delta > 0 && !state.canScrollForward) || (delta < 0 && !state.canScrollBackward)) {
             wheel.filter.reset()
-            return@onPointerEvent
-        }
-        if (reducedMotion) {
-            if (state.dispatchRawDelta(distance) != 0f) event.changes.forEach { it.consume() }
             return@onPointerEvent
         }
         event.changes.forEach { it.consume() }

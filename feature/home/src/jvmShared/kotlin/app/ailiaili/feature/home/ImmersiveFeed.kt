@@ -70,7 +70,6 @@ import app.ailiaili.core.data.isDesktopHost
 import app.ailiaili.core.designsystem.BiliHeaderAction
 import app.ailiaili.core.designsystem.AliStageIconButton
 import app.ailiaili.core.designsystem.BiliSearchEntry
-import app.ailiaili.core.designsystem.LocalAliReducedMotion
 import app.ailiaili.core.designsystem.QuickActions
 import app.ailiaili.core.designsystem.appIconPainter
 import app.ailiaili.core.designsystem.ContentFilter
@@ -153,7 +152,7 @@ internal fun ImmersiveFeed(
             if (navigationInset > 0.dp) {
                 Box(
                     Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(navigationInset + 8.dp)
-                        .background(Brush.verticalGradient(0f to colors.background.copy(alpha = 0f), .45f to colors.background)),
+                        .background(colors.background),
                 )
             }
         } else {
@@ -202,12 +201,7 @@ private fun FeedHeader(
         }
     }
     val scrim = if (overlay) Modifier.drawWithCache {
-        val shades = Brush.verticalGradient(
-            0f to colors.background,
-            .68f to colors.background.copy(alpha = .90f),
-            1f to colors.background.copy(alpha = 0f),
-        )
-        onDrawBehind { drawRect(shades) }
+        onDrawBehind { drawRect(colors.background.copy(alpha = .9f)) }
     } else Modifier
     BoxWithConstraints(modifier.fillMaxWidth().then(scrim).statusBarsPadding()) {
         val expandedSearch = !overlay && maxWidth >= 860.dp
@@ -285,7 +279,6 @@ private fun FeedPager(
 ) {
     val feed = vm.feed
     val pager = rememberPagerState(initialPage = feed.previewPage.coerceIn(items.indices)) { items.size }
-    val reducedMotion = LocalAliReducedMotion.current
     val scope = rememberCoroutineScope()
     val desktop = isDesktopHost()
     var commentItem by remember { mutableStateOf<VideoItem?>(null) }
@@ -298,8 +291,7 @@ private fun FeedPager(
         val destination = (page + delta).coerceIn(items.indices)
         if (page == destination) return false
         scope.launch {
-            if (reducedMotion) pager.scrollToPage(destination)
-            else pager.animateScrollToPage(destination)
+            pager.animateScrollToPage(destination)
         }
         return true
     }

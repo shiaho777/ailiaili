@@ -5,9 +5,11 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -17,26 +19,31 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Email
-import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -45,6 +52,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.backhandler.BackHandler
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -60,46 +68,41 @@ import androidx.lifecycle.viewModelScope
 import app.ailiaili.core.data.AppGraph
 import app.ailiaili.core.data.BiliRepository
 import app.ailiaili.core.data.PickedImage
+import app.ailiaili.core.designsystem.AliMaterial
 import app.ailiaili.core.designsystem.AliStageBody
+import app.ailiaili.core.designsystem.AliStageDialog
 import app.ailiaili.core.designsystem.AliStageIconButton
 import app.ailiaili.core.designsystem.AliStageNotice
 import app.ailiaili.core.designsystem.AliStagePageHeader
 import app.ailiaili.core.designsystem.AliStageTabs
+import app.ailiaili.core.designsystem.AliTabContent
 import app.ailiaili.core.designsystem.BiliBadge
 import app.ailiaili.core.designsystem.BiliBadgeStyle
+import app.ailiaili.core.designsystem.BiliBadgeTone
+import app.ailiaili.core.designsystem.BiliEmptyState
 import app.ailiaili.core.designsystem.BiliErrorState
+import app.ailiaili.core.designsystem.BiliHeaderAction
 import app.ailiaili.core.designsystem.BiliLoadingState
 import app.ailiaili.core.designsystem.BiliPaginationFooter
+import app.ailiaili.core.designsystem.BiliSearchField
 import app.ailiaili.core.designsystem.LoadBox
+import app.ailiaili.core.designsystem.LocalAliChannelPage
+import app.ailiaili.core.designsystem.LocalShellDockClearance
+import app.ailiaili.core.designsystem.LocalWheelSpeed
+import app.ailiaili.core.designsystem.LocalWindowForm
+import app.ailiaili.core.designsystem.RegisterPageRefresh
 import app.ailiaili.core.designsystem.aliControlFeedback
+import app.ailiaili.core.designsystem.aliMaterial
+import app.ailiaili.core.designsystem.biliPressScale
 import app.ailiaili.core.designsystem.smoothWheelScroll
-import app.ailiaili.core.designsystem.withItemMotion
+import app.ailiaili.core.model.MessageCounts
 import app.ailiaili.core.model.MsgItem
 import app.ailiaili.core.model.MsgSession
+import app.ailiaili.core.model.NoticeKind
+import app.ailiaili.core.model.UrlHit
 import coil3.compose.AsyncImage
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.isActive
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-
-class InboxViewModel : ViewModel() {
-    var items by mutableStateOf<List<MsgSession>>(emptyList())
-    var loading by mutableStateOf(true)
-    var error by mutableStateOf<String?>(null)
-    private var request: Job? = null
-    fun reload() {
-        val account = AppGraph.repo.session.value
-        if (!account.loggedIn) return
-        request?.cancel()
-        loading = true
-        error = null
-        request = viewModelScope.launch {
-            val result = AppGraph.repo.messages()
-            if (!isActive || account.dedeUserId != AppGraph.repo.session.value.dedeUserId) return@launch
-            result.onSuccess { items = it }.onFailure { error = it.message ?: "私信加载失败" }
-            loading = false
-        }
-    }
-}
 
 internal sealed interface OutgoingMessage {
     data class Text(val value: String) : OutgoingMessage
@@ -111,19 +114,28 @@ internal class FailedMessage(val message: OutgoingMessage, val reason: String)
 class ChatViewModel(
     private val talkerId: Long,
     private val repo: BiliRepository = AppGraph.repo,
+    private val onDraft: (Long, String) -> Unit = { _, _ -> },
 ) : ViewModel() {
     internal var failures by mutableStateOf(emptyList<FailedMessage>())
         private set
-    private var historyJob: Job? = null
-    private val account = repo.session.value.dedeUserId
-    private fun activeAccount() = account == repo.session.value.dedeUserId
-    var items by mutableStateOf<List<MsgItem>>(emptyList())
-    var input by mutableStateOf(TextFieldValue())
+    private val account = repo.session.value.accountKey
+    private fun activeAccount() = account != null && account == repo.session.value.accountKey
+    internal val history = MessagePager(viewModelScope, MsgItem::seqno, true, ::activeAccount) { cursor ->
+        repo.msgHistory(talkerId, cursor)
+    }
+    val items get() = history.items
+    private var fieldValue by mutableStateOf(TextFieldValue())
+    var input: TextFieldValue
+        get() = fieldValue
+        set(value) {
+            fieldValue = value
+            onDraft(talkerId, value.text)
+        }
     var draft: String
         get() = input.text
         set(value) { input = TextFieldValue(value, TextRange(value.length)) }
-    var loading by mutableStateOf(true)
-    var error by mutableStateOf<String?>(null)
+    val loading get() = history.loading
+    val error get() = history.error
     var sending by mutableStateOf(false)
     var emotes by mutableStateOf<List<Pair<String, String>>>(emptyList())
         private set
@@ -134,31 +146,17 @@ class ChatViewModel(
     private var emotesLoaded = false
     var emoteOpen by mutableStateOf(false)
     var uploading by mutableStateOf(false)
-    var acknowledgedSeqno by mutableLongStateOf(0L)
+    internal var acknowledgedSeqno by mutableLongStateOf(0L)
         private set
-    fun reload() {
-        loading = true
-        historyJob?.cancel()
-        historyJob = viewModelScope.launch {
-            val result = repo.msgHistory(talkerId)
-            if (!isActive) return@launch
-            if (!activeAccount()) {
-                loading = false
-                return@launch
-            }
-            result
-                .onSuccess { got ->
-                    items = got
-                    error = null
-                    // 已读回执：推到最新一条，服务端未读数才会清。尽力而为，失败静默。
-                    got.maxOfOrNull { it.seqno }?.takeIf { it > acknowledgedSeqno }?.let { latest ->
-                        repo.ackMsg(talkerId, latest).onSuccess { acknowledgedSeqno = latest }
-                    }
-                }
-                .onFailure { error = it.message ?: "聊天记录加载失败" }
-            loading = false
-        }
+    fun reload() = history.refresh()
+
+    internal suspend fun acknowledge(latest: Long): Boolean {
+        if (!activeAccount() || latest <= acknowledgedSeqno || latest != items.firstOrNull()?.seqno) return false
+        if (repo.ackMsg(talkerId, latest).isFailure || !activeAccount()) return false
+        acknowledgedSeqno = maxOf(acknowledgedSeqno, latest)
+        return true
     }
+
     fun send() {
         val text = draft.trim()
         if (text.isEmpty() || sending || uploading || !activeAccount()) return
@@ -184,11 +182,12 @@ class ChatViewModel(
                 is OutgoingMessage.Text -> repo.sendMsg(talkerId, message.value)
                 is OutgoingMessage.Image -> repo.sendMsgImage(talkerId, message.file.bytes, message.file.name)
             }
-            result.onSuccess { if (activeAccount()) reload() }.onFailure {
-                failures = failures + FailedMessage(message, it.message ?: "发送失败")
-            }
             sending = false
             uploading = false
+            if (!activeAccount()) return@launch
+            result.onSuccess { reload() }.onFailure {
+                failures = failures + FailedMessage(message, it.message ?: "发送失败")
+            }
         }
     }
 
@@ -227,121 +226,208 @@ class ChatViewModel(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 fun MessagesRoute(
     onBack: () -> Unit,
     onOpen: (MsgSession) -> Unit,
     onLogin: () -> Unit,
-    vm: InboxViewModel = app.ailiaili.core.designsystem.accountViewModel(key = "inbox") { InboxViewModel() },
+    counts: MessageCounts?,
+    visible: Boolean,
+    onOpenLink: (UrlHit) -> Unit,
+    onRead: () -> Unit,
+    vm: InboxViewModel = rememberInbox(),
 ) {
-    app.ailiaili.core.designsystem.RegisterPageRefresh(vm::reload)
-    val session by AppGraph.repo.session.collectAsState()
-    LaunchedEffect(vm, session.loggedIn) { if (session.loggedIn) vm.reload() }
-    var unreadOnly by rememberSaveable(session.dedeUserId) { mutableStateOf(false) }
-    var opened by remember(session.dedeUserId) { mutableStateOf<MsgSession?>(null) }
-    val shown = remember(vm.items, unreadOnly) { if (unreadOnly) vm.items.filter { it.unread > 0 } else vm.items }
-    Scaffold(
-        topBar = {
-            AliStagePageHeader("消息", onBack = onBack) {
-                if (session.loggedIn) {
-                    TextButton(onClick = { app.ailiaili.core.data.openUrl("https://message.bilibili.com/#/reply") }) {
-                        Text("站内通知")
-                    }
-                    AliStageIconButton(Icons.Filled.Refresh, "刷新私信", vm::reload, enabled = !vm.loading)
-                }
-            }
-        },
-    ) { padding ->
-        if (!session.loggedIn) {
-            AliStageNotice(
-                "私信", "登录后查看与 UP 主和好友的对话。", Icons.Filled.Email,
-                modifier = Modifier.padding(padding),
-                actionLabel = "登录哔哩哔哩", onAction = onLogin,
-            )
-        } else {
-            val wide = app.ailiaili.core.designsystem.LocalWindowForm.current.width >= 840.dp
-            LaunchedEffect(wide, opened?.talkerId) {
-                if (!wide) opened?.let {
-                    opened = null
-                    onOpen(it)
-                }
-            }
-            val inboxState = rememberLazyListState()
-            val inbox: @Composable (Modifier) -> Unit = { modifier ->
-                Column(modifier.fillMaxSize()) {
-                    AliStageTabs(
-                        labels = listOf("全部私信", "未读"),
-                        selected = if (unreadOnly) 1 else 0,
-                        onSelect = {
-                            if (unreadOnly != (it == 1)) {
-                                unreadOnly = it == 1
-                                inboxState.requestScrollToItem(0)
-                            }
-                        },
-                        modifier = Modifier.widthIn(max = 420.dp).fillMaxWidth().padding(horizontal = 6.dp),
-                    )
-                    LoadBox(
-                        vm.loading, vm.error, shown.isEmpty(),
-                        if (unreadOnly) "没有未读私信" else "没有私信",
-                        vm::reload,
-                    ) {
-                        LazyColumn(
-                            state = inboxState,
-                            modifier = Modifier.fillMaxSize()
-                                .smoothWheelScroll(inboxState, app.ailiaili.core.designsystem.LocalWheelSpeed.current),
-                            contentPadding = PaddingValues(horizontal = 9.dp, vertical = 6.dp),
-                            verticalArrangement = Arrangement.spacedBy(5.dp),
-                        ) {
-                            items(shown, key = { it.talkerId }) { item ->
-                                SessionRow(
-                                    item,
-                                    onClick = { if (wide) opened = item else onOpen(item) },
-                                    modifier = Modifier.withItemMotion { animateItem() },
-                                    selected = wide && opened?.talkerId == item.talkerId,
-                                )
-                            }
-                            if (vm.error != null) {
-                                item(key = "refresh-error") {
-                                    BiliPaginationFooter(false, vm.error, vm::reload, retryLabel = "重新加载会话")
-                                }
-                            }
+    val session by vm.session.collectAsState()
+    val focused = LocalWindowInfo.current.isWindowFocused
+    val inbox = vm.inbox
+    var opened by remember(vm) { mutableStateOf<MsgSession?>(null) }
+    var notice by rememberSaveable(session.accountKey) { mutableStateOf<NoticeKind?>(null) }
+    var external by remember(vm) { mutableStateOf<BrowserNotice?>(null) }
+    var composing by remember(vm) { mutableStateOf(false) }
+    val kind = notice
+    val picked = opened
+    val currentRead by rememberUpdatedState(onRead)
+    val refresh = {
+        inbox.refresh()
+        if (kind == null) currentRead() else vm.notices.getValue(kind).refresh { currentRead() }
+    }
+    if (visible && session.loggedIn) RegisterPageRefresh(refresh)
+    LaunchedEffect(vm, session.loggedIn, visible, focused) {
+        if (!visible || !session.loggedIn) return@LaunchedEffect
+        if (focused) currentRead()
+        inbox.refresh(quiet = inbox.items.isNotEmpty())
+        while (focused) {
+            delay(30_000)
+            inbox.refresh(quiet = true)
+        }
+    }
+    LaunchedEffect(vm, kind, visible, session.loggedIn) {
+        if (visible && session.loggedIn && kind != null) vm.notices.getValue(kind).refresh { currentRead() }
+    }
+    BackHandler(enabled = visible && external == null && (picked != null || kind != null)) {
+        opened = null
+        notice = null
+    }
+    external?.let { destination -> ConfirmNoticeLink(destination) { external = null } }
+    if (composing) AliStageDialog(
+        onDismissRequest = { composing = false },
+        title = { Text("发起私信") },
+        text = { NewConversation(vm) { composing = false; onOpen(it) } },
+        confirmButton = { TextButton({ composing = false }) { Text("取消") } },
+    )
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val wide = LocalWindowForm.current.useRail && maxWidth >= 740.dp
+        val inboxWidth = (maxWidth * .38f).coerceIn(308.dp, 408.dp)
+        Scaffold(
+            topBar = {
+                AliStagePageHeader("消息", onBack = onBack, globalSearch = false) {
+                    if (session.loggedIn) {
+                        if (!wide && kind == null) {
+                            BiliHeaderAction(Icons.Filled.Edit, "发起私信", { composing = true }, showLabel = true)
                         }
+                        AliStageIconButton(Icons.Filled.Refresh, "刷新消息", refresh, enabled = !inbox.loading)
                     }
                 }
-            }
-            if (wide) {
-                Row(
-                    Modifier.fillMaxSize().padding(padding).padding(12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    val shape = RoundedCornerShape(16.dp)
-                    inbox(Modifier.width(312.dp).clip(shape).background(MaterialTheme.colorScheme.surfaceContainerLow))
-                    Box(
-                        Modifier.weight(1f).fillMaxSize().clip(shape)
-                            .background(MaterialTheme.colorScheme.surfaceContainerLowest),
-                    ) {
-                        val picked = opened
-                        if (picked == null) {
-                            AliStageNotice("选择一个会话", null, Icons.Filled.Email)
-                        } else {
-                            androidx.compose.runtime.key(picked.talkerId) {
+            },
+        ) { padding ->
+            if (!session.loggedIn) {
+                AliStageNotice(
+                    "登录后查看消息", "与 UP 主和好友私聊，查看回复、提及和点赞。", Icons.Filled.Email,
+                    modifier = Modifier.padding(padding),
+                    actionLabel = "登录哔哩哔哩", onAction = onLogin,
+                )
+            } else Box(Modifier.fillMaxSize().padding(padding)) {
+                val dock = LocalShellDockClearance.current ?: 0.dp
+                val state = rememberLazyListState()
+                val overviewState = rememberLazyListState()
+                var filter by rememberSaveable(session.accountKey) { mutableStateOf(InboxFilter.All) }
+                var query by remember(vm) { mutableStateOf("") }
+                val openSession: (MsgSession) -> Unit = {
+                    notice = null
+                    if (wide) opened = it else onOpen(it)
+                }
+                val categories: @Composable () -> Unit = {
+                    NoticeCategories(counts, compact = !wide, onNotice = { notice = it; opened = null }, onSystem = { external = BrowserNotice.System })
+                }
+                val conversations: @Composable (Modifier) -> Unit = { modifier ->
+                    Column(modifier) {
+                        if (!wide) categories()
+                        InboxList(
+                            vm, state, filter, query, picked?.talkerId, dock, openSession,
+                            onFilter = { filter = it; state.requestScrollToItem(0) },
+                            onQuery = { query = it; state.requestScrollToItem(0) },
+                        )
+                    }
+                }
+                val details: @Composable () -> Unit = {
+                    when {
+                        picked != null -> key(picked.talkerId) {
+                            CompositionLocalProvider(LocalAliChannelPage provides false) {
                                 ChatRoute(
-                                    picked.talkerId,
-                                    picked.name,
-                                    onBack = { opened = null },
-                                    face = picked.face,
-                                    onRead = {
-                                        if (vm.items.any { it.talkerId == picked.talkerId && it.unread > 0 }) vm.reload()
-                                    },
+                                    picked.talkerId, picked.name, onBack = { opened = null },
+                                    face = picked.face, visible = visible && wide,
+                                    onOpenLink = onOpenLink,
+                                    onRead = { inbox.refresh(); currentRead() },
+                                    inbox = vm,
                                 )
                             }
                         }
+                        kind != null -> key(kind) {
+                            NoticeList(
+                                kind, vm.notices.getValue(kind), dock,
+                                onBack = { notice = null }, onOpenLink = onOpenLink,
+                                onWeb = { external = BrowserNotice.forKind(kind) },
+                                onRefresh = { vm.notices.getValue(kind).refresh { currentRead() } },
+                            )
+                        }
+                        else -> MessageOverview(vm, overviewState, categories, openSession, onOpenLink)
                     }
                 }
-            } else {
-                AliStageBody(Modifier.padding(padding), maxWidth = 700.dp) {
-                    inbox(Modifier)
+                LaunchedEffect(wide, picked?.talkerId) {
+                    if (!wide && picked != null) {
+                        opened = null
+                        onOpen(picked)
+                    }
+                }
+                if (wide) {
+                    Row(Modifier.fillMaxSize().padding(start = 14.dp, end = 14.dp, bottom = 14.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                        conversations(Modifier.width(inboxWidth).fillMaxHeight().aliMaterial(AliMaterial.Panel, MaterialTheme.shapes.large))
+                        Box(Modifier.weight(1f).fillMaxHeight().aliMaterial(AliMaterial.Panel, MaterialTheme.shapes.large)) { details() }
+                    }
+                } else {
+                    AliStageBody(maxWidth = 700.dp) {
+                        if (kind == null) conversations(Modifier.fillMaxSize()) else details()
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun rememberInbox() = app.ailiaili.core.designsystem.accountViewModel(key = "inbox") { InboxViewModel() }
+
+@Composable
+private fun InboxList(
+    vm: InboxViewModel,
+    state: LazyListState,
+    filter: InboxFilter,
+    query: String,
+    selected: Long?,
+    dock: Dp,
+    onOpen: (MsgSession) -> Unit,
+    onFilter: (InboxFilter) -> Unit,
+    onQuery: (String) -> Unit,
+) {
+    val inbox = vm.inbox
+    val drafts = vm.drafts.toMap()
+    val sessions = vm.conversations
+    val shown = remember(sessions, filter, query, drafts) { sessions.matching(filter, query, drafts) }
+    val unread = inbox.items.count { it.unread > 0 }
+    Column(Modifier.fillMaxSize().padding(top = 10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        BiliSearchField(
+            query, onQuery, null, "搜昵称、UID 或最近消息", Modifier.padding(horizontal = 12.dp),
+            accessibilityLabel = "搜索私信",
+        )
+        AliStageTabs(
+            labels = InboxFilter.entries.map { tab ->
+                val count = when (tab) {
+                    InboxFilter.All -> 0
+                    InboxFilter.Unread -> unread
+                    InboxFilter.Drafts -> drafts.size
+                }
+                if (count == 0) tab.label else "${tab.label} $count"
+            },
+            selected = filter.ordinal, onSelect = { onFilter(InboxFilter.entries[it]) },
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+        )
+        AliTabContent(filter, Modifier.weight(1f)) {
+            LoadBox(inbox.loading, inbox.error, sessions.isEmpty() && inbox.next == null, "暂无私信", { inbox.refresh() }) {
+                LazyColumn(
+                    state = state,
+                    modifier = Modifier.fillMaxSize().smoothWheelScroll(state, LocalWheelSpeed.current),
+                    contentPadding = PaddingValues(start = 8.dp, end = 8.dp, bottom = 10.dp + dock),
+                    verticalArrangement = Arrangement.spacedBy(3.dp),
+                ) {
+                    if (shown.isEmpty()) item {
+                        val label = when {
+                            query.isNotBlank() -> "已加载的会话中没有匹配项"
+                            filter == InboxFilter.Drafts -> "暂无草稿"
+                            else -> "没有未读私信"
+                        }
+                        BiliEmptyState(label, Modifier.fillParentMaxWidth(), action = {
+                            if (query.isNotEmpty()) TextButton({ onQuery("") }) { Text("清空搜索") }
+                            else TextButton({ onFilter(InboxFilter.All) }) { Text("查看全部私信") }
+                        })
+                    }
+                    items(shown, key = { it.talkerId }) { item ->
+                        SessionRow(item, { onOpen(item) }, Modifier.animateItem(), selected == item.talkerId, drafts[item.talkerId])
+                    }
+                    if (inbox.error != null) item { BiliPaginationFooter(inbox.loading, inbox.error, { inbox.refresh() }, retryLabel = "刷新私信") }
+                    if (inbox.next != null && filter != InboxFilter.Drafts) item {
+                        BiliPaginationFooter(inbox.paging, inbox.pageError, inbox::more, retryLabel = "重试加载会话")
+                    }
                 }
             }
         }
@@ -354,28 +440,28 @@ private fun SessionRow(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     selected: Boolean = false,
+    draft: String? = null,
 ) {
     val interaction = remember { MutableInteractionSource() }
     val unread = session.unread > 0
     val colors = MaterialTheme.colorScheme
-    val shape = RoundedCornerShape(12.dp)
     val name = session.name.ifBlank { "UID ${session.talkerId}" }
     Row(
         modifier
             .fillMaxWidth()
-            .clip(shape)
-            .background(if (selected) colors.primaryContainer else colors.surfaceContainerLow)
+            .biliPressScale(interaction, .985f)
+            .aliMaterial(if (selected) AliMaterial.Accent else AliMaterial.Panel, MaterialTheme.shapes.medium)
             .aliControlFeedback(interaction, leadingMark = true)
             .semantics {
                 if (selected) this.selected = true
                 if (unread) stateDescription = "${session.unread} 条未读"
             }
             .clickable(interaction, indication = null, role = Role.Button, onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 10.dp),
+            .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Avatar(session.face, name, 48.dp)
+        Avatar(session.face, name, 42.dp)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
@@ -383,7 +469,7 @@ private fun SessionRow(
                     modifier = Modifier.weight(1f),
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = if (unread) FontWeight.Bold else FontWeight.Medium,
-                    color = MaterialTheme.colorScheme.onSurface,
+                    color = colors.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -392,16 +478,20 @@ private fun SessionRow(
                         session.timeText,
                         modifier = Modifier.padding(start = 8.dp),
                         style = MaterialTheme.typography.labelSmall,
-                        color = if (unread) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = if (unread) colors.primary else colors.onSurfaceVariant,
                     )
                 }
             }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    session.preview.ifBlank { "[消息]" },
+                    draft?.let { "[草稿] $it" } ?: session.preview.ifBlank { "[消息]" },
                     modifier = Modifier.weight(1f),
                     style = MaterialTheme.typography.bodySmall,
-                    color = if (unread) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = when {
+                        draft != null -> colors.primary
+                        unread -> colors.onSurface
+                        else -> colors.onSurfaceVariant
+                    },
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -409,6 +499,7 @@ private fun SessionRow(
                     BiliBadge(
                         text = if (session.unread > 99) "99+" else "${session.unread}",
                         modifier = Modifier.padding(start = 8.dp),
+                        tone = BiliBadgeTone.Accent,
                         style = BiliBadgeStyle.Solid,
                     )
                 }
@@ -418,7 +509,7 @@ private fun SessionRow(
 }
 
 @Composable
-private fun Avatar(face: String, name: String, size: Dp) {
+internal fun Avatar(face: String, name: String, size: Dp) {
     if (face.isNotBlank()) {
         AsyncImage(
             model = app.ailiaili.core.model.cdnThumb(face, (size.value * 2).toInt()),
@@ -437,7 +528,7 @@ private fun Avatar(face: String, name: String, size: Dp) {
             contentAlignment = Alignment.Center,
         ) {
             Text(
-                name.take(1),
+                name.take(1).ifBlank { "私" },
                 style = MaterialTheme.typography.titleMedium,
                 color = MaterialTheme.colorScheme.onPrimaryContainer,
             )
@@ -447,12 +538,33 @@ private fun Avatar(face: String, name: String, size: Dp) {
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalComposeUiApi::class)
 @Composable
-fun ChatRoute(talkerId: Long, name: String, onBack: () -> Unit, face: String = "", onRead: (() -> Unit)? = null) {
-    val vm = app.ailiaili.core.designsystem.accountViewModel(key = "chat-$talkerId") { ChatViewModel(talkerId) }
-    app.ailiaili.core.designsystem.RegisterPageRefresh(vm::reload)
-    LaunchedEffect(vm) { vm.reload() }
-    LaunchedEffect(vm, vm.acknowledgedSeqno) { if (vm.acknowledgedSeqno > 0) onRead?.invoke() }
+fun ChatRoute(
+    talkerId: Long,
+    name: String,
+    onBack: () -> Unit,
+    visible: Boolean,
+    onOpenLink: (UrlHit) -> Unit,
+    face: String = "",
+    onRead: () -> Unit = {},
+    inbox: InboxViewModel = rememberInbox(),
+) {
+    val vm = app.ailiaili.core.designsystem.accountViewModel(key = "chat-$talkerId") {
+        ChatViewModel(talkerId, onDraft = inbox::updateDraft)
+    }
     var preview by remember(vm) { mutableStateOf<String?>(null) }
+    var searching by remember(vm) { mutableStateOf(false) }
+    val focused = LocalWindowInfo.current.isWindowFocused
+    val active = visible && focused && preview == null
+    if (visible) RegisterPageRefresh(vm::reload)
+    LaunchedEffect(vm, active) {
+        if (!active) return@LaunchedEffect
+        vm.history.refresh(quiet = vm.items.isNotEmpty())
+        while (true) {
+            delay(18_000)
+            vm.history.refresh(quiet = true)
+        }
+    }
+    BackHandler(enabled = visible && searching) { searching = false }
     val emoteMap = remember(vm.emotes) { vm.emotes.toMap() }
     val needsEmotes = remember(vm.items) { vm.items.any { '[' in it.text } }
     LaunchedEffect(vm, needsEmotes) { if (needsEmotes) vm.loadEmotes() }
@@ -470,9 +582,20 @@ fun ChatRoute(talkerId: Long, name: String, onBack: () -> Unit, face: String = "
         topBar = {
             AliStagePageHeader(
                 name.ifBlank { "私信" }, onBack = onBack,
-                subtitle = if (name.isBlank()) null else ({ Text("私信") }),
+                subtitle = { Text("UID $talkerId") },
             ) {
-                Avatar(face, name, 36.dp)
+                if (vm.items.isNotEmpty()) AliStageIconButton(
+                    if (searching) Icons.Filled.Close else Icons.Filled.Search,
+                    if (searching) "关闭查找" else "查找聊天记录",
+                    { searching = !searching }, selected = searching,
+                )
+                AliStageIconButton(Icons.Filled.Refresh, "刷新聊天", vm::reload, enabled = !vm.loading)
+                val avatar = face.ifBlank { inbox.conversations.find { it.talkerId == talkerId }?.face.orEmpty() }
+                val interaction = remember { MutableInteractionSource() }
+                Box(Modifier.clip(CircleShape).aliControlFeedback(interaction)
+                    .clickable(interaction, indication = null, role = Role.Button, onClickLabel = "查看个人空间") { onOpenLink(UrlHit.Space(talkerId)) }) {
+                    Avatar(avatar, name, 36.dp)
+                }
             }
         },
     ) { padding ->
@@ -496,7 +619,11 @@ fun ChatRoute(talkerId: Long, name: String, onBack: () -> Unit, face: String = "
                         icon = Icons.Filled.Email,
                     )
                 } else {
-                    androidx.compose.runtime.key(vm) { ConversationHistory(vm.items, emoteMap, onPreview = { preview = it }) }
+                    key(vm) {
+                        ConversationHistory(
+                            vm, emoteMap, searching, active, onRead, onOpenLink, onPreview = { preview = it },
+                        )
+                    }
                 }
             }
             if (vm.items.isNotEmpty() && vm.error != null) {

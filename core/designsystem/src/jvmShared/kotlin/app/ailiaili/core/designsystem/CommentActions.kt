@@ -1,6 +1,8 @@
 package app.ailiaili.core.designsystem
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -50,20 +52,29 @@ fun CommentActions(
 
 @Composable
 private fun ReactionButton(icon: ImageVector, text: String, label: String, active: Boolean?, onClick: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
     val interaction = remember { MutableInteractionSource() }
     val tint by animateColorAsState(
-        if (active == true) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-        animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
+        targetValue = if (active == true) colors.primary else colors.onSurfaceVariant,
+        animationSpec = aliSpring(AliSpring.Snappy),
         label = "comment reaction",
     )
+    val pill by animateFloatAsState(
+        targetValue = if (active == true) 1f else 0f,
+        animationSpec = aliSpring(AliSpring.Spatial),
+        label = "comment reaction pill",
+    )
     Row(
-        Modifier.sizeIn(minWidth = 44.dp, minHeight = 44.dp).clip(MaterialTheme.shapes.small)
+        Modifier.sizeIn(minWidth = 44.dp, minHeight = 44.dp)
+            .biliPressScale(interaction, .94f)
+            .clip(MaterialTheme.shapes.small)
+            .background(colors.surfaceContainerHigh.copy(alpha = .9f * pill))
             .aliControlFeedback(interaction)
             .clickable(interaction, indication = null, role = Role.Button, onClick = onClick)
             .semantics {
                 contentDescription = if (text.isNotEmpty() && text != label) "$label，$text" else label
                 if (active != null) stateDescription = if (active) "已$label" else "未$label"
-            }.padding(horizontal = 6.dp),
+            }.padding(horizontal = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
         verticalAlignment = Alignment.CenterVertically,
     ) {

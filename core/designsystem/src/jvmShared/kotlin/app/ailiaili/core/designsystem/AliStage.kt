@@ -1,9 +1,8 @@
 package app.ailiaili.core.designsystem
 
-import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -17,49 +16,39 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 
 @Composable
@@ -67,9 +56,8 @@ fun AliStageHeader(
     modifier: Modifier = Modifier,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val colors = MaterialTheme.colorScheme
-    val background = if (colors.background.luminance() < .36f) colors.surface else colors.background
-    Column(modifier.fillMaxWidth().background(background).statusBarsPadding(), content = content)
+    val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+    Column(modifier.fillMaxWidth().padding(top = top), content = content)
 }
 
 @Composable
@@ -78,36 +66,37 @@ fun AliStagePageHeader(
     modifier: Modifier = Modifier,
     onBack: (() -> Unit)? = null,
     subtitle: (@Composable () -> Unit)? = null,
+    globalSearch: Boolean = true,
     actions: @Composable RowScope.() -> Unit = {},
 ) {
     AliStageHeader(modifier) {
+        val channel = LocalAliChannelPage.current
+        val search = LocalChannelSearch.current
         Row(
-            Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 4.dp),
+            Modifier.fillMaxWidth().padding(horizontal = if (LocalWindowForm.current.useRail) 20.dp else 12.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            if (onBack != null) AliStageIconButton(Icons.AutoMirrored.Filled.ArrowBack, "返回", onBack)
-            else if (LocalShellDockClearance.current != null) Image(appIconPainter(), null, Modifier.size(28.dp))
-            Column(Modifier.weight(1f)) {
+            if (onBack != null && !channel) AliStageIconButton(Icons.AutoMirrored.Filled.ArrowBack, "返回", onBack)
+            Column(Modifier.weight(1f).padding(vertical = 6.dp)) {
                 Text(
-                    title,
-                    color = MaterialTheme.colorScheme.onBackground,
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+                    title, color = MaterialTheme.colorScheme.onSurface,
+                    style = if (channel) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.titleLarge,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
                 if (subtitle != null) {
-                    androidx.compose.runtime.CompositionLocalProvider(
-                        androidx.compose.material3.LocalContentColor provides MaterialTheme.colorScheme.onSurfaceVariant,
+                    CompositionLocalProvider(
+                        LocalContentColor provides MaterialTheme.colorScheme.onSurfaceVariant,
                         androidx.compose.material3.LocalTextStyle provides MaterialTheme.typography.bodySmall,
                         content = subtitle,
                     )
                 }
             }
+            if (channel && search != null && globalSearch) BiliHeaderAction(
+                Icons.Filled.Search, "全站搜索", search, showLabel = LocalWindowForm.current.useRail, tonal = false,
+            )
             actions()
         }
-        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
     }
 }
 
@@ -120,17 +109,10 @@ fun AliStageTabs(
     onMedia: Boolean = false,
     floating: Boolean = false,
     underline: Boolean = false,
+    drag: AliTabDrag = AliTabDrag.Immediate,
 ) {
     if (labels.isEmpty()) return
     val colors = MaterialTheme.colorScheme
-    val haptic = LocalHapticFeedback.current
-    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
-    val selectedIndex = selected.coerceIn(labels.indices)
-    val position = animateFloatAsState(
-        targetValue = if (rtl) labels.lastIndex - selectedIndex.toFloat() else selectedIndex.toFloat(),
-        animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
-        label = "stage-tab-position",
-    )
     val selection = if (onMedia) lerp(AliColors.StagePanel, aliPlaybackAccent(), .20f) else colors.primaryContainer
     val selectedInk = when {
         onMedia -> AliColors.StageInk
@@ -143,59 +125,37 @@ fun AliStageTabs(
         floating -> AliMaterial.Floating
         else -> AliMaterial.Inset
     }
-    Row(
-        modifier
+    AliLinkedTabs(
+        count = labels.size,
+        selected = selected,
+        onSelect = onSelect,
+        modifier = modifier
             .padding(vertical = if (underline) 0.dp else 3.dp)
             .then(
-                if (floating || onMedia) Modifier.aliMaterial(
-                    material, MaterialTheme.shapes.medium,
-                ) else Modifier,
+                if (floating || onMedia) {
+                    Modifier.aliMaterial(material, MaterialTheme.shapes.medium, shadowed = false)
+                } else Modifier,
             )
-            .padding(horizontal = if (floating || onMedia) 4.dp else 0.dp, vertical = if (underline) 0.dp else 2.dp)
-            .drawWithCache {
-                val segment = size.width / labels.size
-                val inset = 3.dp.toPx()
-                val highlightSize = Size((segment - 2 * inset).coerceAtLeast(0f), (size.height - 2 * inset).coerceAtLeast(0f))
-                val radius = CornerRadius(14.dp.toPx())
-                onDrawBehind {
-                    if (selected in labels.indices) {
-                        val x = position.value.coerceIn(0f, labels.lastIndex.toFloat()) * segment
-                        if (underline) {
-                            val width = 22.dp.toPx().coerceAtMost(segment)
-                            val height = 3.dp.toPx()
-                            drawRoundRect(colors.primary, Offset(x + (segment - width) / 2, size.height - height),
-                                Size(width, height), CornerRadius(height / 2))
-                        } else drawRoundRect(selection, Offset(x + inset, inset), highlightSize, radius)
-                    }
-                }
-            }
-            .selectableGroup(),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        labels.forEachIndexed { index, label ->
-            val active = index == selected
-            val interaction = remember { MutableInteractionSource() }
-            Box(
-                Modifier.weight(1f).heightIn(min = 44.dp).clip(MaterialTheme.shapes.small)
-                    .aliControlFeedback(interaction, leadingMark = underline, focusColor = if (onMedia) aliPlaybackAccent() else colors.primary)
-                    .selectable(active, interaction, indication = null, role = Role.Tab) {
-                        if (!active) haptic.performHapticFeedback(HapticFeedbackType.SegmentTick)
-                        onSelect(index)
-                    }
-                    .padding(horizontal = 3.dp, vertical = 8.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    label,
-                    modifier = Modifier.biliPressScale(interaction, .96f),
-                    color = if (active) selectedInk else labelInk,
-                    style = if (underline) MaterialTheme.typography.titleSmall else MaterialTheme.typography.labelLarge,
-                    fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        }
+            .padding(horizontal = if (floating || onMedia) 4.dp else 0.dp, vertical = if (underline) 0.dp else 2.dp),
+        drag = drag,
+        indicatorColor = if (underline) colors.primary else selection,
+        indicatorCorner = 14.dp,
+        indicatorInset = if (underline) 0.dp else 3.dp,
+        underline = underline,
+        itemMinHeight = 44.dp,
+        itemShape = MaterialTheme.shapes.small,
+        leadingMark = underline,
+        focusColor = if (onMedia) aliPlaybackAccent() else colors.primary,
+    ) { index, active ->
+        Text(
+            labels[index],
+            modifier = Modifier.padding(horizontal = 3.dp, vertical = 8.dp),
+            color = if (active) selectedInk else labelInk,
+            style = if (underline) MaterialTheme.typography.titleSmall else MaterialTheme.typography.labelLarge,
+            fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 
@@ -210,6 +170,7 @@ fun AliStageIconButton(
     enabled: Boolean = true,
     selected: Boolean? = null,
     overVideo: Boolean = false,
+    iconSize: Dp = 20.dp,
 ) {
     val colors = MaterialTheme.colorScheme
     val interaction = remember { MutableInteractionSource() }
@@ -256,7 +217,7 @@ fun AliStageIconButton(
                 ),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(icon, label, Modifier.size(20.dp), tint = if (enabled) foreground else foreground.copy(alpha = .38f))
+            Icon(icon, label, Modifier.size(iconSize), tint = if (enabled) foreground else foreground.copy(alpha = .38f))
         }
     }
 }
@@ -278,7 +239,7 @@ fun AliStagePanel(
 @Composable
 fun AliStageBody(
     modifier: Modifier = Modifier,
-    maxWidth: Dp = 960.dp,
+    maxWidth: Dp = 1200.dp,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Box(modifier.fillMaxSize().aliAmbient(), contentAlignment = Alignment.TopCenter) {
@@ -323,13 +284,8 @@ fun AliStageNotice(
     }
 }
 
-fun Modifier.aliVideoScrim(top: Boolean): Modifier = drawWithCache {
-    val dark = AliColors.StageMedia.copy(alpha = .84f)
-    val soft = AliColors.StageMedia.copy(alpha = if (top) .60f else .46f)
-    val brush = if (top) Brush.verticalGradient(0f to dark, .58f to soft, 1f to Color.Transparent)
-    else Brush.verticalGradient(0f to Color.Transparent, .46f to soft, 1f to dark)
-    onDrawBehind { drawRect(brush) }
-}
+fun Modifier.aliVideoScrim(top: Boolean): Modifier =
+    background(AliColors.StageMedia.copy(alpha = if (top) .62f else .56f))
 
 @Composable
 fun AliStageSeekBar(

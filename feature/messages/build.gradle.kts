@@ -52,8 +52,13 @@ kotlin {
                 implementation(libs.coroutines.android)
             }
         }
+        @OptIn(org.jetbrains.compose.ExperimentalComposeLibrary::class)
         val jvmTest by getting {
-            dependencies { implementation(kotlin("test")) }
+            dependencies {
+                implementation(kotlin("test"))
+                implementation(compose.uiTest)
+                implementation(compose.desktop.currentOs)
+            }
         }
         val jvmMain by getting {
             dependsOn(jvmShared)

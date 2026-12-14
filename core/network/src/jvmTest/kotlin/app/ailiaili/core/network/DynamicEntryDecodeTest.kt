@@ -48,6 +48,43 @@ class DynamicEntryDecodeTest {
     }
 
     @Test
+    fun drawingDetailUsesTheThreadDeclaredByTheServer() {
+        val item = opusItem().put("basic", JSONObject("""{"comment_id_str":"414168643","comment_type":11}"""))
+        item.obj("modules")!!.obj("module_dynamic")!!.put("major", JSONObject(
+            """{"type":"MAJOR_TYPE_DRAW","draw":{"id":414168643,"items":[{"src":"//example.com/a.jpg"}]}}""",
+        ))
+        val post = parseDynamicEntry(item)!!.post!!
+        assertEquals(414168643L, post.oid)
+        assertEquals(11, post.commentType)
+        assertEquals("123456", post.id)
+        item.remove("basic")
+        assertEquals(11, parseDynamicEntry(item)!!.post!!.commentType)
+    }
+
+    @Test
+    fun opusJumpLinkDoesNotOverrideCommentMetadata() {
+        val item = opusItem().put("basic", JSONObject(
+            """{"comment_id_str":"1266005218966896642","comment_id":111,"comment_type":"17"}""",
+        ))
+        val post = parseDynamicEntry(item)!!.post!!
+        assertEquals(1266005218966896642L, post.oid)
+        assertEquals(17, post.commentType)
+        item.put("basic", JSONObject("""{"comment_id":777,"comment_type":12}"""))
+        val article = parseDynamicEntry(item)!!.post!!
+        assertEquals(777L, article.oid)
+        assertEquals(12, article.commentType)
+    }
+
+    @Test
+    fun forbiddenDiscussionIsDistinctFromZeroReplies() {
+        val item = opusItem()
+        item.obj("modules")!!.obj("module_stat")!!.put("comment", JSONObject("""{"count":0,"forbidden":true}"""))
+        assertFalse(parseDynamicEntry(item)!!.post!!.canComment)
+        item.obj("modules")!!.obj("module_stat")!!.put("comment", JSONObject("""{"count":0,"forbidden":false}"""))
+        assertTrue(parseDynamicEntry(item)!!.post!!.canComment)
+    }
+
+    @Test
     fun parsesArticleWithCvCommentType() {
         val item = JSONObject(
             """
@@ -102,7 +139,13 @@ class DynamicEntryDecodeTest {
         assertEquals("999", entry.id)
         assertEquals("转发者", entry.authorName)
         assertEquals("转发附言", entry.desc)
-        assertNotNull(entry.post)
+        val post = assertNotNull(entry.post)
+        assertEquals(999L, post.oid)
+        assertEquals(17, post.commentType)
+        assertEquals("999", post.id)
+        assertEquals(0L, post.commentCount)
+        assertEquals(3L, entry.original?.post?.commentCount)
+        assertEquals(2, post.pics.size)
         assertTrue(entry.matchesSearch("转发附言"))
         assertTrue(entry.matchesSearch("阿婆主"))
         assertTrue(entry.matchesSearch("图文标题"))
@@ -127,6 +170,8 @@ class DynamicEntryDecodeTest {
         )
         val entry = parseDynamicEntry(item)!!
         assertTrue(entry.isVideo)
+        assertEquals(11L, entry.post?.oid)
+        assertEquals(1, entry.post?.commentType)
         assertEquals("BV1xx411c7mD", entry.video!!.bvid)
         assertEquals(100, entry.video!!.viewCount)
         assertTrue(entry.matchesSearch("视频"))

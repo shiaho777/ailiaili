@@ -18,6 +18,7 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -25,10 +26,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 
 /**
  * 设置页的统一行样式：可选的彩色图标块 + 标题 + 说明 + 右侧控件。
@@ -45,17 +44,21 @@ fun BiliSettingsRow(
     onClick: (() -> Unit)? = null,
     trailing: (@Composable RowScope.() -> Unit)? = null,
 ) {
-    val clickModifier = if (onClick != null) {
-        val interaction = remember { MutableInteractionSource() }
-        Modifier.aliControlFeedback(interaction, leadingMark = true)
-            .clickable(interaction, indication = null, role = Role.Button, onClick = onClick)
-    } else Modifier
+    val interaction = remember { MutableInteractionSource() }
     SettingsRowLayout(
         title = title,
         supporting = supporting,
         icon = icon,
         tone = tone,
-        modifier = modifier.then(clickModifier),
+        modifier = modifier.settingsRowCard().then(
+            if (onClick != null) {
+                Modifier
+                    .aliControlFeedback(interaction, leadingMark = true)
+                    .clickable(interaction, indication = null, role = Role.Button, onClick = onClick)
+            } else {
+                Modifier
+            },
+        ),
         trailing = trailing ?: if (onClick != null) {
             {
                 Icon(
@@ -88,17 +91,37 @@ fun BiliSwitchRow(
         supporting = supporting,
         icon = icon,
         tone = tone,
-        modifier = modifier.aliControlFeedback(interaction, leadingMark = true).toggleable(
-            value = checked,
-            interactionSource = interaction,
-            indication = null,
-            enabled = enabled,
-            role = Role.Switch,
-            onValueChange = onCheckedChange,
-        ),
-        trailing = { Switch(checked = checked, onCheckedChange = null, enabled = enabled) },
+        modifier = modifier.settingsRowCard()
+            .aliControlFeedback(interaction, leadingMark = true)
+            .toggleable(
+                value = checked,
+                interactionSource = interaction,
+                indication = null,
+                enabled = enabled,
+                role = Role.Switch,
+                onValueChange = onCheckedChange,
+            ),
+        trailing = {
+            val colors = MaterialTheme.colorScheme
+            Switch(
+                checked = checked,
+                onCheckedChange = null,
+                enabled = enabled,
+                colors = SwitchDefaults.colors(
+                    checkedTrackColor = colors.primaryContainer,
+                    checkedThumbColor = colors.onPrimaryContainer,
+                    checkedBorderColor = colors.onPrimaryContainer.copy(alpha = .45f),
+                ),
+            )
+        },
     )
 }
+
+@Composable
+private fun Modifier.settingsRowCard(): Modifier =
+    fillMaxWidth()
+        .padding(vertical = 3.dp)
+        .aliMaterial(AliMaterial.Panel, MaterialTheme.shapes.large)
 
 /** 一组选项（chip、滑块等）上方的小标题和说明。 */
 @Composable
@@ -114,8 +137,7 @@ fun BiliSettingsLabel(
         Text(
             title,
             color = MaterialTheme.colorScheme.onSurface,
-            fontSize = 15.sp,
-            fontWeight = FontWeight.Medium,
+            style = MaterialTheme.typography.titleSmall,
         )
         if (!supporting.isNullOrBlank()) {
             Text(
@@ -171,7 +193,6 @@ private fun SettingsRowLayout(
                 title,
                 color = MaterialTheme.colorScheme.onSurface,
                 style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.Medium,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )

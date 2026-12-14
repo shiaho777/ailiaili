@@ -2,7 +2,6 @@ package app.ailiaili.core.designsystem
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -13,7 +12,6 @@ import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 
 /**
  * 小状态标：直播中、清晰度、未读数、等级、私密、更新至第 N 话。
@@ -61,6 +59,11 @@ private fun badgePalette(tone: BiliBadgeTone, style: BiliBadgeStyle): BadgePalet
             else -> BadgePalette(accent, if (dark) AliColors.Ink else Color.White, null)
         }
         BiliBadgeStyle.Soft -> when (tone) {
+            BiliBadgeTone.Accent -> BadgePalette(
+                MaterialTheme.colorScheme.primaryContainer,
+                MaterialTheme.colorScheme.onPrimaryContainer,
+                null,
+            )
             BiliBadgeTone.Dark -> BadgePalette(
                 Color.Black.copy(alpha = 0.5f),
                 Color.White,
@@ -94,7 +97,7 @@ fun BiliBadge(
     val small = size == BiliBadgeSize.Small
     Surface(
         modifier = modifier,
-        shape = RoundedCornerShape(if (small) 5.dp else 7.dp),
+        shape = MaterialTheme.shapes.extraSmall,
         color = palette.container,
         contentColor = palette.content,
         border = palette.border,
@@ -102,11 +105,11 @@ fun BiliBadge(
         Text(
             text = text,
             modifier = Modifier.padding(
-                horizontal = if (small) 5.dp else 8.dp,
+                horizontal = if (small) 6.dp else 9.dp,
                 vertical = if (small) 2.dp else 4.dp,
             ),
             color = palette.content,
-            fontSize = if (small) 10.sp else 12.sp,
+            style = if (small) MaterialTheme.typography.labelSmall else MaterialTheme.typography.labelMedium,
             fontWeight = FontWeight.SemiBold,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,

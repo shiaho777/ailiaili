@@ -1,12 +1,15 @@
 package app.ailiaili.core.designsystem
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.toAwtImage
 import androidx.compose.ui.graphics.toComposeImageBitmap
 import org.jetbrains.skia.Bitmap
 import org.jetbrains.skia.Image
 import org.jetbrains.skia.ImageInfo
+import java.awt.Taskbar
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
@@ -14,7 +17,16 @@ import java.nio.ByteOrder
 actual fun platformDynamicAccent(dark: Boolean, enabled: Boolean): Color? = null
 
 @Composable
-actual fun PlatformThemeEffects(dark: Boolean) = Unit
+actual fun PlatformThemeEffects(dark: Boolean) {
+    val icon = appIconPainter(LocalSavedPalette.current)
+    LaunchedEffect(icon) {
+        if (!System.getProperty("os.name").startsWith("Mac") || !Taskbar.isTaskbarSupported()) return@LaunchedEffect
+        val dock = Taskbar.getTaskbar()
+        if (dock.isSupported(Taskbar.Feature.ICON_IMAGE)) {
+            dock.iconImage = icon.renderAppIcon(512, 43.5f).toAwtImage()
+        }
+    }
+}
 
 actual fun decodeImageBytes(bytes: ByteArray): ImageBitmap? = runCatching {
     Image.makeFromEncoded(bytes).toComposeImageBitmap()

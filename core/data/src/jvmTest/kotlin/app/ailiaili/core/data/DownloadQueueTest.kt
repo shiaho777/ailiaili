@@ -13,6 +13,28 @@ import kotlin.test.assertEquals
 
 class DownloadQueueTest {
     @Test
+    fun prioritizingAQueuedPartPreservesPausedTasksAndSurvivesRestart() {
+        val dir = Files.createTempDirectory("download-priority").toFile()
+        try {
+            val file = AppFile(dir.resolve("tasks.json").path)
+            fun queue() = DownloadQueue(file, resolve = { error("offline") },
+                transfer = { _, _, _, _ -> error("offline") }, removePartial = {})
+            val queue = queue()
+            queue.setNetwork(DownloadNetwork.Offline)
+            val parts = (1L..4L).map { DownloadRequest("BV1", it, "Part $it", "", 80) }
+            queue.enqueue(parts)
+            queue.pause(parts.first().key)
+            assertEquals(false, queue.prioritize(parts.first().key))
+            assertEquals(true, queue.prioritize(parts.last().key))
+            assertEquals(false, queue.prioritize(parts.last().key))
+            assertEquals(DownloadPhase.Paused, queue.tasks.value.first().phase)
+            assertEquals(listOf(1L, 4L, 2L, 3L), queue().tasks.value.map { it.request.cid })
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
     fun retriesOnlyRequestedExtrasAfterRestart() = runBlocking {
         val tmp = Files.createTempDirectory("ailiaili-extra-retry").toFile()
         try {

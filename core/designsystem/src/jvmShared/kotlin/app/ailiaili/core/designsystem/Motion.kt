@@ -1,60 +1,92 @@
 package app.ailiaili.core.designsystem
 
 import androidx.compose.animation.AnimatedContentTransitionScope
+import androidx.compose.animation.AnimatedVisibilityScope
 import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.ExitTransition
-import androidx.compose.animation.core.CubicBezierEasing
-import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.AnimationVector1D
+import androidx.compose.animation.core.SpringSpec
+import androidx.compose.animation.core.animateDp
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideIn
 import androidx.compose.animation.slideOut
 import androidx.compose.animation.togetherWith
-import androidx.compose.animation.core.FiniteAnimationSpec
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.snap
 import androidx.compose.foundation.interaction.InteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
-import androidx.compose.material3.MotionScheme
+import androidx.compose.ui.unit.dp
 
-val LocalAliReducedMotion = compositionLocalOf { false }
+enum class AliSpring {
+    Snappy,
 
-internal object ReducedMotionScheme : MotionScheme {
-    override fun <T> defaultSpatialSpec(): FiniteAnimationSpec<T> = snap()
-    override fun <T> fastSpatialSpec(): FiniteAnimationSpec<T> = snap()
-    override fun <T> slowSpatialSpec(): FiniteAnimationSpec<T> = snap()
-    override fun <T> defaultEffectsSpec(): FiniteAnimationSpec<T> = snap()
-    override fun <T> fastEffectsSpec(): FiniteAnimationSpec<T> = snap()
-    override fun <T> slowEffectsSpec(): FiniteAnimationSpec<T> = snap()
+    Spatial,
+
+    Gentle,
+
+    Bouncy,
 }
 
-enum class AliNavigationMotion { Tab, Open, Back }
+fun <T> aliSpring(kind: AliSpring = AliSpring.Spatial): SpringSpec<T> = when (kind) {
+    AliSpring.Snappy -> spring(dampingRatio = .9f, stiffness = 1200f)
+    AliSpring.Spatial -> spring(dampingRatio = .78f, stiffness = 420f)
+    AliSpring.Gentle -> spring(dampingRatio = 1f, stiffness = 220f)
+    AliSpring.Bouncy -> spring(dampingRatio = .55f, stiffness = 520f)
+}
 
-private val routeEasing = CubicBezierEasing(.2f, .8f, .2f, 1f)
+suspend fun Animatable<Float, AnimationVector1D>.aliSpringTo(
+    target: Float,
+    velocity: Float = 0f,
+    kind: AliSpring = AliSpring.Spatial,
+) {
+    animateTo(target, aliSpring(kind), initialVelocity = velocity)
+}
+
+enum class AliNavigationMotion { Tab, Open, Back, Axis }
 
 fun AnimatedContentTransitionScope<*>.aliScreenTransition(
     motion: AliNavigationMotion,
-    reducedMotion: Boolean,
     offset: IntOffset = IntOffset.Zero,
 ): ContentTransform {
-    if (reducedMotion) return EnterTransition.None togetherWith ExitTransition.None
-    val shift = tween<IntOffset>(185, easing = routeEasing)
+    val shift = aliSpring<IntOffset>(AliSpring.Spatial)
+    val fade = aliSpring<Float>(AliSpring.Gentle)
     return when (motion) {
-        AliNavigationMotion.Tab -> fadeIn(tween(75)) togetherWith ExitTransition.KeepUntilTransitionsFinished
-        AliNavigationMotion.Open -> (slideIn(shift) { offset } + fadeIn(tween(130))) togetherWith
+        AliNavigationMotion.Tab -> (fadeIn(fade) + scaleIn(aliSpring(AliSpring.Gentle), initialScale = .985f)) togetherWith
             ExitTransition.KeepUntilTransitionsFinished
+
+        AliNavigationMotion.Open -> (slideIn(shift) { offset } + fadeIn(fade)) togetherWith
+            ExitTransition.KeepUntilTransitionsFinished
+
         AliNavigationMotion.Back -> (EnterTransition.None togetherWith
-            (slideOut(shift) { offset } + fadeOut(tween(145)))).apply {
+            (slideOut(shift) { offset } + fadeOut(fade))).apply {
             targetContentZIndex = -1f
         }
+
+        AliNavigationMotion.Axis -> (slideIn(shift) { offset } + fadeIn(fade) +
+            scaleIn(aliSpring(AliSpring.Spatial), initialScale = .97f)) togetherWith
+            (slideOut(shift) { -offset } + scaleOut(aliSpring(AliSpring.Spatial), targetScale = .97f))
     }
+}
+
+@Composable
+fun AnimatedVisibilityScope.aliTransitionBlur(max: Dp = 18.dp): Dp {
+    val radius by transition.animateDp(
+        transitionSpec = { aliSpring(AliSpring.Gentle) },
+        label = "ali-transition-blur",
+    ) { state -> if (state == EnterExitState.Visible) 0.dp else max }
+    return radius
 }
 
 @Composable
@@ -62,11 +94,10 @@ fun Modifier.biliPressScale(
     interactionSource: InteractionSource,
     pressedScale: Float = 0.97f,
 ): Modifier {
-    if (LocalAliReducedMotion.current) return this
     val pressed by interactionSource.collectIsPressedAsState()
     val scale by animateFloatAsState(
         targetValue = if (pressed) pressedScale else 1f,
-        animationSpec = tween(if (pressed) 70 else 135, easing = routeEasing),
+        animationSpec = aliSpring(if (pressed) AliSpring.Snappy else AliSpring.Bouncy),
         label = "biliPressScale",
     )
     return graphicsLayer {
@@ -74,7 +105,3 @@ fun Modifier.biliPressScale(
         scaleY = scale
     }
 }
-
-@Composable
-inline fun Modifier.withItemMotion(animate: Modifier.() -> Modifier): Modifier =
-    if (LocalAliReducedMotion.current) this else animate()

@@ -13,11 +13,11 @@ import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.colorspace.ColorSpaces
 import androidx.compose.ui.graphics.compositeOver
-import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -25,88 +25,102 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.ailiaili.core.designsystem.resources.Res
 import app.ailiaili.core.designsystem.resources.misans_regular
+import app.ailiaili.core.model.BackgroundTint
 import app.ailiaili.core.model.ThemeMode
 import org.jetbrains.compose.resources.Font
 
-internal val LightScheme = lightColorScheme(
-    primary = AliColors.LightAccent,
-    onPrimary = Color.White,
-    primaryContainer = Color(0xFFE0E9F3),
-    onPrimaryContainer = Color(0xFF334B63),
-    secondary = Color(0xFF555C65),
-    onSecondary = Color.White,
-    secondaryContainer = Color(0xFFE9ECF0),
-    onSecondaryContainer = AliColors.Ink,
-    tertiary = Color(0xFF386744),
-    onTertiary = Color.White,
-    tertiaryContainer = Color(0xFFDFEEE0),
-    onTertiaryContainer = Color(0xFF244F31),
-    background = Color(0xFFF4F6F8),
-    onBackground = AliColors.Ink,
-    surface = Color(0xFFFCFDFE),
-    onSurface = AliColors.Ink,
-    surfaceVariant = Color(0xFFE9ECF0),
-    onSurfaceVariant = Color(0xFF555C65),
-    surfaceBright = Color.White,
-    surfaceDim = Color(0xFFE1E4E9),
-    surfaceContainerLowest = Color.White,
-    surfaceContainerLow = Color(0xFFEFF1F4),
-    surfaceContainer = Color(0xFFEBEEF2),
-    surfaceContainerHigh = Color(0xFFE8EBEF),
-    surfaceContainerHighest = Color(0xFFE4E7EC),
-    outline = Color(0xFF737C87),
-    outlineVariant = Color(0xFFD9DEE4),
-    inversePrimary = Color(0xFFA7B9CE),
-    inverseSurface = Color(0xFF2B2D31),
-    inverseOnSurface = Color(0xFFF2F4F6),
-    surfaceTint = Color.Transparent,
-    scrim = Color.Black,
-)
-
-private val DarkCanvas = Color(0xFF1F1F1F)
-
-internal val DarkScheme = darkColorScheme(
-    primary = AliColors.DarkAccent,
-    onPrimary = Color(0xFF062E6F),
-    primaryContainer = AliColors.DarkAccent.copy(alpha = 60f / 255f).compositeOver(DarkCanvas),
-    onPrimaryContainer = Color(0xFFD3E3FD),
-    secondary = Color(0xFFC7C7C7),
-    onSecondary = Color(0xFF303030),
-    secondaryContainer = Color(0xFF353535),
-    onSecondaryContainer = Color(0xFFE3E3E3),
-    tertiary = Color(0xFFA6CAA9),
-    onTertiary = Color(0xFF1E3523),
-    tertiaryContainer = Color(0xFF2B3C2D),
-    onTertiaryContainer = Color(0xFFC9E4CA),
-    error = Color(0xFFF2AFA6),
-    onError = Color(0xFF411B17),
-    errorContainer = Color(0xFF49302B),
-    onErrorContainer = Color(0xFFFFCFC6),
-    background = DarkCanvas,
-    onBackground = AliColors.StageInk,
-    surface = Color(0xFF282828),
-    onSurface = AliColors.StageInk,
-    surfaceVariant = Color(0xFF353535),
-    onSurfaceVariant = AliColors.StageMuted,
-    surfaceBright = Color(0xFF3C3C3C),
-    surfaceDim = DarkCanvas,
-    surfaceContainerLowest = Color(0xFF181818),
-    surfaceContainerLow = Color(0xFF1F2020),
-    surfaceContainer = Color(0xFF303030),
-    surfaceContainerHigh = Color(0xFF3C3C3C),
-    surfaceContainerHighest = Color(0xFF474747),
-    outline = Color(0xFF8F8F8F),
-    outlineVariant = Color(0xFF474747),
-    inversePrimary = AliColors.LightAccent,
-    inverseSurface = Color(0xFFE9ECF0),
-    inverseOnSurface = AliColors.Ink,
-    surfaceTint = Color.Transparent,
-    scrim = Color.Black,
-)
+fun AccentPalette.colorScheme(dark: Boolean, tint: BackgroundTint = BackgroundTint.Standard): ColorScheme {
+    val strength = when (tint) {
+        BackgroundTint.Soft -> if (dark) .14f else .38f
+        BackgroundTint.Standard -> if (dark) .32f else .76f
+        BackgroundTint.Rich -> if (dark) .52f else 1f
+    }
+    val tone = if (dark) deep else pale
+    fun layer(neutral: Color, weight: Float = 1f) = tone.copy(alpha = strength * weight).compositeOver(neutral)
+    return if (dark) {
+        val bright = layer(Color(0xFF343434))
+        val supporting = readableAccent(readableAccent(Color(0xFFA6A8B0), bright, dark = true), deep, dark = true)
+        darkColorScheme(
+            primary = pale,
+            onPrimary = deep,
+            primaryContainer = deep,
+            onPrimaryContainer = pale,
+            secondary = supporting,
+            onSecondary = Color(0xFF1B1B1F),
+            secondaryContainer = layer(Color(0xFF242424)),
+            onSecondaryContainer = AliColors.StageInk,
+            tertiary = Color(0xFF9CCBA6),
+            onTertiary = Color(0xFF15351F),
+            tertiaryContainer = Color(0xFF1F3A27),
+            onTertiaryContainer = Color(0xFFC9E8D0),
+            error = Color(0xFFF2AFA6),
+            onError = Color(0xFF411B17),
+            errorContainer = Color(0xFF49302B),
+            onErrorContainer = Color(0xFFFFCFC6),
+            background = layer(Color(0xFF090909)),
+            onBackground = AliColors.StageInk,
+            surface = layer(Color(0xFF181818)),
+            onSurface = AliColors.StageInk,
+            surfaceVariant = layer(Color(0xFF272727)),
+            onSurfaceVariant = supporting,
+            surfaceBright = bright,
+            surfaceDim = layer(Color(0xFF090909)),
+            surfaceContainerLowest = layer(Color(0xFF0D0D0D)),
+            surfaceContainerLow = layer(Color(0xFF121212)),
+            surfaceContainer = layer(Color(0xFF202020)),
+            surfaceContainerHigh = layer(Color(0xFF272727)),
+            surfaceContainerHighest = layer(Color(0xFF313131)),
+            outline = Color(0xFF85858C),
+            outlineVariant = layer(Color(0xFF424242)),
+            inversePrimary = deep,
+            inverseSurface = Color(0xFFEAEAEE),
+            inverseOnSurface = AliColors.Ink,
+            surfaceTint = Color.Transparent,
+            scrim = Color.Black,
+        )
+    } else {
+        lightColorScheme(
+            primary = deep,
+            onPrimary = pale,
+            primaryContainer = pale,
+            onPrimaryContainer = deep,
+            secondary = Color(0xFF51535C),
+            onSecondary = Color.White,
+            secondaryContainer = layer(Color(0xFFE9E9E9), .44f),
+            onSecondaryContainer = AliColors.Ink,
+            tertiary = Color(0xFF3F7A52),
+            onTertiary = Color.White,
+            tertiaryContainer = Color(0xFFDFF0E3),
+            onTertiaryContainer = Color(0xFF24502F),
+            background = layer(Color.White),
+            onBackground = AliColors.Ink,
+            surface = layer(Color.White, .4f),
+            onSurface = AliColors.Ink,
+            surfaceVariant = layer(Color(0xFFEAEAEA), .44f),
+            onSurfaceVariant = Color(0xFF51535C),
+            surfaceBright = layer(Color.White, .24f),
+            surfaceDim = layer(Color(0xFFDEDEDE), .5f),
+            surfaceContainerLowest = layer(Color.White, .16f),
+            surfaceContainerLow = layer(Color(0xFFF1F1F1), .26f),
+            surfaceContainer = layer(Color(0xFFE6E6E6), .36f),
+            surfaceContainerHigh = layer(Color(0xFFE0E0E0), .36f),
+            surfaceContainerHighest = layer(Color(0xFFD9D9D9), .36f),
+            outline = Color(0xFF767880),
+            outlineVariant = layer(Color(0xFFCDCDCD), .36f),
+            inversePrimary = pale,
+            inverseSurface = Color(0xFF1B1B1F),
+            inverseOnSurface = AliColors.StageInk,
+            surfaceTint = Color.Transparent,
+            scrim = Color.Black,
+        )
+    }
+}
 
 const val SystemUiFontPath = ":system"
 
-val LocalBiliFontFamily = androidx.compose.runtime.compositionLocalOf<FontFamily?> { null }
+val LocalAccentPreview = compositionLocalOf<(Color?) -> Unit> { {} }
+
+val LocalBiliFontFamily = compositionLocalOf<FontFamily?> { null }
 
 private val AliRippleConfiguration = RippleConfiguration(
     rippleAlpha = RippleAlpha(draggedAlpha = .08f, focusedAlpha = .15f, hoveredAlpha = .05f, pressedAlpha = 0f),
@@ -118,7 +132,7 @@ fun BiliTheme(
     accentHex: String = "",
     followSystem: Boolean = false,
     fontPath: String = "",
-    reduceMotion: Boolean = false,
+    backgroundTint: BackgroundTint = BackgroundTint.Standard,
     content: @Composable () -> Unit,
 ) {
     val dark = when (mode) {
@@ -126,11 +140,14 @@ fun BiliTheme(
         ThemeMode.Light -> false
         ThemeMode.System -> isSystemInDarkTheme()
     }
-    val accent = platformDynamicAccent(dark, followSystem) ?: accentColor(accentHex)
-    val base = if (dark) DarkScheme else LightScheme
-    val target = remember(base, accent, dark) {
-        if (accent == null) base else themedWithAccent(base, accent, dark)
+    val preview = remember { mutableStateOf<Color?>(null) }
+    val previewAccent = remember { { color: Color? -> preview.value = color } }
+    val systemAccent = platformDynamicAccent(dark, followSystem)
+    val savedPalette = remember(accentHex, systemAccent) {
+        systemAccent?.let(AccentPalette::from) ?: AccentPalette.fromHex(accentHex)
     }
+    val palette = remember(preview.value, savedPalette) { preview.value?.let(AccentPalette::from) ?: savedPalette }
+    val target = remember(palette, dark, backgroundTint) { palette.colorScheme(dark, backgroundTint) }
     val fontFamily = if (fontPath == SystemUiFontPath) {
         null
     } else {
@@ -147,12 +164,14 @@ fun BiliTheme(
     }
     androidx.compose.runtime.CompositionLocalProvider(
         LocalBiliFontFamily provides fontFamily,
-        LocalAliReducedMotion provides reduceMotion,
+        LocalAccentPreview provides previewAccent,
+        LocalIconPalette provides palette,
+        LocalSavedPalette provides savedPalette,
         LocalRippleConfiguration provides AliRippleConfiguration,
     ) {
         MaterialExpressiveTheme(
             colorScheme = target,
-            motionScheme = if (reduceMotion) ReducedMotionScheme else MotionScheme.standard(),
+            motionScheme = MotionScheme.standard(),
             shapes = BiliShapes,
             typography = typography,
             content = content,
@@ -160,29 +179,8 @@ fun BiliTheme(
     }
 }
 
-internal fun themedWithAccent(base: ColorScheme, accent: Color, dark: Boolean): ColorScheme {
-    val seed = accent.convert(ColorSpaces.Srgb)
-    val softenedAccent = if (dark) lerp(seed, AliColors.StageInk, .36f) else seed
-    val textBackground = base.surfaceContainerHighest
-    val primary = readableAccent(softenedAccent, textBackground, dark)
-    val selection = base.primaryContainer.tonedBy(seed, if (dark) .20f else .16f)
-    return base.copy(
-        primary = primary,
-        onPrimary = if (contrastRatio(primary, Color.White) >= 4.5f) Color.White else Color.Black,
-        primaryContainer = selection,
-        onPrimaryContainer = readableAccent(base.onSurface, selection, dark),
-    )
-}
-
-private fun Color.tonedBy(seed: Color, strength: Float): Color {
-    val level = (red + green + blue) / 3f
-    val mid = (seed.red + seed.green + seed.blue) / 3f
-    return Color(
-        (level + (seed.red - mid) * strength).coerceIn(0f, 1f),
-        (level + (seed.green - mid) * strength).coerceIn(0f, 1f),
-        (level + (seed.blue - mid) * strength).coerceIn(0f, 1f),
-    )
-}
+@Composable
+fun biliPageColor(): Color = androidx.compose.material3.MaterialTheme.colorScheme.background
 
 private fun Typography.withFontFamily(family: FontFamily): Typography {
     fun TextStyle.withFamily() = copy(fontFamily = family)
@@ -222,31 +220,25 @@ private fun Typography.withFontFamily(family: FontFamily): Typography {
 
 private val BiliShapes = Shapes(
     extraSmall = RoundedCornerShape(6.dp),
-    small = RoundedCornerShape(12.dp),
-    medium = RoundedCornerShape(16.dp),
-    large = RoundedCornerShape(20.dp),
+    small = RoundedCornerShape(10.dp),
+    medium = RoundedCornerShape(14.dp),
+    large = RoundedCornerShape(18.dp),
     extraLarge = RoundedCornerShape(24.dp),
 )
 
 private val BiliTypography = Typography().let { base ->
     base.copy(
-        headlineMedium = base.headlineMedium.copy(fontSize = 28.sp, lineHeight = 34.sp, fontWeight = FontWeight.Bold),
-        headlineSmall = base.headlineSmall.copy(fontSize = 24.sp, lineHeight = 30.sp, fontWeight = FontWeight.Bold),
-        titleLarge = base.titleLarge.copy(fontSize = 22.sp, lineHeight = 28.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.35).sp),
+        displaySmall = base.displaySmall.copy(fontSize = 34.sp, lineHeight = 40.sp, fontWeight = FontWeight.Bold, letterSpacing = (-.5).sp),
+        headlineMedium = base.headlineMedium.copy(fontSize = 28.sp, lineHeight = 34.sp, fontWeight = FontWeight.Bold, letterSpacing = (-.4).sp),
+        headlineSmall = base.headlineSmall.copy(fontSize = 24.sp, lineHeight = 30.sp, fontWeight = FontWeight.Bold, letterSpacing = (-.3).sp),
+        titleLarge = base.titleLarge.copy(fontSize = 20.sp, lineHeight = 26.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-.2).sp),
         titleMedium = base.titleMedium.copy(fontSize = 16.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold),
         titleSmall = base.titleSmall.copy(fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold),
-        bodyLarge = base.bodyLarge.copy(fontSize = 15.sp, lineHeight = 22.sp),
-        bodyMedium = base.bodyMedium.copy(fontSize = 14.sp, lineHeight = 20.sp),
-        bodySmall = base.bodySmall.copy(fontSize = 12.sp, lineHeight = 16.sp),
+        bodyLarge = base.bodyLarge.copy(fontSize = 15.sp, lineHeight = 23.sp),
+        bodyMedium = base.bodyMedium.copy(fontSize = 14.sp, lineHeight = 21.sp),
+        bodySmall = base.bodySmall.copy(fontSize = 12.sp, lineHeight = 17.sp),
         labelLarge = base.labelLarge.copy(fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium),
         labelMedium = base.labelMedium.copy(fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Medium),
         labelSmall = base.labelSmall.copy(fontSize = 11.sp, lineHeight = 14.sp, fontWeight = FontWeight.Medium),
     )
-}
-
-private fun accentColor(hex: String): Color? {
-    val raw = hex.trim().removePrefix("#")
-    if (raw.length != 6) return null
-    val value = raw.toLongOrNull(16) ?: return null
-    return Color(0xFF000000 or value)
 }

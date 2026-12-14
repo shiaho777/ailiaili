@@ -45,7 +45,7 @@ internal fun SeasonHeader(detail: BangumiDetail, playLabel: String, onPlay: (() 
     var expanded by rememberSaveable(detail.seasonId) { mutableStateOf(false) }
     var overflow by remember(detail.seasonId) { mutableStateOf(false) }
     val colors = MaterialTheme.colorScheme
-    val compact = LocalWindowForm.current.width < 480.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)
+    val compact = app.ailiaili.core.designsystem.LocalWindowSize.current.width < 480.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)
     val backdrop = colors.surfaceContainerLow
     val playAction: @Composable () -> Unit = {
         if (onPlay != null) {
@@ -68,12 +68,7 @@ internal fun SeasonHeader(detail: BangumiDetail, playLabel: String, onPlay: (() 
                 contentScale = ContentScale.Crop,
             )
             Box(Modifier.matchParentSize().drawWithCache {
-                val veil = Brush.horizontalGradient(
-                    0f to backdrop,
-                    .45f to backdrop.copy(alpha = .92f),
-                    1f to backdrop.copy(alpha = .36f),
-                )
-                onDrawBehind { drawRect(veil) }
+                onDrawBehind { drawRect(backdrop.copy(alpha = .72f)) }
             })
         }
         Column(

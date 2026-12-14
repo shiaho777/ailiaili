@@ -1,5 +1,7 @@
 package app.ailiaili
 
+import app.ailiaili.core.model.watchLaterStartMs
+import app.ailiaili.core.designsystem.ChannelGroup
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.foundation.background
 import androidx.compose.ui.semantics.liveRegion
@@ -9,10 +11,10 @@ import androidx.compose.ui.backhandler.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.EnterTransition
-import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -23,46 +25,56 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ViewList
 import androidx.compose.material.icons.automirrored.outlined.ViewList
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.outlined.StarOutline
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.GridView
+import androidx.compose.material.icons.outlined.History
+import androidx.compose.material.icons.outlined.Schedule
+import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.outlined.Email
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.outlined.Settings
+import app.ailiaili.core.designsystem.AliChannel
+import app.ailiaili.core.designsystem.AliMaterial
 import app.ailiaili.core.designsystem.AliNavigationMotion
+import app.ailiaili.core.designsystem.AliSpring
 import app.ailiaili.core.designsystem.AliStageBody
 import app.ailiaili.core.designsystem.AliStageDialog
 import app.ailiaili.core.designsystem.AliStageNotice
 import app.ailiaili.core.designsystem.AliStagePageHeader
+import app.ailiaili.core.designsystem.aliAxisPressDrag
+import app.ailiaili.core.designsystem.aliMaterial
 import app.ailiaili.core.designsystem.aliScreenTransition
+import app.ailiaili.core.designsystem.aliSpring
+import app.ailiaili.core.designsystem.aliTransitionBlur
+import app.ailiaili.core.designsystem.shellBottomClearance
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import app.ailiaili.core.designsystem.BiliBottomBar
 import app.ailiaili.core.designsystem.BiliChrome
 import app.ailiaili.core.designsystem.BiliLoadingState
-import app.ailiaili.core.designsystem.BiliRail
-import app.ailiaili.core.designsystem.BiliRailItem
 import app.ailiaili.core.designsystem.BiliShell
 import app.ailiaili.core.designsystem.LocalDesktopShortcuts
 import app.ailiaili.core.designsystem.LocalVideoCardPreview
 import app.ailiaili.core.designsystem.LocalWatchLaterAids
 import app.ailiaili.core.designsystem.ContentFilter
-import app.ailiaili.core.designsystem.LocalAliReducedMotion
+import app.ailiaili.core.designsystem.LocalAliChannelPage
 import app.ailiaili.core.designsystem.LocalWheelSpeed
-import app.ailiaili.core.designsystem.LocalWindowForm
 import app.ailiaili.core.designsystem.PageRefresh
 import app.ailiaili.core.designsystem.ProvideWindowForm
 import app.ailiaili.core.designsystem.QuickActions
-import app.ailiaili.core.designsystem.toChrome
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.material3.Surface
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -85,6 +97,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -93,6 +106,7 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -104,6 +118,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
@@ -115,6 +130,7 @@ import app.ailiaili.core.model.DesktopShortcut
 import app.ailiaili.core.model.DISCLAIMER_VERSION
 import app.ailiaili.core.model.StartupPage
 import app.ailiaili.core.model.CacheEntry
+import app.ailiaili.core.model.MessageCounts
 import app.ailiaili.core.model.UrlHit
 import app.ailiaili.core.model.VideoItem
 import app.ailiaili.core.model.bangumiPlayTitle
@@ -188,11 +204,18 @@ sealed interface Dest {
         val queueIndex: Int = 0,
         val startAtMs: Long? = null,
         val startPage: Int? = null,
+        val stopAfterQueue: Boolean = false,
     ) : Dest
     data class Live(val roomId: Long, val title: String) : Dest
-    data class Local(val bvid: String, val cid: Long? = null) : Dest
+    data class Local(val bvid: String, val cid: Long? = null, val keys: List<String> = emptyList()) : Dest
     data class DynamicPost(val id: String) : Dest
     data class CommentDetail(val aid: Long, val rpid: Long) : Dest
+}
+
+internal fun Dest.Local.resolveLocal(entries: List<CacheEntry>): List<CacheEntry> {
+    if (keys.isEmpty()) return listOfNotNull(entries.firstOrNull { it.bvid == bvid && (cid == null || it.cid == cid) })
+    val available = entries.associateBy { it.key }
+    return keys.distinct().mapNotNull { available[it] }
 }
 
 private fun Dest.Play.played(played: PlayedVideo): Dest.Play {
@@ -216,6 +239,7 @@ private fun Dest.Play.played(played: PlayedVideo): Dest.Play {
         epId = played.episodeId,
         queue = queue,
         queueIndex = played.queueIndex,
+        stopAfterQueue = stopAfterQueue,
     )
 }
 
@@ -236,8 +260,8 @@ class ShellViewModel(private val saved: SavedStateHandle, startup: StartupPage =
 
     val current: Dest get() = stack.last()
 
-    fun tab(dest: Dest) {
-        enterPage(listOf(dest), NavKind.Tab)
+    fun channel(dest: Dest) {
+        enterPage(stack.filter { it.isPlayerLayer() } + dest, NavKind.Tab)
     }
 
     fun push(dest: Dest) {
@@ -336,9 +360,10 @@ private fun encode(dest: Dest): String = when (dest) {
         dest.queueIndex.toString(),
         dest.startAtMs?.toString().orEmpty(),
         dest.startPage?.toString().orEmpty(),
+        dest.stopAfterQueue.toString(),
     ).joinToString("\t")
     is Dest.Live -> "live\t${dest.roomId}\t${dest.title.oneLine()}"
-    is Dest.Local -> "local\t${dest.bvid}\t${dest.cid ?: ""}"
+    is Dest.Local -> "local\t${dest.bvid}\t${dest.cid ?: ""}\t${dest.keys.joinToString("|")}"
     is Dest.DynamicPost -> "dynpost\t${dest.id}"
     is Dest.CommentDetail -> "cdetail\t${dest.aid}\t${dest.rpid}"
 }
@@ -418,9 +443,11 @@ private fun decode(line: String): Dest {
             queueIndex = parts.getOrNull(18)?.toIntOrNull() ?: 0,
             startAtMs = parts.getOrNull(19)?.toLongOrNull()?.takeIf { it > 0 || (it == 0L && parts[0] == "play4") },
             startPage = parts.getOrNull(20)?.toIntOrNull()?.takeIf { it > 0 },
+            stopAfterQueue = parts.getOrNull(21).toBoolean(),
         )
         "live" -> Dest.Live(parts.getOrNull(1)?.toLongOrNull() ?: 0L, parts.getOrElse(2) { "直播" })
-        "local" -> Dest.Local(parts.getOrElse(1) { "" }, parts.getOrNull(2)?.toLongOrNull())
+        "local" -> Dest.Local(parts.getOrElse(1) { "" }, parts.getOrNull(2)?.toLongOrNull(),
+            parts.getOrNull(3).orEmpty().split('|').filter { it.isNotBlank() }.distinct())
         "dynpost" -> Dest.DynamicPost(parts.getOrElse(1) { "" })
         "cdetail" -> Dest.CommentDetail(
             parts.getOrNull(1)?.toLongOrNull() ?: 0L,
@@ -441,6 +468,7 @@ private fun encodeQueue(queue: List<app.ailiaili.core.model.QueueItem>): String 
             item.cid.toString(),
             item.epId.toString(),
             item.title.replace('|', ' ').replace('~', ' ').oneLine(),
+            item.plannedStartMs?.toString().orEmpty(),
         ).joinToString("~")
     }
 
@@ -455,18 +483,29 @@ private fun decodeQueue(raw: String): List<app.ailiaili.core.model.QueueItem> {
             cid = f.getOrNull(1)?.toLongOrNull() ?: 0L,
             epId = f.getOrNull(2)?.toLongOrNull() ?: 0L,
             title = f.getOrElse(3) { "" },
+            plannedStartMs = f.getOrNull(4)?.toLongOrNull()?.takeIf { it >= 0 },
         )
     }
 }
 
-private fun Dest.isTab(): Boolean =
-    this is Dest.Regions || this is Dest.Home || this is Dest.Dynamic || this is Dest.Mine || this is Dest.Settings
+private fun Dest.isChannel(): Boolean = this in axisDests
 
-internal fun Dest.showsShellChrome(): Boolean = isTab()
+internal fun Dest.showsShellChrome(): Boolean = isChannel()
 
-internal val tabDests: List<Dest> = listOf(Dest.Regions, Dest.Home, Dest.Dynamic, Dest.Mine, Dest.Settings)
+internal val axisDests: List<Dest> = listOf(
+    Dest.Home,
+    Dest.Regions,
+    Dest.Dynamic,
+    Dest.Messages,
+    Dest.WatchLater,
+    Dest.History,
+    Dest.Cache,
+    Dest.Favorites,
+    Dest.Mine,
+    Dest.Settings,
+)
 
-internal fun railSelection(base: Dest): Int = tabDests.indexOf(base).takeIf { it >= 0 } ?: tabDests.indexOf(Dest.Home)
+internal fun axisSelection(base: Dest): Int = axisDests.indexOf(base).takeIf { it >= 0 } ?: axisDests.indexOf(Dest.Home)
 
 internal fun Dest.isPlayerLayer(): Boolean =
     this is Dest.Play || this is Dest.Live || this is Dest.Local
@@ -516,35 +555,50 @@ private fun AppShell(openDownloads: Boolean, onDownloadsOpened: () -> Unit) {
     val haptic = LocalHapticFeedback.current
     val settings by AppGraph.repo.settings.collectAsState()
     LaunchedEffect(Unit) { AppGraph.repo.settings.collect { ContentFilter.load(it) } }
-    val form = LocalWindowForm.current
     var rereadDisclaimer by remember { mutableStateOf(false) }
     var immersiveHome by rememberSaveable { mutableStateOf(false) }
     val (base, overlay) = playerLayers(vm.stack)
-    val chrome = if (base.showsShellChrome()) settings.shellLayout.toChrome(form) else BiliChrome.None
-    val railItems = listOf(
-        BiliRailItem("分区", Icons.Filled.GridView, Icons.Outlined.GridView),
-        BiliRailItem("首页", Icons.Filled.Home, Icons.Outlined.Home),
-        BiliRailItem("动态", Icons.AutoMirrored.Filled.ViewList, Icons.AutoMirrored.Outlined.ViewList),
-        BiliRailItem("我的", Icons.Filled.Person, Icons.Outlined.Person),
-        BiliRailItem("设置", Icons.Filled.Settings, Icons.Outlined.Settings),
+    val stageVisible = base == Dest.Home && immersiveHome
+    val playerVisible = playerOnTop(vm.stack)
+    val chrome = if (base.showsShellChrome() && !stageVisible && !playerVisible) BiliChrome.Axis else BiliChrome.None
+    val disclaimerOpen = settings.acceptedDisclaimerVersion < DISCLAIMER_VERSION || rereadDisclaimer
+    val session by AppGraph.repo.session.collectAsState()
+    var counts by remember(session.accountKey, session.loggedIn) { mutableStateOf<MessageCounts?>(null) }
+    var unreadRevision by remember { mutableIntStateOf(0) }
+    val showUnread = !disclaimerOpen && !playerVisible && (chrome == BiliChrome.Axis || stageVisible)
+    LaunchedEffect(session.accountKey, session.loggedIn, showUnread, unreadRevision) {
+        if (!session.loggedIn || !showUnread) return@LaunchedEffect
+        while (isActive) {
+            AppGraph.repo.unreadMessages().onSuccess { if (isActive) counts = it }
+            delay(90_000)
+        }
+    }
+    val channels = listOf(
+        AliChannel("首页", Icons.Filled.Home, Icons.Outlined.Home),
+        AliChannel("分区", Icons.Filled.GridView, Icons.Outlined.GridView),
+        AliChannel("动态", Icons.AutoMirrored.Filled.ViewList, Icons.AutoMirrored.Outlined.ViewList),
+        AliChannel("消息", Icons.Filled.Email, Icons.Outlined.Email, unread = counts?.total ?: 0),
+        AliChannel("稍后再看", Icons.Filled.Schedule, Icons.Outlined.Schedule, ChannelGroup.Library, inDock = false),
+        AliChannel("历史", Icons.Filled.History, Icons.Outlined.History, ChannelGroup.Library, inDock = false),
+        AliChannel("离线", Icons.Filled.Download, Icons.Outlined.Download, ChannelGroup.Library, inDock = false),
+        AliChannel("收藏夹", Icons.Filled.Star, Icons.Outlined.StarOutline, ChannelGroup.Library, inDock = false),
+        AliChannel("我的", Icons.Filled.Person, Icons.Outlined.Person, ChannelGroup.Personal, inDock = true),
+        AliChannel("设置", Icons.Filled.Settings, Icons.Outlined.Settings, ChannelGroup.Personal, inDock = false),
     )
-    val railIndex = railSelection(base)
+    val axisIndex = axisSelection(base)
     val motion = MaterialTheme.motionScheme
-    val reducedMotion = LocalAliReducedMotion.current
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val routeOffset = with(LocalDensity.current) {
         if (isDesktopHost()) IntOffset(0, 10.dp.roundToPx())
         else IntOffset((if (rtl) -26.dp else 26.dp).roundToPx(), 0)
     }
+    val axisOffset = with(LocalDensity.current) { (if (rtl) -18.dp else 18.dp).roundToPx() }
     var heldOverlay by remember { mutableStateOf<Dest?>(null) }
     SideEffect { if (overlay != null) heldOverlay = overlay }
     // 播放层保活：栈内还有播放层但用户已进别的页面时，播放器继续组合（引擎不断、
     // 音频继续），只是降到内容下层且不可交互；返回时立刻恢复画面。
     val playerAlive = overlay != null
-    val playerVisible = playerOnTop(vm.stack)
     val baseSemantics = if (playerVisible) Modifier.clearAndSetSemantics {} else Modifier
-    val stageVisible = base == Dest.Home && immersiveHome
-    val disclaimerOpen = settings.acceptedDisclaimerVersion < DISCLAIMER_VERSION || rereadDisclaimer
     PlatformThemeEffects(MaterialTheme.colorScheme.surface.luminance() < .5f)
 
     BackHandler(enabled = vm.stack.size > 1 && !playerVisible) { vm.pop() }
@@ -557,12 +611,20 @@ private fun AppShell(openDownloads: Boolean, onDownloadsOpened: () -> Unit) {
                 targetState = base,
                 modifier = Modifier.fillMaxSize().clipToBounds(),
                 transitionSpec = {
+                    val direction = when {
+                        vm.kind != NavKind.Tab -> 0
+                        axisSelection(targetState) >= axisSelection(initialState) -> 1
+                        else -> -1
+                    }
                     val transition = when (vm.kind) {
                         NavKind.Push -> AliNavigationMotion.Open
                         NavKind.Pop -> AliNavigationMotion.Back
-                        NavKind.Tab -> AliNavigationMotion.Tab
+                        NavKind.Tab -> AliNavigationMotion.Axis
                     }
-                    aliScreenTransition(transition, reducedMotion, routeOffset)
+                    aliScreenTransition(
+                        transition,
+                        if (direction == 0) routeOffset else IntOffset(axisOffset * direction, 0),
+                    )
                 },
                 label = "route",
             ) { dest ->
@@ -571,25 +633,33 @@ private fun AppShell(openDownloads: Boolean, onDownloadsOpened: () -> Unit) {
                         dest,
                         onPush = vm::push,
                         onPop = vm::pop,
+                        onChannel = vm::channel,
                         onRereadDisclaimer = { rereadDisclaimer = true },
-                        onOpenDynamic = { vm.tab(Dest.Dynamic) },
+                        onOpenDynamic = { vm.channel(Dest.Dynamic) },
                         homeImmersive = immersiveHome,
+                        counts = counts,
+                        onInboxRead = { unreadRevision++ },
                         onHomeImmersive = { immersiveHome = it },
                         contentVisible = dest == base && !playerVisible,
                         homeActive = dest == base && !playerAlive && heldOverlay == null && !disclaimerOpen,
                     )
                 }
+                val blur = aliTransitionBlur(max = 3.dp)
                 Box(
-                    Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)
+                    Modifier.fillMaxSize()
+                        .then(if (blur > 0.5.dp) Modifier.blur(blur) else Modifier)
+                        .background(MaterialTheme.colorScheme.background)
                         .then(if (dest != base) Modifier.clearAndSetSemantics {} else Modifier),
                 ) {
-                    if (dest.isTab() || dest is Dest.Space || dest is Dest.Search || dest is Dest.Bangumi ||
-                        dest == Dest.FollowedSeasons || dest == Dest.WatchLater ||
-                        dest == Dest.Messages || dest == Dest.Favorites || dest == Dest.History ||
-                        dest == Dest.Cache || dest == Dest.Downloads
-                    ) {
-                        sectionState.SaveableStateProvider(encode(dest), content)
-                    } else content()
+                    val fromFeed = dest == Dest.Messages && immersiveHome && vm.stack.getOrNull(vm.stack.lastIndex - 1) == Dest.Home
+                    CompositionLocalProvider(LocalAliChannelPage provides (dest.isChannel() && !fromFeed)) {
+                        if (dest.isChannel() || dest is Dest.Space || dest is Dest.Search || dest is Dest.Bangumi ||
+                            dest == Dest.FollowedSeasons ||
+                            dest == Dest.Downloads
+                        ) {
+                            sectionState.SaveableStateProvider(encode(dest), content)
+                        } else content()
+                    }
                 }
             }
         }
@@ -606,8 +676,8 @@ private fun AppShell(openDownloads: Boolean, onDownloadsOpened: () -> Unit) {
                 }
                 AnimatedVisibility(
                     visibleState = visibility,
-                    enter = if (reducedMotion) EnterTransition.None else fadeIn(effect),
-                    exit = if (reducedMotion) ExitTransition.None else fadeOut(effect),
+                    enter = fadeIn(effect),
+                    exit = fadeOut(effect),
                 ) {
                     // 播放器只挂一份组合：栈内存在播放层就一直保留（引擎不断、音频继续）。
                     // 栈顶时可见可交互；用户进了别的页面时降到内容下层并透明、屏蔽输入，
@@ -625,8 +695,9 @@ private fun AppShell(openDownloads: Boolean, onDownloadsOpened: () -> Unit) {
                                     dest,
                                     onPush = vm::push,
                                     onPop = vm::pop,
+                                    onChannel = vm::channel,
                                     onRereadDisclaimer = { rereadDisclaimer = true },
-                                    onOpenDynamic = { vm.tab(Dest.Dynamic) },
+                                    onOpenDynamic = { vm.channel(Dest.Dynamic) },
                                     playbackHistory = if (playerVisible && overlay === dest) PlayerHistoryControls(
                                         canGoBack = vm.canMovePlayback(dest, -1),
                                         canGoForward = vm.canMovePlayback(dest, 1),
@@ -642,10 +713,17 @@ private fun AppShell(openDownloads: Boolean, onDownloadsOpened: () -> Unit) {
         }
     }
 
-    val openTab: (Int) -> Unit = { index ->
-        val destination = tabDests.getOrElse(index) { Dest.Home }
+    val openChannel: (Int) -> Unit = { index ->
+        val destination = axisDests.getOrElse(index) { Dest.Home }
         if (destination == Dest.Home) immersiveHome = false
-        vm.tab(destination)
+        vm.channel(destination)
+    }
+    val stepChannel: (Int) -> Unit = { delta ->
+        val next = (axisIndex + delta).coerceIn(axisDests.indices)
+        if (next != axisIndex) {
+            haptic.performHapticFeedback(HapticFeedbackType.SegmentTick)
+            openChannel(next)
+        }
     }
     // F5 刷新当前列表页：焦点挂在壳上，页面输入框/播放器先消费按键，不会抢。
     val shellFocus = remember { FocusRequester() }
@@ -709,58 +787,73 @@ private fun AppShell(openDownloads: Boolean, onDownloadsOpened: () -> Unit) {
                     }
                 }
                 .onKeyEvent { event ->
-                    if (disclaimerOpen || !isRefreshShortcut(event)) return@onKeyEvent false
-                    PageRefresh.refreshCurrent()
-                    true
+                    if (disclaimerOpen) return@onKeyEvent false
+                    if (isRefreshShortcut(event)) {
+                        PageRefresh.refreshCurrent()
+                        return@onKeyEvent true
+                    }
+                    val bare = !event.isCtrlPressed && !event.isShiftPressed &&
+                        !event.isAltPressed && !event.isMetaPressed
+                    if (!bare || event.type != KeyEventType.KeyDown) return@onKeyEvent false
+                    if (chrome != BiliChrome.Axis || playerVisible || stageVisible) return@onKeyEvent false
+                    when (event.key) {
+                        Key.DirectionLeft -> {
+                            stepChannel(-1)
+                            true
+                        }
+                        Key.DirectionRight -> {
+                            stepChannel(1)
+                            true
+                        }
+                        else -> false
+                    }
                 }
+                .then(
+                    if (chrome == BiliChrome.Axis) Modifier.aliAxisPressDrag(stepChannel) else Modifier,
+                )
                 .focusRequester(shellFocus)
                 .focusable(),
         ) {
+            val toastText = remember { mutableStateOf("") }
+            SideEffect { quickToast?.let { toastText.value = it } }
             BiliShell(
                 chrome = chrome,
-                rail = { wide ->
-                    BiliRail(
-                        items = railItems,
-                        selected = railIndex,
-                        wide = wide,
-                        onSelect = openTab,
-                        modifier = baseSemantics,
-                    )
+                channels = channels,
+                selected = axisIndex,
+                onSelect = openChannel,
+                onSearch = {
+                    vm.push(Dest.Search(""))
                 },
-                bottomBar = {
-                    Box(baseSemantics) {
-                        BiliBottomBar(
-                            items = railItems,
-                            selected = railIndex,
-                            onSelect = openTab,
-                        )
-                    }
-                },
+                reserveRail = base.showsShellChrome() && !stageVisible,
                 overlay = overlayLayer,
                 overlayBelowContent = playerAlive && !playerVisible,
+                floating = {
+                    AnimatedVisibility(
+                        visible = quickToast != null,
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .padding(start = 16.dp, end = 16.dp, bottom = shellBottomClearance() + 16.dp),
+                        enter = fadeIn(aliSpring(AliSpring.Gentle)) + scaleIn(aliSpring(AliSpring.Bouncy), initialScale = .92f),
+                        exit = fadeOut(aliSpring(AliSpring.Gentle)) + scaleOut(aliSpring(AliSpring.Spatial), targetScale = .94f),
+                    ) {
+                        Box(
+                            Modifier
+                                .widthIn(max = 420.dp)
+                                .aliMaterial(AliMaterial.Floating, MaterialTheme.shapes.large)
+                                .semantics { liveRegion = LiveRegionMode.Polite }
+                                .padding(horizontal = 18.dp, vertical = 12.dp),
+                        ) {
+                            Text(
+                                toastText.value,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                style = MaterialTheme.typography.bodyMedium,
+                                textAlign = TextAlign.Center,
+                            )
+                        }
+                    }
+                },
                 content = body,
             )
-            if (quickToast != null) {
-                Surface(
-                    modifier = Modifier
-                        .align(androidx.compose.ui.Alignment.BottomCenter)
-                        .padding(start = 16.dp, end = 16.dp, bottom = 84.dp)
-                        .widthIn(max = 420.dp)
-                        .semantics { liveRegion = LiveRegionMode.Polite },
-                    shape = MaterialTheme.shapes.large,
-                    color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                    contentColor = MaterialTheme.colorScheme.onSurface,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                    shadowElevation = 4.dp,
-                ) {
-                    Text(
-                        quickToast,
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
-                        style = MaterialTheme.typography.bodyMedium,
-                        textAlign = TextAlign.Center,
-                    )
-                }
-            }
         }
     }
 
@@ -825,9 +918,12 @@ private fun Route(
     dest: Dest,
     onPush: (Dest) -> Unit,
     onPop: () -> Unit,
+    onChannel: (Dest) -> Unit = {},
     onRereadDisclaimer: () -> Unit,
     onOpenDynamic: () -> Unit,
     homeImmersive: Boolean = true,
+    counts: MessageCounts? = null,
+    onInboxRead: () -> Unit = {},
     onHomeImmersive: (Boolean) -> Unit = {},
     homeActive: Boolean = false,
     contentVisible: Boolean = true,
@@ -840,7 +936,7 @@ private fun Route(
         return app.ailiaili.core.model.playbackResumePosition(seconds * 1000L, item.durationSec * 1000L).takeIf { it > 0 }
     }
 
-    fun openPlayAll(items: List<VideoItem>) {
+    fun openPlayAll(items: List<VideoItem>, stopAfterQueue: Boolean = false, planned: Boolean = false) {
         val playable = items.filter { it.bvid.isNotBlank() && !it.isLive && ContentFilter.allows(it) }
         if (playable.isEmpty()) {
             QuickActions.showToast("当前列表没有可播放的视频")
@@ -855,6 +951,7 @@ private fun Route(
                 author = it.author,
                 ownerMid = it.ownerMid,
                 durationSec = it.durationSec,
+                plannedStartMs = if (planned) it.watchLaterStartMs() else null,
             )
         }
         val first = playable.first()
@@ -863,7 +960,7 @@ private fun Route(
                 bvid = first.bvid,
                 cid = first.cid,
                 aid = first.aid,
-                startAtMs = savedStart(first),
+                startAtMs = queue.first().plannedStartMs ?: savedStart(first),
                 title = first.title,
                 cover = first.cover,
                 author = first.author,
@@ -871,11 +968,12 @@ private fun Route(
                 durationSec = first.durationSec,
                 queue = queue,
                 queueIndex = 0,
+                stopAfterQueue = stopAfterQueue,
             ),
         )
     }
 
-    fun openVideoAt(item: VideoItem, position: Long, episodeId: Long = 0) {
+    fun openVideoAt(item: VideoItem, position: Long?, episodeId: Long = 0) {
         when {
             item.isLive && item.roomId > 0 -> onPush(Dest.Live(item.roomId, item.title))
             item.bvid.isNotBlank() -> onPush(
@@ -896,12 +994,12 @@ private fun Route(
                     ownerFace = item.ownerFace,
                     pubdate = item.pubdate,
                     epId = episodeId,
-                    startAtMs = position.takeIf { it > 0 },
+                    startAtMs = position,
                 ),
             )
         }
     }
-    fun openVideo(item: VideoItem) = openVideoAt(item, savedStart(item) ?: 0L)
+    fun openVideo(item: VideoItem) = openVideoAt(item, savedStart(item))
     var shortLink by remember(dest) { mutableStateOf<UrlHit.ShortLink?>(null) }
     fun openLink(hit: UrlHit) {
         when (hit) {
@@ -959,7 +1057,7 @@ private fun Route(
         )
         Dest.Settings -> SettingsRoute(
             onLogout = {},
-            onOpenCache = { onPush(Dest.Cache) },
+            onOpenCache = { onChannel(Dest.Cache) },
             onOpenAuthor = { onPush(Dest.Space(697238372L)) },
             onOpenDisclaimer = onRereadDisclaimer,
         )
@@ -1043,11 +1141,15 @@ private fun Route(
             onPlayAll = ::openPlayAll,
         )
         Dest.Messages -> MessagesRoute(
+            counts = counts,
+            visible = contentVisible,
+            onOpenLink = ::openLink,
+            onRead = onInboxRead,
             onBack = onPop,
             onOpen = { onPush(Dest.Chat(it.talkerId, it.name)) },
             onLogin = { onPush(Dest.Login) },
         )
-        is Dest.Chat -> ChatRoute(dest.talkerId, dest.name, onPop)
+        is Dest.Chat -> ChatRoute(dest.talkerId, dest.name, onPop, visible = contentVisible, onOpenLink = ::openLink)
         Dest.Cache -> CacheRoute(onPop) { onPush(Dest.Local(it.bvid, it.cid)) }
         Dest.Downloads -> CacheRoute(onPop, openQueue = true) { onPush(Dest.Local(it.bvid, it.cid)) }
         Dest.Login -> LoginRoute(onBack = onPop, onSuccess = onPop)

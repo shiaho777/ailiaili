@@ -1,5 +1,12 @@
 package app.ailiaili.core.designsystem
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.VectorConverter
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
@@ -21,6 +28,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Download
@@ -38,6 +46,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
@@ -54,6 +63,8 @@ import app.ailiaili.core.network.get
 import coil3.compose.AsyncImage
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlin.math.abs
+import kotlin.math.roundToInt
 
 /**
  * 全屏图片预览：双指/滚轮缩放、拖动平移、双击在 1x / 2x 之间切换。
@@ -71,6 +82,7 @@ fun AvatarPreviewDialog(
     onDismiss: () -> Unit,
     onSaved: (String) -> Unit,
     urls: List<String> = emptyList(),
+    onPageChange: (Int) -> Unit = {},
 ) {
     val scope = rememberCoroutineScope()
     val pages = remember(urls, url) { urls.ifEmpty { listOf(url) } }
@@ -78,42 +90,61 @@ fun AvatarPreviewDialog(
         mutableStateOf(pages.indexOf(url).coerceAtLeast(0))
     }
     val current = pages.getOrElse(index) { url }
-    var scale by remember { mutableFloatStateOf(1f) }
-    var offset by remember { mutableStateOf(Offset.Zero) }
+    val scale = remember { Animatable(1f) }
+    val offset = remember { Animatable(Offset.Zero, Offset.VectorConverter) }
     var container by remember { mutableStateOf(IntSize.Zero) }
     var swipeAccum by remember { mutableFloatStateOf(0f) }
 
     LaunchedEffect(current) {
-        scale = 1f
-        offset = Offset.Zero
+        scale.aliSpringTo(1f, kind = AliSpring.Gentle)
+        offset.animateTo(Offset.Zero, aliSpring(AliSpring.Gentle))
         swipeAccum = 0f
     }
 
     fun turn(delta: Int) {
         val next = (index + delta).coerceIn(0, pages.lastIndex)
-        if (next != index) index = next
+        if (next != index) {
+            index = next
+            onPageChange(next)
+        }
     }
 
-    fun applyScale(nextRaw: Float) {
+    fun bounds(at: Float): Offset = Offset(
+        ((at - 1f) * container.width / 2f).coerceAtLeast(0f),
+        ((at - 1f) * container.height / 2f).coerceAtLeast(0f),
+    )
+
+    fun settle() {
+        scope.launch {
+            val limit = bounds(scale.value)
+            offset.animateTo(
+                Offset(offset.value.x.coerceIn(-limit.x, limit.x), offset.value.y.coerceIn(-limit.y, limit.y)),
+                aliSpring(AliSpring.Spatial),
+            )
+            if (scale.value < 1f) scale.aliSpringTo(1f, kind = AliSpring.Spatial)
+        }
+    }
+
+    fun applyScale(nextRaw: Float, kind: AliSpring = AliSpring.Spatial) {
         val next = nextRaw.coerceIn(1f, 5f)
-        val maxX = ((next - 1f) * container.width / 2f).coerceAtLeast(0f)
-        val maxY = ((next - 1f) * container.height / 2f).coerceAtLeast(0f)
-        scale = next
-        offset = Offset(
-            x = offset.x.coerceIn(-maxX, maxX),
-            y = offset.y.coerceIn(-maxY, maxY),
-        )
+        scope.launch {
+            scale.aliSpringTo(next, kind = kind)
+            val limit = bounds(next)
+            offset.animateTo(
+                Offset(offset.value.x.coerceIn(-limit.x, limit.x), offset.value.y.coerceIn(-limit.y, limit.y)),
+                aliSpring(kind),
+            )
+        }
     }
 
     val transformable = rememberTransformableState { zoomChange, panChange, _ ->
-        val next = (scale * zoomChange).coerceIn(1f, 5f)
-        val maxX = ((next - 1f) * container.width / 2f).coerceAtLeast(0f)
-        val maxY = ((next - 1f) * container.height / 2f).coerceAtLeast(0f)
-        scale = next
-        offset = Offset(
-            x = (offset.x + panChange.x).coerceIn(-maxX, maxX),
-            y = (offset.y + panChange.y).coerceIn(-maxY, maxY),
-        )
+        val next = (scale.value * zoomChange).coerceIn(1f, 5f)
+        val limit = bounds(next)
+        val raw = offset.value + panChange
+        scope.launch {
+            scale.snapTo(next)
+            offset.snapTo(Offset(rubberBand(raw.x, limit.x), rubberBand(raw.y, limit.y)))
+        }
     }
 
     Dialog(
@@ -144,33 +175,46 @@ fun AvatarPreviewDialog(
                     .fillMaxSize()
                     .onSizeChanged { container = it }
                     .graphicsLayer(
-                        scaleX = scale,
-                        scaleY = scale,
-                        translationX = offset.x,
-                        translationY = offset.y,
+                        scaleX = scale.value,
+                        scaleY = scale.value,
+                        translationX = offset.value.x,
+                        translationY = offset.value.y,
                     )
                     .pointerInput(pages.size, index) {
                         detectTapGestures(
                             onDoubleTap = {
-                                applyScale(if (scale > 1f) 1f else 2f)
-                                if (scale == 1f) offset = Offset.Zero
+                                applyScale(if (scale.value > 1f) 1f else 2f)
                             },
                         )
                     }
-                    .pointerInput(pages.size, scale, index) {
+                    .pointerInput(pages.size, scale.value > 1.01f, index) {
                         // 1x 时横滑翻页；放大后让位给平移手势。
-                        if (pages.size < 2 || scale > 1.01f) return@pointerInput
-                        detectHorizontalDragGestures { change, drag ->
+                        if (pages.size < 2 || scale.value > 1.01f) return@pointerInput
+                        detectHorizontalDragGestures(
+                            onDragEnd = { swipeAccum = 0f; settle() },
+                            onDragCancel = { swipeAccum = 0f; settle() },
+                        ) { change, drag ->
                             change.consume()
                             swipeAccum += drag
-                            if (kotlin.math.abs(swipeAccum) > 96f) {
+                            if (abs(swipeAccum) > 96f) {
                                 turn(if (swipeAccum < 0f) 1 else -1)
                                 swipeAccum = 0f
                             }
                         }
                     }
+                    .pointerInput(Unit) {
+                        awaitPointerEventScope {
+                            var wasDown = false
+                            while (true) {
+                                val event = awaitPointerEvent(PointerEventPass.Final)
+                                val down = event.changes.any { it.pressed }
+                                if (wasDown && !down) settle()
+                                wasDown = down
+                            }
+                        }
+                    }
                     .zoomOnScroll { dy ->
-                        applyScale(scale * if (dy < 0f) 1.12f else 0.89f)
+                        applyScale(scale.value * if (dy < 0f) 1.12f else 0.89f, AliSpring.Snappy)
                     }
                     .transformable(transformable),
                 contentScale = ContentScale.Fit,
@@ -218,9 +262,25 @@ fun AvatarPreviewDialog(
                 }, onMedia = true)
                 AliStageIconButton(Icons.Filled.Close, "关闭预览", onDismiss, onMedia = true)
             }
+            AnimatedVisibility(
+                visible = scale.value > 1.01f,
+                modifier = Modifier.align(Alignment.BottomEnd).systemBarsPadding().padding(16.dp),
+                enter = fadeIn(aliSpring(AliSpring.Gentle)) + scaleIn(aliSpring(AliSpring.Bouncy), initialScale = .85f),
+                exit = fadeOut(aliSpring(AliSpring.Snappy)) + scaleOut(aliSpring(AliSpring.Spatial), targetScale = .9f),
+                label = "avatar-preview-zoom",
+            ) {
+                Text(
+                    text = "${(scale.value * 10f).roundToInt() / 10f}×",
+                    color = AliColors.StageInk,
+                    style = MaterialTheme.typography.labelLarge,
+                    modifier = Modifier
+                        .aliMaterial(AliMaterial.Playback, CircleShape)
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                )
+            }
             Text(
                 text = when {
-                    scale > 1f -> "双击还原 · 拖动平移"
+                    scale.value > 1f -> "双击还原 · 拖动平移"
                     pages.size > 1 -> "左右滑动切换 · 双击放大 · 双指/滚轮缩放"
                     else -> "双击放大 · 双指/滚轮缩放"
                 },
@@ -234,6 +294,12 @@ fun AvatarPreviewDialog(
             )
         }
     }
+}
+
+private fun rubberBand(value: Float, limit: Float): Float = when {
+    value > limit -> limit + (value - limit) * .32f
+    value < -limit -> -limit + (value + limit) * .32f
+    else -> value
 }
 
 private suspend fun saveImage(url: String, name: String): String = withContext(ioDispatcher) {

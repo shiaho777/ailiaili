@@ -27,7 +27,6 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
-import app.ailiaili.core.designsystem.withItemMotion
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
@@ -320,7 +319,7 @@ fun CommentDetailRoute(
                     }
                 }
                 itemsIndexed(visibleReplies, key = { _, reply -> reply.rpid }) { index, reply ->
-                    Column(Modifier.fillMaxWidth().withItemMotion { animateItem() }) {
+                    Column(Modifier.fillMaxWidth().animateItem()) {
                         CommentBlock(
                             comment = reply,
                             replies = emptyList(),

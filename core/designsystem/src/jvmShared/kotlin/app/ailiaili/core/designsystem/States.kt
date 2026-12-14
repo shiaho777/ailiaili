@@ -1,28 +1,35 @@
 package app.ailiaili.core.designsystem
 
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.progressSemantics
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CloudOff
-import androidx.compose.material.icons.filled.HourglassEmpty
 import androidx.compose.material.icons.filled.Inbox
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -34,25 +41,82 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.foundation.progressSemantics
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.LayoutBoundsHolder
 import androidx.compose.ui.layout.onVisibilityChanged
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.flow.first
 
 @Composable
+private fun Modifier.aliAppear(scaleFrom: Float = .94f): Modifier {
+    var shown by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { shown = true }
+    val progress by animateFloatAsState(
+        targetValue = if (shown) 1f else 0f,
+        animationSpec = aliSpring(AliSpring.Gentle),
+        label = "aliAppear",
+    )
+    return graphicsLayer {
+        alpha = progress.coerceIn(0f, 1f)
+        val scale = scaleFrom + (1f - scaleFrom) * progress
+        scaleX = scale
+        scaleY = scale
+    }
+}
+
+@Composable
 fun BiliBusyIndicator(modifier: Modifier = Modifier, color: Color = MaterialTheme.colorScheme.primary) {
-    if (LocalAliReducedMotion.current) {
-        Icon(Icons.Filled.HourglassEmpty, null, modifier.progressSemantics(), tint = color)
-    } else {
-        CircularProgressIndicator(modifier, color = color, strokeWidth = 2.dp)
+    val transition = rememberInfiniteTransition(label = "biliBusy")
+    val spin by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = 360f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1_100, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart,
+        ),
+        label = "biliBusySpin",
+    )
+    val sweep = remember { Animatable(0f) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            sweep.aliSpringTo(1f, kind = AliSpring.Gentle)
+            sweep.aliSpringTo(0f, kind = AliSpring.Gentle)
+        }
+    }
+    Canvas(modifier.progressSemantics()) {
+        val stroke = size.minDimension * 0.13f
+        val inset = stroke / 2f
+        val diameter = Size(size.width - inset * 2, size.height - inset * 2)
+        drawArc(
+            color = color.copy(alpha = 0.18f),
+            startAngle = 0f,
+            sweepAngle = 360f,
+            useCenter = false,
+            topLeft = Offset(inset, inset),
+            size = diameter,
+            style = Stroke(width = stroke, cap = StrokeCap.Round),
+        )
+        drawArc(
+            color = color,
+            startAngle = spin,
+            sweepAngle = 36f + 250f * sweep.value,
+            useCenter = false,
+            topLeft = Offset(inset, inset),
+            size = diameter,
+            style = Stroke(width = stroke, cap = StrokeCap.Round),
+        )
     }
 }
 
@@ -62,16 +126,16 @@ fun BiliLoadingState(
     label: String? = null,
 ) {
     Column(
-        modifier = modifier.semantics { liveRegion = LiveRegionMode.Polite },
+        modifier = modifier.aliAppear().semantics { liveRegion = LiveRegionMode.Polite },
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        BiliBusyIndicator(Modifier.size(28.dp))
+        BiliBusyIndicator(Modifier.size(26.dp))
         if (!label.isNullOrBlank()) {
             Text(
                 text = label,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                fontSize = 13.sp,
+                style = MaterialTheme.typography.labelMedium,
             )
         }
     }
@@ -107,20 +171,23 @@ private fun BiliStatusPanel(
     modifier: Modifier,
     action: (@Composable () -> Unit)?,
 ) {
-    Box(modifier.fillMaxWidth().padding(14.dp), contentAlignment = Alignment.Center) {
+    Box(
+        modifier.fillMaxWidth().padding(14.dp).aliAppear(),
+        contentAlignment = Alignment.Center,
+    ) {
         val colors = MaterialTheme.colorScheme
         AliStagePanel(
             Modifier.widthIn(max = 420.dp).fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite },
-            contentPadding = PaddingValues(18.dp),
+            contentPadding = PaddingValues(22.dp),
         ) {
             Column(
                 Modifier.fillMaxWidth(),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(9.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
                 if (icon != null) {
                     Box(
-                        Modifier.size(44.dp).background(colors.surfaceContainerHigh, CircleShape),
+                        Modifier.size(46.dp).background(colors.surfaceContainerHigh, MaterialTheme.shapes.medium),
                         contentAlignment = Alignment.Center,
                     ) {
                         Icon(icon, null, modifier = Modifier.size(22.dp), tint = colors.onSurfaceVariant)
@@ -129,7 +196,6 @@ private fun BiliStatusPanel(
                 Text(
                     title,
                     style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
                     textAlign = TextAlign.Center,
                 )
                 if (!message.isNullOrBlank() && message != title) {
@@ -157,14 +223,20 @@ fun BiliPaginationFooter(
     Column(
         modifier.fillMaxWidth().padding(vertical = 8.dp).semantics { liveRegion = LiveRegionMode.Polite },
         horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         when {
             loading -> Row(
+                modifier = Modifier.aliAppear(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 BiliBusyIndicator(Modifier.size(16.dp))
-                Text("正在加载更多…", style = MaterialTheme.typography.bodySmall)
+                Text(
+                    "正在加载更多…",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodySmall,
+                )
             }
             error != null -> {
                 Text(
@@ -174,10 +246,34 @@ fun BiliPaginationFooter(
                     style = MaterialTheme.typography.bodySmall,
                     textAlign = TextAlign.Center,
                 )
-                TextButton(onClick = onLoadMore) { Text(retryLabel) }
+                BiliFooterAction(retryLabel, onLoadMore)
             }
-            else -> TextButton(onClick = onLoadMore) { Text("加载更多") }
+            else -> BiliFooterAction("加载更多", onLoadMore)
         }
+    }
+}
+
+@Composable
+private fun BiliFooterAction(label: String, onClick: () -> Unit) {
+    val interaction = remember { MutableInteractionSource() }
+    Box(
+        Modifier
+            .clip(MaterialTheme.shapes.small)
+            .aliControlFeedback(interaction)
+            .clickable(
+                interactionSource = interaction,
+                indication = null,
+                role = Role.Button,
+                onClick = onClick,
+            )
+            .padding(horizontal = 14.dp, vertical = 9.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            label,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MaterialTheme.typography.labelLarge,
+        )
     }
 }
 

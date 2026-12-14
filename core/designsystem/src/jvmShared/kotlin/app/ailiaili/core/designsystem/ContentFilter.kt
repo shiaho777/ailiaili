@@ -2,12 +2,12 @@ package app.ailiaili.core.designsystem
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import app.ailiaili.core.data.AppGraph
+import app.ailiaili.core.data.BiliRepository
 import app.ailiaili.core.model.AppSettings
 import app.ailiaili.core.model.BlockedUp
 import app.ailiaili.core.model.VideoItem
@@ -20,6 +20,34 @@ internal data class ContentRules(
     val includeTitle: String = "",
     val includeUp: String = "",
 ) {
+    private val titleTerms = split(title)
+    private val upTerms = split(up)
+    private val includeTitleTerms = split(includeTitle)
+    private val includeUpTerms = split(includeUp)
+    val includedCount get() = includeTitleTerms.size + includeUpTerms.size
+    val blockedCount get() = titleTerms.size + upTerms.size + blockedTitles.size + blockedUps.size
+
+    fun allows(item: VideoItem): Boolean =
+        allowsTitle(item.title) && allowsCreator(item.ownerMid, item.author)
+
+    fun allowsTitle(title: String): Boolean =
+        title !in blockedTitles && matchesKeywords(title, titleTerms, includeTitleTerms)
+
+    fun allowsCreator(mid: Long, name: String): Boolean =
+        matchesKeywords(name, upTerms, includeUpTerms) && blockedUps.none { rule ->
+            if (rule.mid > 0 && mid > 0) rule.mid == mid else rule.name.isNotBlank() && rule.name == name
+        }
+
+    private fun matchesKeywords(value: String, blocked: List<String>, included: List<String>): Boolean =
+        blocked.none { value.contains(it, ignoreCase = true) } &&
+            (included.isEmpty() || included.any { value.contains(it, ignoreCase = true) })
+
+    private fun split(raw: String): List<String> =
+        raw.split(' ', ',', '，', '、', ';', '；', '\t', '\n')
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .distinctBy { it.lowercase() }
+
     fun withImportedUps(incoming: List<BlockedUp>): ContentRules {
         val known = blockedUps.mapTo(mutableSetOf()) { it.mid }
         val additions = incoming.asSequence().filter { it.mid > 0 && known.add(it.mid) }
@@ -34,13 +62,8 @@ object ContentFilter {
     internal var rules by mutableStateOf(ContentRules())
         private set
 
-    private val titleTerms by derivedStateOf { split(rules.title) }
-    private val upTerms by derivedStateOf { split(rules.up) }
-    private val includeTitleTerms by derivedStateOf { split(rules.includeTitle) }
-    private val includeUpTerms by derivedStateOf { split(rules.includeUp) }
-    private val includedCount get() = includeTitleTerms.size + includeUpTerms.size
-    private val blockedCount get() = titleTerms.size + upTerms.size + rules.blockedTitles.size + rules.blockedUps.size
-
+    private val includedCount get() = rules.includedCount
+    private val blockedCount get() = rules.blockedCount
     val active get() = includedCount + blockedCount > 0
 
     fun load(settings: AppSettings) {
@@ -54,20 +77,11 @@ object ContentFilter {
         )
     }
 
-    fun allows(item: VideoItem): Boolean =
-        allowsTitle(item.title) && allowsCreator(item.ownerMid, item.author)
+    fun allows(item: VideoItem): Boolean = rules.allows(item)
 
-    fun allowsTitle(title: String): Boolean =
-        title !in rules.blockedTitles && matchesKeywords(title, titleTerms, includeTitleTerms)
+    fun allowsTitle(title: String): Boolean = rules.allowsTitle(title)
 
-    fun allowsCreator(mid: Long, name: String): Boolean =
-        matchesKeywords(name, upTerms, includeUpTerms) && rules.blockedUps.none { rule ->
-            if (rule.mid > 0 && mid > 0) rule.mid == mid else rule.name.isNotBlank() && rule.name == name
-        }
-
-    private fun matchesKeywords(value: String, blocked: List<String>, included: List<String>): Boolean =
-        blocked.none { value.contains(it, ignoreCase = true) } &&
-            (included.isEmpty() || included.any { value.contains(it, ignoreCase = true) })
+    fun allowsCreator(mid: Long, name: String): Boolean = rules.allowsCreator(mid, name)
 
     fun blockUp(mid: Long, name: String) {
         val safeMid = mid.coerceAtLeast(0)
@@ -91,9 +105,9 @@ object ContentFilter {
         applyRules(rules.copy(blockedTitles = rules.blockedTitles + safe))
     }
 
-    internal fun applyRules(updated: ContentRules) {
+    internal fun applyRules(updated: ContentRules, repo: BiliRepository = AppGraph.repo) {
         if (updated == rules) return
-        AppGraph.repo.updateSettings {
+        repo.updateSettings {
             it.copy(
                 filterTitleKeyword = updated.title,
                 filterUpKeyword = updated.up,
@@ -110,12 +124,13 @@ object ContentFilter {
         if (includedCount > 0) add("只看条件 $includedCount 项")
         if (blockedCount > 0) add("屏蔽规则 $blockedCount 项")
     }.joinToString(" · ").ifEmpty { "尚未设置筛选条件" }
+}
 
-    private fun split(raw: String): List<String> =
-        raw.split(' ', ',', '，', '、', ';', '；', '\t', '\n')
-            .map { it.trim() }
-            .filter { it.isNotEmpty() }
-            .distinctBy { it.lowercase() }
+@Composable
+fun rememberVideoFilter(): (VideoItem) -> Boolean = remember(ContentFilter.rules) {
+    val active = ContentFilter.active
+    val filter: (VideoItem) -> Boolean = { !active || ContentFilter.allows(it) }
+    filter
 }
 
 /**

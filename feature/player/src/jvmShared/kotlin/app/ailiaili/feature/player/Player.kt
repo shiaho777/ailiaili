@@ -86,7 +86,6 @@ import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import app.ailiaili.core.designsystem.AliMaterial
 import app.ailiaili.core.designsystem.BiliFilterChip
 import app.ailiaili.core.designsystem.DanmakuAppearanceControls
-import app.ailiaili.core.designsystem.LocalAliReducedMotion
 import app.ailiaili.core.designsystem.aliMaterial
 import app.ailiaili.core.designsystem.aliPlaybackAccent
 import androidx.compose.material3.HorizontalDivider
@@ -374,7 +373,7 @@ fun PlayerRoute(
     val settings by AppGraph.repo.settings.collectAsState()
     val keyboardSeekMs = (settings.seekStepSeconds.takeIf { it > 0 } ?: 5) * 1000L
     val gestureSeekSeconds = settings.seekStepSeconds.takeIf { it > 0 } ?: 10
-    val reducedMotion = LocalAliReducedMotion.current
+    val reducedMotion = false
     val clipboard = LocalClipboardManager.current
     val volumePercent = playerVolumePercent(settings.playerVolume)
     val volumeInteraction = remember { MutableInteractionSource() }
@@ -1985,7 +1984,7 @@ fun PlayerRoute(
             val stageHeight = if (fillStage) {
                 if (maxHeight == androidx.compose.ui.unit.Dp.Infinity) 300.dp else maxHeight
             } else {
-                minOf(maxWidth / stageRatio, (form.height * .56f).coerceIn(172.dp, 450.dp))
+                minOf(maxWidth / stageRatio, (app.ailiaili.core.designsystem.LocalWindowSize.current.height * .56f).coerceIn(172.dp, 450.dp))
             }
             val inlineTimeline = !compactChrome && liveRoom == null
             val inlineVolume = desktop && !compactChrome
@@ -3889,6 +3888,8 @@ fun PlayerRoute(
             detail?.let { source ->
                 PlayerDownloadDialog(
                     detail = source,
+                    catalog = emptyList(),
+                    onQueue = onOpenDownloads,
                     info = info,
                     currentCid = page?.cid ?: source.cid,
                     episodeId = currentEpId,
