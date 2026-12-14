@@ -11,11 +11,11 @@
 | 平台 | 运行条件与安装方式 |
 | --- | --- |
 | Android | Android 8.0（API 26）及以上，使用 Media3。可从 GitHub Releases 下载正式签名的 APK。 |
-| Windows | 在 Windows 上构建 MSI。 |
+| Windows | x64 设备可安装 MSI 或解压 ZIP，均包含运行时和 LibVLC。 |
 | macOS | Apple 芯片机型可下载 DMG，也可在本机构建。 |
 | Linux | 在 Linux 上构建 DEB。 |
 
-桌面端使用 LibVLC，需安装与应用架构一致的 VLC。
+macOS、Linux 和从源码直接运行的桌面版需安装与应用架构一致的 VLC。
 桌面端播放视频时，如果进度在走但画面持续停住，播放器会尝试从当前位置切换到软件解码。若播放器无法启动，可根据画面上的 VLC 提示排查后重试。
 
 ## 截图
@@ -102,7 +102,7 @@
 
 - 画质与字幕取决于视频、账号和设备。B 站通常只向登录用户提供 AI 字幕。
 - Android 可将兼容的离线音视频轨道合成 MP4。开发版中的自定义下载目录用于导出，应用缓存仍保留一份。桌面下载保留独立的音视频轨道。
-- 开发版的全局媒体键仅支持 Windows。macOS 和 Linux 也可使用窗口内快捷键。
+- 全局媒体键仅支持 Windows。macOS 和 Linux 也可使用窗口内快捷键。
 - 睡眠定时器在播放页打开时生效。开播通知要求应用保持运行。应用内代理覆盖 API、图片、下载与直播弹幕请求，媒体流由播放引擎自行连接。
 
 </details>
@@ -112,6 +112,7 @@
 [下载最新版本](https://github.com/shiaho777/ailiaili/releases/latest) · [发行说明](static/doc/release-notes.md)
 
 - **Android 8.0 及以上。** 下载正式签名的 APK。CI 预览版使用不同的签名。如果已安装预览版，请先导出设置、备份所需的本地数据，再卸载预览版。卸载会清除应用数据，包括离线视频。后续使用同一正式签名的版本可覆盖更新。
+- **Windows x64。** 下载 MSI 安装到当前用户，或将 ZIP 完整解压后启动 `ailiaili.exe`。两种包都内置 Java 和 LibVLC，无需额外安装。请保留 `app` 和 `runtime` 文件夹。两种方式共享用户目录下的 `.ailiaili` 数据。Windows 包未签名。
 - **Apple 芯片 Mac。** 安装对应架构的 VLC，打开 DMG，将 ailiaili 拖入「应用程序」。此版本未经 Apple 开发者 ID 签名和公证，macOS 可能会阻止首次启动。
 - **校验下载文件。** 将安装包的 SHA-256 与发布页 `SHA256SUMS` 中对应文件的值进行比对。
 - **其他桌面平台。** 在目标操作系统上按下文说明构建。
@@ -128,7 +129,7 @@ Gradle 使用与 CI 一致的 JDK 21。桌面构建还需为 Gradle 工具链提
 ./gradlew :desktopApp:packageDistributionForCurrentOS
 ```
 
-Android 调试 APK 位于 `androidApp/build/outputs/apk/` 下的 `debug` 子目录，桌面安装包位于 `desktopApp/build/compose/binaries/`。Windows 使用 `gradlew.bat`。
+Android 调试 APK 位于 `androidApp/build/outputs/apk/` 下的 `debug` 子目录，桌面安装包位于 `desktopApp/build/compose/binaries/`。Windows 使用 `gradlew.bat`。在 Windows x64 上安装 WiX 3 并将其加入 PATH，运行 `gradlew.bat :desktopApp:packageMsi`。打包时会从 NuGet 下载 VideoLAN.LibVLC.Windows 并验证 SHA-256。
 
 ## 贡献与反馈
 

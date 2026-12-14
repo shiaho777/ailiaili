@@ -1,5 +1,6 @@
 package app.ailiaili.core.player
 
+import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -64,6 +65,17 @@ class VlcLocatorTest {
             exists = { it in present },
         )
         assertEquals("/Users/demo/Applications/VLC.app/Contents/MacOS/lib", found)
+    }
+
+    @Test
+    fun windowsLoadsOnlyCompleteBundlesFromAnAbsoluteResourcePath() {
+        val resources = File("安装路径 with spaces/resources").absoluteFile
+        val vlc = File(resources, "vlc")
+        val files = setOf(File(vlc, "libvlccore.dll"), File(vlc, "libvlc.dll"))
+        assertEquals(vlc, VlcLocator.bundledWindowsDir(resources.path) { it in files })
+        assertNull(VlcLocator.bundledWindowsDir(resources.path) { it.name == "libvlc.dll" })
+        assertNull(VlcLocator.bundledWindowsDir("relative") { true })
+        assertNull(VlcLocator.bundledWindowsDir(null) { true })
     }
 
     @Test

@@ -11,11 +11,11 @@
 | Platform | Runtime and installation |
 | --- | --- |
 | Android | Android 8.0 (API 26) or later. Uses Media3. Download the signed APK from GitHub Releases. |
-| Windows | Build an MSI on Windows. |
+| Windows | Use the x64 MSI or ZIP with bundled Java and LibVLC. |
 | macOS | Download the Apple silicon DMG or build on your Mac. |
 | Linux | Build a DEB on Linux. |
 
-Desktop builds use LibVLC. Install VLC for the same architecture as the app.
+On macOS and Linux, or when running from source, install VLC for the same architecture as the app.
 If the playback clock advances while the picture stays frozen, the desktop player tries software decoding at the current position. If the player cannot start, check the VLC message on the video and retry.
 
 ## Screenshots
@@ -103,7 +103,7 @@ If the playback clock advances while the picture stays frozen, the desktop playe
 
 - Stream quality and subtitles depend on the video, account, and device. Bilibili often limits AI subtitles to signed-in users.
 - Android can merge compatible offline tracks into an MP4. Its custom download directory in development builds is used for export, with a separate copy kept in the app cache. Desktop downloads retain separate audio and video tracks.
-- Global media keys are Windows-only in development builds. In-app shortcuts also work on macOS and Linux.
+- Global media keys are Windows-only. In-app shortcuts also work on macOS and Linux.
 - The sleep timer runs while the player page is open. Live notifications require the app to be running. The in-app proxy covers API, image, download, and live danmaku requests. Media streams use the playback engine's own connection.
 
 </details>
@@ -113,6 +113,7 @@ If the playback clock advances while the picture stays frozen, the desktop playe
 [Get the latest release](https://github.com/shiaho777/ailiaili/releases/latest) · [Release notes](static/doc/release-notes.md)
 
 - **Android 8.0 and later.** Download the release APK. CI previews use a different signing key. If you have a preview installed, export your settings and save any local data you need before uninstalling it. Uninstalling removes app data, including offline videos. Subsequent releases signed with the same key can update in place.
+- **Windows x64.** Install the MSI for the current user or extract the entire ZIP and run `ailiaili.exe`. Keep the `app` and `runtime` folders alongside the launcher. Both packages include Java and LibVLC, share data in `.ailiaili` in your home directory, and are unsigned.
 - **macOS on Apple silicon.** Install the matching version of VLC, open the DMG and drag ailiaili into Applications. This build has no Apple Developer ID signature or notarization. macOS may block it on first launch.
 - **Check your download.** Compare the file’s SHA-256 digest with the entry in `SHA256SUMS` on the release page.
 - **Other desktop platforms.** Build on the target operating system using the instructions below.
@@ -129,7 +130,7 @@ On a fresh build, Gradle fetches MiSans Regular from Xiaomi and verifies its SHA
 ./gradlew :desktopApp:packageDistributionForCurrentOS
 ```
 
-The debug APK is in the `debug` subfolder of `androidApp/build/outputs/apk/`. Desktop packages are under `desktopApp/build/compose/binaries/`. On Windows, use `gradlew.bat`.
+The debug APK is in the `debug` subfolder of `androidApp/build/outputs/apk/`. Desktop packages are under `desktopApp/build/compose/binaries/`. On Windows x64, add WiX 3 to PATH and run `gradlew.bat :desktopApp:packageMsi`. Packaging downloads VideoLAN.LibVLC.Windows from NuGet and verifies its SHA-256.
 
 ## Contribute and get help
 

@@ -60,11 +60,29 @@ internal object VlcLocator {
         }
     }
 
-    private var macCore: NativeLibrary? = null
+    internal fun bundledWindowsDir(resources: String?, exists: (File) -> Boolean = File::isFile): File? {
+        if (resources.isNullOrBlank()) return null
+        val folder = File(resources, "vlc")
+        return folder.takeIf { it.isAbsolute && exists(File(it, "libvlccore.dll")) && exists(File(it, "libvlc.dll")) }
+    }
+
+    private var loadedCore: NativeLibrary? = null
+    private var loadedVlc: NativeLibrary? = null
 
     @Synchronized
     fun prepareDiscovery(): NativeDiscovery? {
-        if (macCore != null) return null
+        if (loadedCore != null) return null
+        if (System.getProperty("os.name").startsWith("Windows", ignoreCase = true)) {
+            val bundled = bundledWindowsDir(System.getProperty("compose.application.resources.dir"))
+            if (bundled != null) {
+                val core = NativeLibrary.getInstance(File(bundled, "libvlccore.dll").absolutePath)
+                NativeLibrary.addSearchPath("libvlc", bundled.absolutePath)
+                NativeLibrary.addSearchPath("vlc", bundled.absolutePath)
+                loadedVlc = NativeLibrary.getInstance(File(bundled, "libvlc.dll").absolutePath)
+                loadedCore = core
+                return null
+            }
+        }
         val dir = locate() ?: return NativeDiscovery()
         NativeLibrary.addSearchPath("vlc", dir)
         NativeLibrary.addSearchPath("vlccore", dir)
@@ -79,7 +97,7 @@ internal object VlcLocator {
             check(LibC.INSTANCE.setenv("VLC_PLUGIN_PATH", plugins.canonicalPath, 1) == 0) { "无法配置 VLC 插件目录" }
         }
         NativeLibrary.getInstance("vlc")
-        macCore = core
+        loadedCore = core
         return null
     }
 
