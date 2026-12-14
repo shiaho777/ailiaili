@@ -1,8 +1,17 @@
-# Release notes draft
+# Release notes
 
-Use these notes to prepare [GitHub Releases](https://github.com/shiaho777/ailiaili/releases). The version headings below are retained from the previous changelog. The notes are drafts and do not confirm that a version has been published.
+[GitHub Releases](https://github.com/shiaho777/ailiaili/releases) lists published builds. Earlier development milestones are preserved below for reference.
 
-## Unreleased branch changes
+## [v0.1.0](https://github.com/shiaho777/ailiaili/releases/tag/v0.1.0) · 2026-12-14
+
+首次提供 Android 正式签名 APK 和 Apple 芯片 Mac 的 DMG。桌面播放需安装相同架构的 VLC。
+
+- 首页支持继续观看、选片和片流目录，切换浏览方式时可以保留位置。
+- 播放器新增时间笔记、字幕检索和描边弹幕，改进桌面端卡帧及连续跳转后的音频恢复。
+- 收藏、历史、稍后再看和离线内容支持更细的查找与播放安排。动态、评论、消息和创作者空间也更新了导航和互动。
+- 默认使用米白主题，设置可搜索，打开外部链接前可查看目标网站。
+
+### Changes during development
 
 - Review the destination site and copy a link before opening it outside the app. If the browser cannot open it, the dialog stays available for retry.
 - Use solid colors across dialogs, menus, loading covers, playback controls and preview artwork. Adjust custom theme colors with three labeled sliders or a hex value.

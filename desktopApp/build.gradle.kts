@@ -1,3 +1,6 @@
+import org.jetbrains.compose.desktop.application.dsl.TargetFormat
+import org.jetbrains.compose.desktop.application.tasks.AbstractJPackageTask
+
 plugins {
     alias(libs.plugins.kotlin.jvm)
     alias(libs.plugins.jetbrains.compose)
@@ -23,22 +26,26 @@ dependencies {
     implementation(libs.coroutines.swing)
 }
 
+val releaseVersion = providers.gradleProperty("appVersion").get()
+val buildNumber = providers.gradleProperty("appVersionCode").get()
+
 compose.desktop {
     application {
         mainClass = "app.ailiaili.MainKt"
         nativeDistributions {
             modules("jdk.unsupported", "jdk.httpserver")
             packageName = "ailiaili"
-            packageVersion = providers.gradleProperty("appVersion").get()
+            packageVersion = releaseVersion
             description = "ailiaili"
             copyright = "ailiaili"
             vendor = "ailiaili"
-            targetFormats(
-                org.jetbrains.compose.desktop.application.dsl.TargetFormat.Dmg,
-                org.jetbrains.compose.desktop.application.dsl.TargetFormat.Msi,
-                org.jetbrains.compose.desktop.application.dsl.TargetFormat.Deb,
-            )
+            targetFormats(TargetFormat.Dmg, TargetFormat.Msi, TargetFormat.Deb)
             macOS {
+                packageBuildVersion = buildNumber
+                if (releaseVersion.startsWith("0.")) {
+                    packageVersion = buildNumber
+                    dmgPackageVersion = releaseVersion
+                }
                 bundleID = "app.ailiaili"
                 iconFile.set(project.file("packaging/ailiaili.icns"))
             }
@@ -50,6 +57,22 @@ compose.desktop {
             linux {
                 packageName = "ailiaili"
                 iconFile.set(rootProject.file("core/designsystem/src/commonMain/composeResources/drawable/app_icon.png"))
+            }
+        }
+    }
+}
+
+if (System.getProperty("os.name").startsWith("Mac") && releaseVersion.startsWith("0.")) {
+    tasks.withType<AbstractJPackageTask>().configureEach {
+        if (targetFormat == TargetFormat.AppImage) {
+            inputs.property("releaseVersion", releaseVersion)
+            doLast {
+                val app = destinationDir.get().asFile.resolve("ailiaili.app")
+                val plist = app.resolve("Contents/Info.plist")
+                check(ProcessBuilder("/usr/bin/plutil", "-replace", "CFBundleShortVersionString",
+                    "-string", releaseVersion, plist.path).inheritIO().start().waitFor() == 0)
+                check(ProcessBuilder("/usr/bin/codesign", "--force", "--sign", "-", app.path)
+                    .inheritIO().start().waitFor() == 0)
             }
         }
     }
