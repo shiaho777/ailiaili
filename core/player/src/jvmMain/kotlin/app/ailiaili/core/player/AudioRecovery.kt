@@ -14,7 +14,6 @@ internal data class AudioReading(
 internal class AudioRecovery {
     private val samples = ArrayDeque<AudioReading>()
     private var lastOutput: AudioReading? = null
-    private var heardAudio = false
     private var repairs = 0
 
     fun clearWindow() {
@@ -24,11 +23,10 @@ internal class AudioRecovery {
 
     fun reset() {
         clearWindow()
-        heardAudio = false
         repairs = 0
     }
 
-    fun observe(sample: AudioReading): AudioRepair? {
+    fun observe(sample: AudioReading, canReselect: Boolean = true): AudioRepair? {
         if (repairs >= 2) return null
         val previous = samples.lastOrNull()
         if (previous != null && (
@@ -37,8 +35,6 @@ internal class AudioRecovery {
                     sample.decoded < previous.decoded || sample.lost < previous.lost
                 )
         ) clearWindow()
-        heardAudio = heardAudio || sample.played > 0 || sample.decoded > 0
-        if (!heardAudio) return null
 
         if (lastOutput?.let { sample.played > it.played } != false) lastOutput = sample
         samples.addLast(sample)
@@ -50,8 +46,8 @@ internal class AudioRecovery {
         val choppy = sample.atMs - oldest.atMs >= 4_000 && sample.videoAdvancedSince(oldest) &&
             sample.lost - oldest.lost >= 8
         if (!silent && !choppy) return null
-        val action = if (repairs == 0) AudioRepair.ReselectTrack else AudioRepair.RebuildInput
-        repairs++
+        val action = if (repairs == 0 && canReselect) AudioRepair.ReselectTrack else AudioRepair.RebuildInput
+        repairs = if (action == AudioRepair.ReselectTrack) 1 else 2
         clearWindow()
         return action
     }

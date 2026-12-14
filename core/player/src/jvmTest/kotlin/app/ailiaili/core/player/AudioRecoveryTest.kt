@@ -28,14 +28,39 @@ class AudioRecoveryTest {
     }
 
     @Test
-    fun ignoresSteadyPlaybackSilentInputAndFrozenVideo() {
+    fun ignoresSteadyPlaybackAndFrozenVideo() {
         val steady = AudioRecovery()
-        val silent = AudioRecovery()
         val frozen = AudioRecovery()
         for (second in 0..20) {
             assertNull(steady.observe(reading(second, played = second * 50)))
-            assertNull(silent.observe(reading(second, played = 0)))
             assertNull(frozen.observe(reading(second, played = 50).copy(frames = 7)))
+        }
+    }
+
+    @Test
+    fun missingSplitTrackSkipsReselectionAndReopensOnlyOnce() {
+        val recovery = AudioRecovery()
+        val actions = (0..25).mapNotNull { second ->
+            recovery.observe(reading(second, played = 0), canReselect = false)
+        }
+        assertEquals(listOf(AudioRepair.RebuildInput), actions)
+    }
+
+    @Test
+    fun stalledSplitTrackGetsANewRepairBudgetAfterEachExplicitSeek() {
+        val recovery = AudioRecovery()
+        repeat(3) {
+            recovery.reset()
+            val actions = (0..20).mapNotNull { second -> recovery.observe(reading(second, played = 0)) }
+            assertEquals(listOf(AudioRepair.ReselectTrack, AudioRepair.RebuildInput), actions)
+        }
+    }
+
+    @Test
+    fun lateAudioOutputWithinGracePeriodNeedsNoRepair() {
+        val recovery = AudioRecovery()
+        for (second in 0..15) {
+            assertNull(recovery.observe(reading(second, played = (second - 4).coerceAtLeast(0) * 50)))
         }
     }
 

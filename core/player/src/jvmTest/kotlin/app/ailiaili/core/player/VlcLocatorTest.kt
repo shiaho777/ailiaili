@@ -6,6 +6,34 @@ import kotlin.test.assertNull
 
 class VlcLocatorTest {
     @Test
+    fun installedButUnusableVlcDoesNotSuggestMissingInstallation() {
+        val message = VlcLocator.friendlyError("Failed to properly initialise the native library", installed = true)
+        assertEquals("VLC 初始化失败，请检查 VLC 安装是否完整，再重新打开应用。", message)
+        assertEquals(message, VlcLocator.friendlyError("Library not loaded: @rpath/libvlccore.dylib", installed = true))
+        assertEquals(
+            "VLC 与应用架构不匹配，请安装相同架构的 VLC 后重新打开应用。",
+            VlcLocator.friendlyError("mach-o file, but is an incompatible architecture", installed = true),
+        )
+    }
+
+    @Test
+    fun macPlaybackDoesNotRequireServiceLoaderProvidersOnWorkerThread() {
+        if (!System.getProperty("os.name").contains("Mac", ignoreCase = true) || VlcLocator.locate() == null) return
+        val worker = Thread.currentThread()
+        val original = worker.contextClassLoader
+        val engine = PlayerEngine()
+        try {
+            worker.contextClassLoader = ClassLoader.getPlatformClassLoader()
+            engine.prepare()
+            engine.prepare()
+            assertNull(VlcLocator.prepareDiscovery())
+        } finally {
+            worker.contextClassLoader = original
+            engine.release()
+        }
+    }
+
+    @Test
     fun macPrefersAppLibDirectory() {
         val present = setOf("/Applications/VLC.app/Contents/MacOS/lib/libvlc.dylib")
         val found = VlcLocator.locate(

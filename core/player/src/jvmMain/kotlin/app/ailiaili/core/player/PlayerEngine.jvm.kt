@@ -2,12 +2,8 @@ package app.ailiaili.core.player
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.withFrameNanos
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
@@ -17,13 +13,10 @@ import androidx.compose.ui.graphics.skiaCanvas
 import androidx.compose.ui.node.DrawModifierNode
 import androidx.compose.ui.node.ModifierNodeElement
 import androidx.compose.ui.node.invalidateDraw
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.dp
 import app.ailiaili.core.model.PlayInfo
 import app.ailiaili.core.model.PlayerScale
 import app.ailiaili.core.model.USER_AGENT
 import app.ailiaili.core.model.ioDispatcher
-import com.sun.jna.NativeLibrary
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.isActive
@@ -34,7 +27,6 @@ import org.jetbrains.skia.FilterMode
 import org.jetbrains.skia.MipmapMode
 import org.jetbrains.skia.Rect
 import uk.co.caprica.vlcj.factory.MediaPlayerFactory
-import uk.co.caprica.vlcj.factory.discovery.NativeDiscovery
 import uk.co.caprica.vlcj.media.TrackType
 import uk.co.caprica.vlcj.player.base.MediaPlayer
 import uk.co.caprica.vlcj.player.base.MediaPlayerEventAdapter
@@ -53,8 +45,8 @@ import java.util.concurrent.ScheduledFuture
 import java.util.concurrent.ScheduledThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
-import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
+import kotlin.math.cbrt
 import kotlin.math.roundToInt
 
 actual class PlayerEngine actual constructor(private val preview: Boolean) {
@@ -84,6 +76,7 @@ actual class PlayerEngine actual constructor(private val preview: Boolean) {
 
     private data class QueuedSeek(val mediaTag: String, val target: Long)
 
+    private var pausedSplitTarget: Long? = null
     private val pendingSeek = AtomicReference<SeekAttempt?>()
     private val playbackWorker = ScheduledThreadPoolExecutor(1) { runnable ->
         Thread(runnable, "vlc-playback").apply { isDaemon = true }
@@ -95,14 +88,14 @@ actual class PlayerEngine actual constructor(private val preview: Boolean) {
     }
     private var volumeRetry: ScheduledFuture<*>? = null
     private val audioRecovery = AudioRecovery()
-    private var audioWatchScheduled = false
+    private var healthWatchScheduled = false
     private var audioWatchResumeAt = 0L
     private var monitoredAudioSources: Pair<String, String>? = null
     private var lastAudioTrack: Int? = null
 
     private val windows = System.getProperty("os.name").orEmpty().startsWith("Windows", ignoreCase = true)
-    private val frameProbe = AtomicInteger()
-    @Volatile private var pausedBefore = false
+    @Volatile private var videoWatch: VideoWatchdog? = null
+    @Volatile private var paused = false
     @Volatile private var softwareRecovery = false
     @Volatile private var hardwareDecoding = true
     @Volatile private var highQualityAudio = false
@@ -112,7 +105,6 @@ actual class PlayerEngine actual constructor(private val preview: Boolean) {
         this.highQualityAudio = highQualityAudio
     }
 
-    @Volatile var statusMessage: String? = null
     private val pump = FramePump()
     private val firstFrameDelivered = AtomicBoolean(false)
     @Volatile private var decodedAspectRatio: Float? = null
@@ -144,7 +136,8 @@ actual class PlayerEngine actual constructor(private val preview: Boolean) {
     actual val isPlaying: Boolean get() = clock.playing
     actual val isSeekPending: Boolean get() = queuedSeek != null || pendingSeek.get() != null
     actual val isBuffering: Boolean
-        get() = clock.buffering || queuedSeek != null || pendingSeek.get()?.let { it.stage != SeekStage.Failed } == true
+        get() = clock.buffering || queuedSeek != null || pendingSeek.get()?.let { it.stage != SeekStage.Failed } == true ||
+            !paused && videoWatch?.initialFrame == pump.frameGeneration
     actual val playbackSpeed: Float get() = clock.speed
     actual var volume: Float
         get() = volumeLevel
@@ -196,7 +189,12 @@ actual class PlayerEngine actual constructor(private val preview: Boolean) {
     }
 
     actual fun play() {
-        enqueuePlayback { media?.controls()?.play() }
+        enqueuePlayback {
+            val target = pausedSplitTarget
+            pausedSplitTarget = null
+            media?.controls()?.play()
+            if (target != null && queuedSeek == null && !finished) seekInput(target)
+        }
     }
 
     actual fun pause() {
@@ -215,20 +213,26 @@ actual class PlayerEngine actual constructor(private val preview: Boolean) {
             splitRatePrimed = false
             setSplitAudioDelay(media, 0L)
             suspendAudioObservation()
+            audioRecovery.reset()
+            videoWatch?.seek(paused)
             val target = playbackSeekTarget(seek.target, clock.durationMs)
-            val confirmed = pendingSeek.get()?.confirmedPosition ?: clock.positionMs
-            frameProbe.incrementAndGet()
-            clock.acceptSeek(target)
+            pausedSplitTarget = target.takeIf { paused && monitoredAudioSources != null }
             if (finished && !live && !(if (audioOnly) audioUrl else videoUrl).isNullOrBlank()) {
                 runCatching { rebuildAt(target, SeekStage.Initial) }
             } else {
-                val attempt = SeekAttempt(target, SeekStage.Initial, confirmed, newSeekLanding(target))
-                pendingSeek.set(attempt)
-                runCatching { media?.controls()?.setTime(target) }
-                scheduleSeekCheck(attempt, 2_500)
+                seekInput(target)
             }
         }
         notify { it.onPositionJump() }
+    }
+
+    private fun seekInput(target: Long) {
+        val confirmed = pendingSeek.get()?.confirmedPosition ?: clock.positionMs
+        val attempt = SeekAttempt(target, SeekStage.Initial, confirmed, newSeekLanding(target))
+        pendingSeek.set(attempt)
+        clock.acceptSeek(target)
+        runCatching { media?.controls()?.setTime(target) }
+        scheduleSeekCheck(attempt, 2_500)
     }
 
     private fun scheduleSeekCheck(attempt: SeekAttempt, delayMs: Long) {
@@ -363,12 +367,11 @@ actual class PlayerEngine actual constructor(private val preview: Boolean) {
     actual fun prepare() {
         synchronized(gate) {
             if (dead || media != null) return
-            val opened = runCatching { openPlayer() }
-            factory = opened.getOrNull()?.first
-            media = opened.getOrNull()?.second
-            if (media == null) {
-                statusMessage = VlcLocator.friendlyError(opened.exceptionOrNull()?.message)
+            val (created, player) = runCatching { openPlayer() }.getOrElse {
+                throw IllegalStateException(VlcLocator.friendlyError(it.message, VlcLocator.locate() != null), it)
             }
+            factory = created
+            media = player
         }
     }
 
@@ -381,6 +384,7 @@ actual class PlayerEngine actual constructor(private val preview: Boolean) {
     actual suspend fun play(info: PlayInfo, positionMs: Long, audioOnly: Boolean) = withPlaybackLock {
         if (dead) return@withPlaybackLock
         live = false
+        if (loadedTag != info.videoUrl) softwareRecovery = false
         backups = info.backupUrls
         audioUrl = info.audioUrl
         videoUrl = info.videoUrl
@@ -432,6 +436,7 @@ actual class PlayerEngine actual constructor(private val preview: Boolean) {
     actual suspend fun playLive(url: String) = withPlaybackLock {
         if (dead) return@withPlaybackLock
         live = true
+        softwareRecovery = false
         audioOnly = false
         audioUrl = null
         videoUrl = url
@@ -445,6 +450,7 @@ actual class PlayerEngine actual constructor(private val preview: Boolean) {
         audioOnly = false
         backups = emptyList()
         videoUrl = localMediaUri(videoPath)
+        if (loadedTag != videoUrl) softwareRecovery = false
         loadedTag = videoUrl.orEmpty()
         audioUrl = audioPath?.let(::localMediaUri)
         start(videoUrl.orEmpty(), audioUrl, positionMs)
@@ -491,7 +497,7 @@ actual class PlayerEngine actual constructor(private val preview: Boolean) {
         volumeRetry?.cancel(false)
         volumeRetry = null
         val player = media ?: return
-        val applied = player.audio().setVolume((volumeLevel * 100).roundToInt())
+        val applied = player.audio().setVolume(vlcVolumePercent(volumeLevel, isMac))
         if (applied || loadedTag.isBlank() || attempt >= 8) return
         volumeRetry = playbackWorker.schedule({
             synchronized(gate) {
@@ -529,26 +535,27 @@ actual class PlayerEngine actual constructor(private val preview: Boolean) {
         seekStage: SeekStage = SeekStage.Initial,
         expectedDuration: Long = 0,
     ) = synchronized(gate) {
-        val player = media ?: return
-        if (url.isBlank()) return
+        val player = checkNotNull(media) { "播放器尚未初始化，请重试" }
+        check(url.isNotBlank()) { "播放地址为空，请重试" }
         rateTransition = null
         splitRatePrimed = false
         setSplitAudioDelay(player, 0L)
         val sources = slave?.takeIf { !preview && !live && !audioOnly && it.isNotBlank() }?.let { url to it }
+        pausedSplitTarget = null
         if (sources != monitoredAudioSources) {
             audioRecovery.reset()
             lastAudioTrack = null
             monitoredAudioSources = sources
         }
         suspendAudioObservation()
-        if (sources != null && !audioWatchScheduled) {
-            playbackWorker.scheduleWithFixedDelay({ runCatching { checkAudioHealth() } }, 1, 1, TimeUnit.SECONDS)
-            audioWatchScheduled = true
+        videoWatch = null
+        if (!preview && !live && !audioOnly && !healthWatchScheduled) {
+            playbackWorker.scheduleWithFixedDelay({ runCatching { checkPlaybackHealth() } }, 1, 1, TimeUnit.SECONDS)
+            healthWatchScheduled = true
         }
-        frameProbe.incrementAndGet()
         firstFrameDelivered.set(false)
         decodedAspectRatio = null
-        pausedBefore = false
+        paused = false
         val confirmed = pendingSeek.get()?.confirmedPosition ?: clock.positionMs
         val attempt = positionMs.takeIf { it > 0 && !live }?.let { target ->
             val landing = if (seekStage == SeekStage.Rebuilt) newSeekLanding(target) else SeekLanding(false)
@@ -556,7 +563,6 @@ actual class PlayerEngine actual constructor(private val preview: Boolean) {
         }
         pendingSeek.set(attempt)
         finished = false
-        statusMessage = null
         if (seekStage != SeekStage.Rebuilt) clock.acceptPlaying(false)
         clock.resetLength(expectedDuration)
         val cache = if (!live && url.startsWith("http") && loadedTag != bypassReplayCacheFor) {
@@ -572,9 +578,14 @@ actual class PlayerEngine actual constructor(private val preview: Boolean) {
             add(if (live) ":http-referrer=https://live.bilibili.com/" else ":http-referrer=https://www.bilibili.com/")
             add(":http-user-agent=${app.ailiaili.core.model.effectiveUserAgent()}")
             val bufferedTracks = input != url && (slave == null || audio != slave) && prebufferFraction > 0
-            add(":network-caching=${if (bufferedTracks) VOD_CLOCK_BUFFER_MS else networkCaching}")
-            if (!live) add(":file-caching=$VOD_CLOCK_BUFFER_MS")
-            if (!hardwareDecoding || softwareRecovery) add(":avcodec-hw=none")
+            val software = softwareRecovery || !hardwareDecoding
+            val clockBuffer = BufferPolicy.desktopPresentationMs(software)
+            add(":network-caching=${if (bufferedTracks) clockBuffer else networkCaching}")
+            if (!live) add(":file-caching=$clockBuffer")
+            if (software) {
+                add(":avcodec-hw=none")
+                if (isMac) add(":codec=avcodec,all")
+            }
             // libvlc 自带的 mp4 解复用器读不出 B 站 fMP4 的最后一个分片，
             // 长视频片尾最后 1~2 秒会没有声音；avformat 能完整读到 sidx 末段。
             add(":demux=avformat")
@@ -583,7 +594,15 @@ actual class PlayerEngine actual constructor(private val preview: Boolean) {
         }
         clock.acceptSeek(positionMs.coerceAtLeast(0L))
         clock.acceptSpeed(speed)
-        check(player.media().play(input, *options.toTypedArray())) { "VLC 无法打开这条媒体" }
+        if (!preview && !live && !audioOnly) videoWatch = VideoWatchdog(pump.frameGeneration)
+        applyVolume()
+        try {
+            check(player.media().play(input, *options.toTypedArray())) { "VLC 无法打开这条媒体" }
+        } catch (failure: Throwable) {
+            videoWatch = null
+            pendingSeek.set(null)
+            throw failure
+        }
         replayCache?.retain(if (cache == null) emptySet() else listOfNotNull(videoUrl, audioUrl).toSet())
         applyVolume()
         player.controls().setRate(speed)
@@ -628,6 +647,7 @@ actual class PlayerEngine actual constructor(private val preview: Boolean) {
         player.videoSurface().set(surface)
         val events = object : MediaPlayerEventAdapter() {
             override fun error(mediaPlayer: MediaPlayer) {
+                videoWatch = null
                 finished = false
                 if (usingReplayCache) bypassReplayCacheFor = loadedTag
                 clock.acceptPlaying(false)
@@ -659,6 +679,7 @@ actual class PlayerEngine actual constructor(private val preview: Boolean) {
                     }
                 }
                 clock.acceptPlaying(false)
+                videoWatch = null
                 if (!live && videoUrl?.startsWith("http") == true && !isCrediblePlaybackEnd(clock.positionMs, clock.durationMs)) {
                     notify { it.onError() }
                     return
@@ -674,10 +695,7 @@ actual class PlayerEngine actual constructor(private val preview: Boolean) {
                 acceptTime(mediaPlayer.status().time())
                 clock.acceptLength(mediaPlayer.status().length())
                 requestVolumeUpdate()
-                if (pausedBefore) {
-                    pausedBefore = false
-                    watchForFrozenFrames()
-                }
+                paused = false
                 notify {
                     it.onEnded(false)
                     it.onIsPlayingChanged(true)
@@ -699,8 +717,7 @@ actual class PlayerEngine actual constructor(private val preview: Boolean) {
             }
 
             override fun paused(mediaPlayer: MediaPlayer) {
-                frameProbe.incrementAndGet()
-                pausedBefore = true
+                paused = true
                 clock.acceptPlaying(false)
                 notify { it.onIsPlayingChanged(false) }
             }
@@ -729,26 +746,6 @@ actual class PlayerEngine actual constructor(private val preview: Boolean) {
         eventAdapter = events
         player.events().addMediaPlayerEventListener(events)
         return created to player
-    }
-
-    private fun watchForFrozenFrames() {
-        val frame = pump.frameGeneration
-        if (!windows || !hardwareDecoding || softwareRecovery || audioOnly || live || frame == 0 || isSeekPending) return
-        val ticket = frameProbe.incrementAndGet()
-        val resumedAt = clock.positionMs
-        runCatching {
-            playbackWorker.schedule({
-                synchronized(gate) {
-                    if (!dead && frameProbe.get() == ticket && clock.playing && !isBuffering &&
-                        pump.frameGeneration == frame && clock.positionMs - resumedAt >= 500
-                    ) {
-                        softwareRecovery = true
-                        runCatching { rebuildAt(clock.positionMs, SeekStage.Initial) }
-                            .onFailure { notify { listener -> listener.onError() } }
-                    }
-                }
-            }, 4_500, TimeUnit.MILLISECONDS)
-        }
     }
 
     private fun acceptTime(newTime: Long) {
@@ -780,12 +777,29 @@ actual class PlayerEngine actual constructor(private val preview: Boolean) {
         audioWatchResumeAt = TimeUnit.NANOSECONDS.toMillis(System.nanoTime()) + 1_500
     }
 
-    private fun checkAudioHealth() = synchronized(gate) {
+    private fun checkPlaybackHealth() = synchronized(gate) {
         val player = media ?: return@synchronized
         val now = TimeUnit.NANOSECONDS.toMillis(System.nanoTime())
         val position = clock.positionMs
         val duration = clock.durationMs
-        if (dead || monitoredAudioSources == null || live || audioOnly || finished || !clock.playing || isBuffering || isSeekPending ||
+        if (dead || live || audioOnly || finished) return@synchronized
+        val watch = videoWatch ?: return@synchronized
+        val nearEnd = duration > 0 && isCrediblePlaybackEnd(position, duration)
+        val stall = watch.observe(now, position, pump.frameGeneration, paused, isSeekPending, clock.playing && !clock.buffering && !nearEnd)
+        if (stall != null && watch === videoWatch && !paused && !isSeekPending) {
+            videoWatch = null
+            if (stall == VideoStall.StalledResume || stall == VideoStall.NoFrames && hardwareDecoding && !softwareRecovery) {
+                if (stall == VideoStall.NoFrames) softwareRecovery = true
+                runCatching { rebuildAt(position, SeekStage.Rebuilt) }
+                    .onSuccess { return@synchronized }
+            }
+            if (usingReplayCache) bypassReplayCacheFor = loadedTag
+            clock.acceptPlaying(false)
+            runCatching { player.controls().setPause(true) }
+            notify { it.onError() }
+            return@synchronized
+        }
+        if (monitoredAudioSources == null || !clock.playing || isBuffering || isSeekPending ||
             now < audioWatchResumeAt || clock.speed !in .75f..1.5f || volumeLevel <= 0f ||
             duration > 0 && duration - position < 6_000
         ) {
@@ -797,7 +811,7 @@ actual class PlayerEngine actual constructor(private val preview: Boolean) {
         audio.track().takeIf { it >= 0 }?.let { lastAudioTrack = it }
         val stats = player.media().info().statistics()
         val reading = AudioReading(now, position, pump.frameGeneration, stats.decodedAudio(), stats.audioBuffersPlayed(), stats.audioBuffersLost())
-        when (audioRecovery.observe(reading)) {
+        when (audioRecovery.observe(reading, canReselect = lastAudioTrack != null)) {
             AudioRepair.ReselectTrack -> {
                 suspendAudioObservation()
                 lastAudioTrack?.let { track ->
@@ -805,7 +819,7 @@ actual class PlayerEngine actual constructor(private val preview: Boolean) {
                     audio.setTrack(track)
                 }
             }
-            AudioRepair.RebuildInput -> runCatching { rebuildAt(position, SeekStage.Initial) }
+            AudioRepair.RebuildInput -> runCatching { rebuildAt(position, SeekStage.Rebuilt) }
                 .onFailure { notify { it.onError() } }
             null -> Unit
         }
@@ -822,17 +836,7 @@ actual fun VideoSurface(engine: PlayerEngine, modifier: Modifier, scale: PlayerS
             .clipToBounds()
             .background(Color.Black)
             .then(VideoFrameElement(engine, scale)),
-        contentAlignment = Alignment.Center,
-    ) {
-        engine.statusMessage?.let {
-            Text(
-                it,
-                color = Color.White,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.padding(24.dp).fillMaxSize(),
-            )
-        }
-    }
+    )
 }
 
 private class VideoFrameElement(
@@ -911,18 +915,22 @@ private class VideoFrameNode(
     }
 }
 
-private const val VOD_CLOCK_BUFFER_MS = 10
 private const val SPLIT_TRACK_LOOKAHEAD_US = 110_000L
 
 private fun splitTrackLookaheadUs(rate: Float): Long =
     ((rate - 1f).coerceAtLeast(0f) * (rate / 2f).coerceAtLeast(1f) * SPLIT_TRACK_LOOKAHEAD_US).toLong()
 
+internal fun vlcVolumePercent(level: Float, mac: Boolean): Int {
+    val volume = level.coerceIn(0f, 1f)
+    return if (mac && volume < .5f) (50 * cbrt(volume * 2)).roundToInt() else (volume * 100).roundToInt()
+}
+
+private val isMac = System.getProperty("os.name").orEmpty().contains("mac", ignoreCase = true)
+
 private fun openFactory(highQualityAudio: Boolean): MediaPlayerFactory {
-    prepareNativeVlc()
-    val discovery = NativeDiscovery()
-    val mac = System.getProperty("os.name").orEmpty().lowercase().contains("mac")
+    val discovery = VlcLocator.prepareDiscovery()
     val args = buildList {
-        add(if (mac) "--avcodec-hw=videotoolbox" else "--avcodec-hw=any")
+        add(if (isMac) "--avcodec-hw=videotoolbox" else "--avcodec-hw=any")
         add("--scaletempo-stride=12")
         add("--scaletempo-search=5")
         add("--no-osd")
@@ -931,23 +939,10 @@ private fun openFactory(highQualityAudio: Boolean): MediaPlayerFactory {
         add("--no-video-title-show")
         if (highQualityAudio) add("--audio-resampler=speex")
     }
-    return runCatching { MediaPlayerFactory(discovery, *args.toTypedArray()) }
-        .getOrElse { MediaPlayerFactory(NativeDiscovery()) }
-}
-
-private fun prepareNativeVlc() {
-    val dir = VlcLocator.locate() ?: return
-    NativeLibrary.addSearchPath("vlc", dir)
-    NativeLibrary.addSearchPath("vlccore", dir)
-    val current = System.getProperty("jna.library.path")
-    System.setProperty(
-        "jna.library.path",
-        if (current.isNullOrBlank()) dir else "$dir${File.pathSeparator}$current",
-    )
-    val plugins = File(dir, "../plugins")
-    if (plugins.isDirectory) {
-        System.setProperty("VLC_PLUGIN_PATH", plugins.canonicalPath)
+    return try {
+        MediaPlayerFactory(discovery, *args.toTypedArray())
+    } catch (failure: RuntimeException) {
+        if (failure.cause is LinkageError) throw failure
+        MediaPlayerFactory(discovery)
     }
 }
-
-
