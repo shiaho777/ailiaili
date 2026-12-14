@@ -1,5 +1,8 @@
 package app.ailiaili.feature.player
 
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
@@ -19,10 +22,25 @@ import androidx.compose.ui.layout.layoutBounds
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.ailiaili.core.designsystem.*
 import app.ailiaili.core.model.Comment
 import app.ailiaili.core.model.formatClock
+
+internal fun playerPanelWidth(window: Dp): Dp =
+    minOf(window, (window * .42f).coerceIn(332.dp, 460.dp))
+
+@Composable
+internal fun PlayerPanelHeader(name: String, onClose: () -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 10.dp, top = 4.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        Text(name, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.SemiBold)
+        AliStageIconButton(Icons.Filled.Close, "关闭$name", onClose, Modifier.size(52.dp),
+            emphasized = true, iconSize = 22.dp)
+    }
+}
 
 @Composable
 internal fun PlayerComments(
@@ -53,7 +71,7 @@ internal fun PlayerComments(
     LaunchedEffect(stream) { stream.start() }
     val scrolled by remember(scroll) { derivedStateOf { scroll.firstVisibleItemIndex > 0 } }
     Column(modifier) {
-        Column(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 4.dp)) {
+        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 10.dp, vertical = 4.dp)) {
             if (thread != null) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     AliStageIconButton(Icons.AutoMirrored.Filled.ArrowBack, "返回评论列表", { state.back() })
@@ -68,22 +86,22 @@ internal fun PlayerComments(
                     CommentPosition(stream, scrolled, { scroll.requestScrollToItem(0) })
                 }
             } else if (state.searching) {
-                SideSearch("评论", "查找已加载的评论、回复或用户", filter.query, {
+                SideSearch("评论", "搜评论、回复或用户", filter.query, {
                     state.changeFilter(filter.copy(query = it))
                 }, onSearchFocus, { state.back() })
-                FlowRow(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    itemVerticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
                     BiliFilterChip(filter.up, { state.changeFilter(filter.copy(up = !filter.up)) }, { Text("只看 UP") })
                     BiliFilterChip(filter.images, { state.changeFilter(filter.copy(images = !filter.images)) }, { Text("有图") })
                     BiliFilterChip(filter.moments, { state.changeFilter(filter.copy(moments = !filter.moments)) }, { Text("时间点") })
                     if (filtered) Text("${rows.size} 条", style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
                 }
             } else {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     AliStageTabs(listOf("热门", "最新"), state.sort, {
                         if (state.sort == it) scroll.requestScrollToItem(0) else state.sort = it
-                    }, Modifier.weight(1f))
+                    })
                     BiliFilterChip(filter.up, { state.changeFilter(filter.copy(up = !filter.up)) }, { Text("只看 UP") })
                     AliStageIconButton(Icons.Filled.Search, "搜索和筛选评论", { state.searching = true })
                     CommentPosition(stream, scrolled, { scroll.requestScrollToItem(0) })

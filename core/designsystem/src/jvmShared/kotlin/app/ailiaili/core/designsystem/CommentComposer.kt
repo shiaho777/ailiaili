@@ -1,5 +1,7 @@
 package app.ailiaili.core.designsystem
 
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusGroup
@@ -137,9 +139,11 @@ fun CommentComposer(
     ) {
         val scale = LocalDensity.current.fontScale.coerceAtLeast(1f)
         val compact = maxWidth < 260.dp * scale
-        val separateTools = expanded || compact || length >= limit * 9 / 10
+        val short = maxHeight < (if (replyingTo == null) 114.dp else 166.dp) * scale
+        val separateTools = !short && (expanded || compact || length >= limit * 9 / 10)
         val minLines = if (expanded && !emotes && maxHeight > 215.dp * scale) 3 else 1
         val maxLines = when {
+            short -> 1
             emotes -> 2
             expanded && maxHeight > 350.dp * scale -> 7
             expanded -> 4
@@ -170,7 +174,7 @@ fun CommentComposer(
                 focused -> colors.primary.copy(alpha = .65f)
                 else -> colors.outlineVariant.copy(alpha = .62f)
             })
-            if (replyingTo != null) {
+            if (replyingTo != null && !short) {
                 Row(Modifier.fillMaxWidth().padding(start = 8.dp, top = 4.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                     Icon(Icons.AutoMirrored.Filled.Reply, null, Modifier.size(16.dp), tint = colors.primary)
@@ -185,7 +189,9 @@ fun CommentComposer(
             }
             Row(Modifier.fillMaxWidth().padding(top = 4.dp, bottom = if (separateTools) 0.dp else 4.dp),
                 verticalAlignment = Alignment.Bottom) {
-                if (!separateTools) smile()
+                if (short && replyingTo != null) {
+                    AliStageIconButton(Icons.Filled.Close, "取消回复", { onCancelReply(); focus.request() }, iconSize = 18.dp)
+                } else if (!separateTools) smile()
                 BasicTextField(
                     value = field,
                     onValueChange = ::edit,
@@ -213,27 +219,29 @@ fun CommentComposer(
                         }
                     },
                 )
-                if (!separateTools) tools()
+                if (short) CommentSendButton(sendEnabled, sending, send)
+                else if (!separateTools) tools()
             }
             if (separateTools) {
                 Row(Modifier.fillMaxWidth().padding(bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    smile()
-                    if (currentTime != null && !tooLong) {
-                        BiliHeaderAction(Icons.Outlined.Schedule, "插入时间点", {
-                            val time = currentTime()
-                            if (time == null) QuickActions.showToast("播放位置还未确定，请稍后重试")
-                            else insert(field.momentText(time))
-                        }, modifier = tool, showLabel = this@BoxWithConstraints.maxWidth >= 372.dp * scale, tonal = false)
+                    Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
+                        smile()
+                        if (currentTime != null && !tooLong) {
+                            BiliHeaderAction(Icons.Outlined.Schedule, "插入时间点", {
+                                val time = currentTime()
+                                if (time == null) QuickActions.showToast("播放位置还未确定，请稍后重试")
+                                else insert(field.momentText(time))
+                            }, modifier = tool, showLabel = this@BoxWithConstraints.maxWidth >= 372.dp * scale, tonal = false)
+                        }
+                        val count = when {
+                            tooLong -> "超出 ${length - limit} 字"
+                            compact && currentTime != null -> "$length"
+                            else -> "$length / $limit"
+                        }
+                        Text(count,
+                            style = MaterialTheme.typography.labelMedium, maxLines = 1,
+                            color = if (tooLong) colors.error else colors.onSurfaceVariant)
                     }
-                    Spacer(Modifier.weight(1f))
-                    val count = when {
-                        tooLong -> "超出 ${length - limit} 字"
-                        compact && currentTime != null -> "$length"
-                        else -> "$length / $limit"
-                    }
-                    Text(count,
-                        style = MaterialTheme.typography.labelMedium, maxLines = 1,
-                        color = if (tooLong) colors.error else colors.onSurfaceVariant)
                     tools()
                 }
             }
