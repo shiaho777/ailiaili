@@ -14,6 +14,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.OpenInFull
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.rounded.Replay
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -47,6 +48,7 @@ internal actual fun revealDesktopPlayer() {
 internal actual fun DesktopMiniPlayer(
     title: String,
     playingState: State<Boolean>,
+    endedState: State<Boolean>,
     onTogglePlay: () -> Unit,
     onRestore: () -> Unit,
     onClose: () -> Unit,
@@ -113,9 +115,14 @@ internal actual fun DesktopMiniPlayer(
                     }
                 }
                 val playing = playingState.value
+                val ended = endedState.value
                 AliStageIconButton(
-                    if (playing) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                    if (playing) "暂停" else "播放",
+                    when {
+                        ended -> Icons.Rounded.Replay
+                        playing -> Icons.Filled.Pause
+                        else -> Icons.Filled.PlayArrow
+                    },
+                    if (ended) "从头重播" else if (playing) "暂停" else "播放",
                     onClick = onTogglePlay,
                     overVideo = true,
                 )

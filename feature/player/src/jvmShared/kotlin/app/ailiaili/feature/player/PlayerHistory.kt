@@ -19,7 +19,9 @@ data class PlayedVideo(
     val queueIndex: Int,
 )
 
-internal data class PendingPlaybackVisit(val tag: String, val video: PlayedVideo? = null)
+internal data class PendingPlaybackVisit(
+    val tag: String, val video: PlayedVideo? = null, val local: app.ailiaili.core.model.CacheEntry? = null,
+)
 
 @Composable
 fun PlayerHistoryButtons(history: PlayerHistoryControls, overVideo: Boolean = false) {
@@ -28,6 +30,7 @@ fun PlayerHistoryButtons(history: PlayerHistoryControls, overVideo: Boolean = fa
         "上一个视频",
         DesktopShortcut.PreviousVideo,
         onClick = { history.move(-1) },
+        topControl = overVideo,
         enabled = history.canGoBack,
         overVideo = overVideo,
     )
@@ -36,6 +39,7 @@ fun PlayerHistoryButtons(history: PlayerHistoryControls, overVideo: Boolean = fa
         "下一个视频",
         DesktopShortcut.NextVideo,
         onClick = { history.move(1) },
+        topControl = overVideo,
         enabled = history.canGoForward,
         overVideo = overVideo,
     )

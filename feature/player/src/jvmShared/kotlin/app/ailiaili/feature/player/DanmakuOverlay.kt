@@ -1,26 +1,29 @@
 package app.ailiaili.feature.player
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.node.DrawModifierNode
 import androidx.compose.ui.node.ModifierNodeElement
 import androidx.compose.ui.node.invalidateDraw
 import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.text.TextMeasurer
-import androidx.compose.ui.text.drawText
-import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
+import app.ailiaili.core.designsystem.AliSpring
+import app.ailiaili.core.designsystem.aliSpring
+import app.ailiaili.core.designsystem.DanmakuTextMeasurer
+import app.ailiaili.core.designsystem.drawDanmaku
+import app.ailiaili.core.designsystem.rememberDanmakuTextMeasurer
 import app.ailiaili.core.model.AppSettings
 import app.ailiaili.core.model.Danmaku
 import app.ailiaili.core.player.PlaybackListener
@@ -37,16 +40,27 @@ internal fun DanmakuOverlay(
     player: PlayerEngine,
     comments: List<Danmaku>,
     settings: AppSettings,
+    avoidCorners: Boolean = false,
     frozen: Boolean = false,
     live: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
-    val measurer = rememberTextMeasurer(cacheSize = 256)
+    val measurer = rememberDanmakuTextMeasurer(128, danmakuPlatformStyle())
     val delayMs = if (live) 0 else settings.danmakuDelayMs
-    val runtime = remember(delayMs) { DanmakuRuntime() }
-    val fontFamily = app.ailiaili.core.designsystem.LocalBiliFontFamily.current
+    val runtime = remember(delayMs, measurer, settings.danmakuColorful, settings.danmakuPillBackground) {
+        DanmakuRuntime()
+    }
+    val cornerOffset by animateDpAsState(
+        targetValue = if (avoidCorners) 50.dp else 0.dp,
+        animationSpec = aliSpring(AliSpring.Snappy),
+        label = "danmaku-controls",
+    )
+    val presence by animateFloatAsState(
+        targetValue = if (settings.danmakuEnabled) 1f else 0f,
+        animationSpec = aliSpring(AliSpring.Gentle),
+        label = "danmaku-presence",
+    )
     SideEffect {
-        runtime.fontFamily = fontFamily
         runtime.apply(settings)
         val sec = runCatching { (player.currentPosition - delayMs) / 1000.0 }.getOrDefault(0.0)
         runtime.offer(comments, sec)
@@ -55,6 +69,11 @@ internal fun DanmakuOverlay(
         modifier
             .fillMaxSize()
             .clipToBounds()
+            .graphicsLayer {
+                alpha = presence * (settings.danmakuOpacityPercent.coerceIn(30, 100) / 100f)
+                val spare = size.height * (1f - settings.danmakuAreaPercent.coerceIn(25, 100) / 100f)
+                translationY = cornerOffset.toPx().coerceIn(0f, (spare - 6.dp.toPx()).coerceAtLeast(0f))
+            }
             .clearAndSetSemantics {}
             .then(DanmakuElement(runtime, player, measurer, frozen, live, delayMs)),
     )
@@ -63,7 +82,7 @@ internal fun DanmakuOverlay(
 private class DanmakuElement(
     private val runtime: DanmakuRuntime,
     private val player: PlayerEngine,
-    private val measurer: TextMeasurer,
+    private val measurer: DanmakuTextMeasurer,
     private val frozen: Boolean,
     private val live: Boolean,
     private val delayMs: Int,
@@ -103,7 +122,7 @@ private class DanmakuElement(
 private class DanmakuNode(
     var runtime: DanmakuRuntime,
     var player: PlayerEngine,
-    var measurer: TextMeasurer,
+    var measurer: DanmakuTextMeasurer,
     var frozen: Boolean,
     var live: Boolean,
     var delayMs: Int,
@@ -184,31 +203,12 @@ private class DanmakuNode(
             laneHeightPx = (if (runtime.pillBackground) 36.dp else 28.dp).toPx(),
             topInsetPx = 6.dp.toPx(),
             gapPx = 12.dp.toPx(),
-            density = this,
-            direction = layoutDirection,
             measurer = measurer,
         )
         for (shot in runtime.shots) {
-            // 全局不透明度乘进淡入淡出：文字与底衬整层一致变淡。
-            val fade = shot.alpha(videoSec) * runtime.opacity
+            val fade = shot.alpha(videoSec)
             if (fade <= 0f) continue
-            val x = shot.x(videoSec)
-            if (runtime.pillBackground) {
-                val padH = 6.dp.toPx()
-                val padV = 2.dp.toPx()
-                val height = shot.layout.size.height + padV * 2
-                drawRoundRect(
-                    color = Color.Black.copy(alpha = 0.55f * fade),
-                    topLeft = Offset(x - padH, shot.y - padV),
-                    size = Size(shot.textW + padH * 2, height),
-                    cornerRadius = CornerRadius(height / 2, height / 2),
-                )
-            }
-            drawText(
-                textLayoutResult = shot.layout,
-                topLeft = Offset(x, shot.y),
-                alpha = fade,
-            )
+            drawDanmaku(shot.layout, Offset(shot.x(videoSec), shot.y), runtime.pillBackground, fade)
         }
     }
 }

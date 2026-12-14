@@ -1,18 +1,11 @@
 package app.ailiaili.feature.player
 
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Shadow
-import androidx.compose.ui.text.TextLayoutResult
-import androidx.compose.ui.text.TextMeasurer
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.unit.Constraints
-import androidx.compose.ui.unit.Density
-import androidx.compose.ui.unit.LayoutDirection
-import androidx.compose.ui.unit.sp
-import kotlin.math.abs
+import app.ailiaili.core.designsystem.DanmakuLabel
+import app.ailiaili.core.designsystem.DanmakuTextMeasurer
 import app.ailiaili.core.model.AppSettings
 import app.ailiaili.core.model.Danmaku
+import kotlin.math.abs
 
 /**
  * 滚动弹幕按固定高度分轨。位移跟播放进度走，播放中用墙钟把稀疏采样补平滑。
@@ -48,8 +41,6 @@ internal class DanmakuRuntime {
     private var clockSec = Double.NaN
     private var clockNanos = 0L
     private var clockSpeed = 1f
-    private var cachedLineH = 0f
-    private var cachedLineKey = 0
     // 关键词规则按原文缓存：每 6 分钟追加弹幕段都会重过滤全库，
     // 正则编译只做一次，不随分段次数重复。
     private var keywordRaw: String? = null
@@ -57,8 +48,6 @@ internal class DanmakuRuntime {
 
     val wantsFrames: Boolean get() = config.enabled || shots.isNotEmpty()
     val pillBackground: Boolean get() = config.pill
-    /** 全局不透明度（0.3–1.0）：绘制层乘进文字与底衬的 alpha。 */
-    val opacity: Float get() = config.opacity
 
     /**
      * 播放中用墙钟把采样进度补平滑。桌面 VLC 的 time() 往往几十到几百毫秒才跳一格，
@@ -156,7 +145,6 @@ internal class DanmakuRuntime {
         config.allowFixed = settings.danmakuFilterFixed
         config.allowColorful = settings.danmakuFilterColorful
         config.allowAdvanced = settings.danmakuFilterAdvanced
-        config.opacity = settings.danmakuOpacityPercent.coerceIn(30, 100) / 100f
         config.maxOnScreen = settings.danmakuMaxOnScreen.coerceIn(10, MAX_ON_SCREEN)
     }
 
@@ -172,9 +160,7 @@ internal class DanmakuRuntime {
         laneHeightPx: Float,
         topInsetPx: Float,
         gapPx: Float,
-        density: Density,
-        direction: LayoutDirection,
-        measurer: TextMeasurer,
+        measurer: DanmakuTextMeasurer,
     ) {
         val pending = offered
         if (pending != null) {
@@ -190,7 +176,7 @@ internal class DanmakuRuntime {
             return
         }
         if (videoSec.isNaN()) return
-        val pitch = linePitch(laneHeightPx, density, direction, measurer)
+        val pitch = maxOf(laneHeightPx, measurer.lineHeight)
         retire(videoSec)
         val area = config.areaPercent / 100f
         if (ensureLanes(widthPx, heightPx, area, pitch)) {
@@ -220,7 +206,7 @@ internal class DanmakuRuntime {
             cursor++
             spawn(
                 item, videoSec, widthPx, heightPx, area, pitch,
-                topInsetPx, gapPx, density, direction, measurer,
+                topInsetPx, gapPx, measurer,
             )
         }
     }
@@ -337,31 +323,6 @@ internal class DanmakuRuntime {
         bottomSlots.clear()
     }
 
-    private fun linePitch(
-        minPitch: Float,
-        density: Density,
-        direction: LayoutDirection,
-        measurer: TextMeasurer,
-    ): Float {
-        val key = (density.density * 1000f).toInt() * 31 +
-            (density.fontScale * 1000f).toInt() * 17 +
-            direction.ordinal
-        if (cachedLineH <= 0f || cachedLineKey != key) {
-            val sample = measurer.measure(
-                text = "国",
-                style = commentStyle(Color.White),
-                softWrap = false,
-                maxLines = 1,
-                constraints = Constraints(),
-                layoutDirection = direction,
-                density = density,
-            )
-            cachedLineH = sample.size.height.toFloat().coerceAtLeast(1f)
-            cachedLineKey = key
-        }
-        return maxOf(minPitch, cachedLineH)
-    }
-
     private fun spawn(
         item: Danmaku,
         videoSec: Double,
@@ -371,20 +332,10 @@ internal class DanmakuRuntime {
         pitch: Float,
         topInsetPx: Float,
         gapPx: Float,
-        density: Density,
-        direction: LayoutDirection,
-        measurer: TextMeasurer,
+        measurer: DanmakuTextMeasurer,
     ) {
         if (item.text.isEmpty()) return
-        val layout = measurer.measure(
-            text = item.text,
-            style = commentStyle(danmakuPaint(item.color, config.paintColor)),
-            softWrap = false,
-            maxLines = 1,
-            constraints = Constraints(),
-            layoutDirection = direction,
-            density = density,
-        )
+        val layout = measurer.measure(item.text, danmakuPaint(item.color, config.paintColor))
         val textW = layout.size.width.toFloat().coerceAtLeast(1f)
         val textH = layout.size.height.toFloat().coerceAtLeast(1f)
         val at = item.timeSec
@@ -537,34 +488,17 @@ internal class DanmakuRuntime {
         return -1
     }
 
-    /** 界面自定义字体；null 用系统默认。换字体时由 overlay 触发重量。 */
-    var fontFamily: androidx.compose.ui.text.font.FontFamily? = null
-
-    private fun commentStyle(color: Color) = TextStyle(
-        color = color,
-        fontSize = 18.sp,
-        lineHeight = 22.sp,
-        fontFamily = fontFamily,
-        shadow = Shadow(
-            color = Color.Black.copy(alpha = 0.9f),
-            offset = Offset(0f, 1f),
-            blurRadius = 2f,
-        ),
-        platformStyle = danmakuPlatformStyle(),
-    )
-
     private class Config {
         var enabled = true
         var areaPercent = 25
         var paintColor = true
         var smart = true
-        var pill = true
+        var pill = false
         var keywords = ""
         var allowScroll = true
         var allowFixed = true
         var allowColorful = true
         var allowAdvanced = true
-        var opacity = 1f
         var maxOnScreen = MAX_ON_SCREEN
 
         fun filterKey() = FilterKey(smart, keywords, allowScroll, allowFixed, allowColorful, allowAdvanced)
@@ -583,7 +517,7 @@ internal class DanmakuRuntime {
 }
 
 internal class Shot(
-    val layout: TextLayoutResult,
+    val layout: DanmakuLabel,
     val spawnVideoSec: Double,
     val expireVideoSec: Double,
     val y: Float,

@@ -17,11 +17,13 @@ class VideoShareActionTest {
         val detailBvid = mutableStateOf<String?>(null)
         val urls = mutableListOf<String>()
         setContent {
-            MaterialTheme { VideoShareAction("BVfirst", detailBvid.value, Modifier, urls::add) }
+            MaterialTheme { VideoShareAction("BVfirst", detailBvid.value, Modifier, onCopy = { url, _ -> urls.add(url) }, share = {}) }
         }
         onNodeWithText("分享").performClick()
+        onNodeWithText("复制视频链接").performClick()
         runOnIdle { detailBvid.value = "BVnext" }
         onNodeWithText("分享").performClick()
+        onNodeWithText("复制视频链接").performClick()
         runOnIdle {
             assertEquals(listOf("https://www.bilibili.com/video/BVfirst", "https://www.bilibili.com/video/BVnext"), urls)
         }

@@ -27,6 +27,7 @@ import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -49,16 +50,28 @@ class PlayerVolumeTest {
     fun accumulatesWheelNotchesAndDiscardsRemaindersWhenChangingDirectionOrMode() {
         val wheel = PlayerVolumeWheel()
 
-        assertEquals(0, wheel.scroll(.5f, steppingSpeed = false))
-        assertEquals(1, wheel.scroll(.75f, steppingSpeed = false))
-        assertEquals(-1, wheel.scroll(-1f, steppingSpeed = false))
-        assertEquals(0, wheel.scroll(.75f, steppingSpeed = false))
-        assertEquals(0, wheel.scroll(.5f, steppingSpeed = true))
-        assertEquals(1, wheel.scroll(.5f, steppingSpeed = true))
+        assertEquals(0, wheel.scroll(.5f, steppingSpeed = false, atMs = 0))
+        assertEquals(1, wheel.scroll(.75f, steppingSpeed = false, atMs = 100))
+        assertEquals(-1, wheel.scroll(-1f, steppingSpeed = false, atMs = 200))
+        assertEquals(0, wheel.scroll(.75f, steppingSpeed = false, atMs = 300))
+        assertEquals(0, wheel.scroll(.5f, steppingSpeed = true, atMs = 400))
+        assertEquals(1, wheel.scroll(.5f, steppingSpeed = true, atMs = 500))
     }
 
     @Test
-    fun inlineSliderOpensOnHoverAndStaysOpenWhileDraggingOutside() = runComposeUiTest {
+    fun trackpadBurstsCannotChangeVolumeByMultipleStepsAtOnce() {
+        val wheel = PlayerVolumeWheel()
+        assertEquals(-1, wheel.scroll(-50f, false, 0))
+        for (ms in 1L..74L) assertEquals(0, wheel.scroll(-20f, false, ms))
+        assertEquals(-1, wheel.scroll(-20f, false, 75))
+        assertEquals(1, wheel.scroll(50f, false, 76))
+        assertEquals(0, wheel.scroll(.8f, false, 200))
+        assertEquals(0, wheel.scroll(.3f, false, 500))
+        assertEquals(2, wheel.scroll(2f, true, 510))
+    }
+
+    @Test
+    fun inlineSliderTakesTheFirstClickAndKeepsItsPlaceWhileDraggingOutside() = runComposeUiTest {
         var volume by mutableIntStateOf(70)
         setContent {
             MaterialTheme {
@@ -72,29 +85,26 @@ class PlayerVolumeTest {
                         onMute = {},
                         onVolumeChange = { volume = it },
                         sliderInteraction = remember { MutableInteractionSource() },
-                        reducedMotion = true,
                     )
                 }
             }
         }
         val slider = onNodeWithContentDescription("音量")
-        slider.assertDoesNotExist()
-        onNodeWithContentDescription("静音").performMouseInput { moveTo(center) }
-        slider.assertExists()
-        slider.performMouseInput { moveTo(center) }
-        onNodeWithText("70%").assertExists()
-        runOnIdle { assertEquals(70, volume) }
+        val percentBounds = onNodeWithText("70%").getUnclippedBoundsInRoot()
+        slider.performMouseInput { click(center) }
+        runOnIdle { assertEquals(50, volume) }
+        assertEquals(percentBounds, onNodeWithText("50%").getUnclippedBoundsInRoot())
         slider.performMouseInput {
             moveTo(center)
             press()
             moveTo(Offset(width + 80f, center.y))
         }
-        slider.assertExists()
+        runOnIdle { assertEquals(100, volume) }
         onNodeWithTag("away").performMouseInput {
             moveTo(center)
             release()
         }
-        slider.assertDoesNotExist()
+        slider.assertExists()
     }
 
     @Test
@@ -113,7 +123,6 @@ class PlayerVolumeTest {
                         onMute = { volume = 0 },
                         onVolumeChange = { volume = it },
                         sliderInteraction = remember { MutableInteractionSource() },
-                        reducedMotion = true,
                     )
                 }
             }
@@ -158,7 +167,6 @@ class PlayerVolumeTest {
                     onMute = { volume = if (volume == 0) 65 else 0 },
                     onVolumeChange = { volume = it },
                     sliderInteraction = remember { MutableInteractionSource() },
-                    reducedMotion = true,
                 )
             }
         }

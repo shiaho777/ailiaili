@@ -1157,7 +1157,6 @@ private fun Route(
             bvid = dest.bvid,
             liveRoom = null,
             liveTitle = "",
-            local = null,
             onBack = onPop,
             onSpace = { onPush(Dest.Space(it)) },
             seedCid = dest.cid,
@@ -1177,6 +1176,7 @@ private fun Route(
             seedEpId = dest.epId,
             queue = dest.queue,
             queueIndex = dest.queueIndex,
+            stopAfterQueue = dest.stopAfterQueue,
             startAtMs = dest.startAtMs,
             startPage = dest.startPage,
             onOpenVideo = ::openVideo,
@@ -1190,34 +1190,28 @@ private fun Route(
             bvid = null,
             liveRoom = dest.roomId,
             liveTitle = dest.title,
-            local = null,
             onBack = onPop,
             onSpace = { onPush(Dest.Space(it)) },
             playbackHistory = playbackHistory,
             onPlaybackStarted = { onPlaybackStarted(dest) },
         )
         is Dest.Local -> {
-            val lookup by produceState<Result<CacheEntry>?>(null, dest) {
-                value = withContext(ioDispatcher) {
-                    runCatching {
-                        checkNotNull(AppGraph.cache.list().firstOrNull {
-                            it.bvid == dest.bvid && (dest.cid == null || it.cid == dest.cid)
-                        })
-                    }
-                }
+            val lookup by produceState<Result<List<CacheEntry>>?>(null, dest) {
+                value = withContext(ioDispatcher) { runCatching { dest.resolveLocal(AppGraph.cache.list()) } }
             }
-            val entry = lookup?.getOrNull()
-            if (entry != null) {
+            val entries = lookup?.getOrNull().orEmpty()
+            if (entries.isNotEmpty()) {
                 PlayerRoute(
                     bvid = null,
                     liveRoom = null,
                     liveTitle = "",
-                    local = entry,
+                    localPlaylist = entries,
+                    queueIndex = entries.indexOfFirst { it.bvid == dest.bvid && it.cid == dest.cid }.coerceAtLeast(0),
                     onBack = onPop,
                     onSpace = { onPush(Dest.Space(it)) },
                     playbackHistory = playbackHistory,
-                    onPlaybackStarted = { onPlaybackStarted(dest.copy(cid = entry.cid)) },
-                    onOpenOriginal = { position ->
+                    onLocalStarted = { onPlaybackStarted(dest.copy(bvid = it.bvid, cid = it.cid)) },
+                    onOpenOriginal = { entry, position ->
                         onPush(
                             Dest.Play(
                                 bvid = entry.bvid,

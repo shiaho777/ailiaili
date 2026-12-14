@@ -1,24 +1,21 @@
 package app.ailiaili.feature.player
 
+import app.ailiaili.core.model.QUEUE_COUNTDOWN_SECONDS
+import androidx.compose.foundation.lazy.rememberLazyListState
 import app.ailiaili.core.designsystem.CommentComposer
 import app.ailiaili.core.designsystem.rememberCommentComposerFocus
 import androidx.compose.ui.backhandler.BackHandler
 import androidx.compose.foundation.layout.widthIn
-import app.ailiaili.core.designsystem.AliStageSheet
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.FlowRowOverflow
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -33,6 +30,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -42,65 +40,71 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import app.ailiaili.core.model.Quality
+import app.ailiaili.core.designsystem.AliStageMenuOption
+import androidx.compose.material.icons.rounded.AspectRatio
+import androidx.compose.material.icons.rounded.CameraAlt
+import androidx.compose.material.icons.rounded.Headphones
+import androidx.compose.material.icons.rounded.HighQuality
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
+import androidx.compose.material.icons.rounded.Repeat
+import androidx.compose.material.icons.rounded.Speed
+import androidx.compose.material.icons.rounded.Subtitles
+import androidx.compose.material.icons.rounded.Timer
+import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.Videocam
 import androidx.compose.material.icons.automirrored.filled.Comment
-import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.CenterFocusStrong
-import androidx.compose.material.icons.filled.ClosedCaption
-import androidx.compose.material.icons.filled.ClosedCaptionOff
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Download
-import androidx.compose.material.icons.filled.ContentCopy
-import androidx.compose.material.icons.filled.FastForward
-import androidx.compose.material.icons.filled.FastRewind
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.MonetizationOn
 import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.Link
-import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PictureInPictureAlt
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.material.icons.filled.Replay
+import androidx.compose.material.icons.filled.SkipNext
+import app.ailiaili.core.designsystem.AliStageTabs
+import app.ailiaili.core.designsystem.AliTabContent
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import app.ailiaili.core.model.formatClock
 import androidx.compose.material.icons.filled.Schedule
-import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.automirrored.filled.Reply
 import androidx.compose.material.icons.filled.ThumbDown
 import androidx.compose.material.icons.filled.ThumbUp
 import androidx.compose.material.icons.filled.Visibility
 import app.ailiaili.core.designsystem.AliStageDialog
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Checkbox
-import app.ailiaili.core.designsystem.AliStageMenu
-import app.ailiaili.core.designsystem.AliStageMenuOption
-import androidx.compose.material3.DropdownMenuItem
+import app.ailiaili.core.designsystem.AliStageSheet
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
 import app.ailiaili.core.designsystem.AliColors
+import androidx.compose.material3.FilledTonalButton
 import app.ailiaili.core.designsystem.AliStageIconButton
 import app.ailiaili.core.designsystem.AliStagePanel
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsDraggedAsState
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import app.ailiaili.core.designsystem.AliMaterial
 import app.ailiaili.core.designsystem.BiliFilterChip
 import app.ailiaili.core.designsystem.DanmakuAppearanceControls
 import app.ailiaili.core.designsystem.aliMaterial
-import app.ailiaili.core.designsystem.aliPlaybackAccent
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -131,13 +135,11 @@ import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.input.pointer.PointerInputChange
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.layout.LayoutBoundsHolder
-import androidx.compose.ui.layout.layoutBounds
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -152,21 +154,28 @@ import app.ailiaili.core.data.readCachedPlayback
 import androidx.compose.runtime.produceState
 import app.ailiaili.core.data.HistorySync
 import app.ailiaili.core.data.ResumePlayback
+import app.ailiaili.core.data.TimeNote
+import app.ailiaili.core.designsystem.TimeNoteEditor
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.BookmarkAdd
 import app.ailiaili.core.data.canControlBrightness
 import app.ailiaili.core.data.isDesktopHost
 import app.ailiaili.core.data.openUrl
+import app.ailiaili.core.designsystem.rememberExternalLinkOpener
 import app.ailiaili.core.data.setFullscreen
-import app.ailiaili.core.designsystem.BiliActionItem
-import app.ailiaili.core.designsystem.BiliAssistChip
-import app.ailiaili.core.designsystem.BiliAutoPaginationFooter
 import app.ailiaili.core.designsystem.BiliEmptyState
-import app.ailiaili.core.designsystem.LinkifiedText
-import app.ailiaili.core.designsystem.BiliErrorState
 import app.ailiaili.core.designsystem.BiliLoadingState
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.layout.offset
 import androidx.compose.material3.CircularProgressIndicator
+import app.ailiaili.core.designsystem.AliSpring
+import app.ailiaili.core.designsystem.aliSpring
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material.icons.filled.Close
@@ -180,18 +189,12 @@ import app.ailiaili.core.designsystem.ContentFilter
 import app.ailiaili.core.designsystem.LocalWheelSpeed
 import app.ailiaili.core.designsystem.MetaRow
 import app.ailiaili.core.designsystem.MetaSpec
-import app.ailiaili.core.designsystem.MetricChip
-import app.ailiaili.core.designsystem.MetricChipSize
-import app.ailiaili.core.designsystem.MetricFlow
-import app.ailiaili.core.designsystem.MetricSpec
 import app.ailiaili.core.designsystem.MetricTone
-import app.ailiaili.core.designsystem.metricToneColor
 import app.ailiaili.core.designsystem.rememberCommentDeletion
 import app.ailiaili.core.designsystem.desktopShortcut
 import app.ailiaili.core.model.DesktopShortcut
 import app.ailiaili.core.model.shortcutLabel
 import app.ailiaili.core.designsystem.smoothWheelScroll
-import app.ailiaili.core.designsystem.visibleComments
 import app.ailiaili.core.network.CdnPicker
 import app.ailiaili.core.player.BufferMediaKind
 import app.ailiaili.core.player.BufferPolicy
@@ -200,14 +203,12 @@ import app.ailiaili.core.data.shareText
 import app.ailiaili.core.data.windowBrightness
 import app.ailiaili.core.designsystem.BiliContentTabs
 import app.ailiaili.core.designsystem.BiliSectionTitle
-import app.ailiaili.core.designsystem.VideoListRow
 import app.ailiaili.core.designsystem.LocalWindowForm
+import app.ailiaili.core.designsystem.LocalWindowSize
 import app.ailiaili.core.model.CacheEntry
 import app.ailiaili.core.model.Comment
 import app.ailiaili.core.model.toggleReaction
-import app.ailiaili.core.model.updateReaction
 import app.ailiaili.core.model.Danmaku
-import app.ailiaili.core.model.FavFolder
 import app.ailiaili.core.model.PlayInfo
 import app.ailiaili.core.model.SponsorCategories
 import app.ailiaili.core.model.SponsorSegment
@@ -220,7 +221,6 @@ import app.ailiaili.core.model.ViewChapter
 import app.ailiaili.core.model.epochMs
 import app.ailiaili.core.model.ioDispatcher
 import app.ailiaili.core.model.formatCount
-import app.ailiaili.core.model.formatDay
 import app.ailiaili.core.model.qnLabel
 import app.ailiaili.core.model.LivePlayInfo
 import app.ailiaili.core.network.LiveDanmaku
@@ -244,7 +244,7 @@ import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import kotlinx.coroutines.CoroutineScope
-
+import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
@@ -256,12 +256,33 @@ import kotlin.math.roundToInt
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
 
+private data class SeekNotice(val message: String, val action: String, val position: Long)
+
 private data class SeekRequest(val mediaTag: String, val positionMs: Long, val started: TimeSource.Monotonic.ValueTimeMark)
 
 private data class PlaybackRefetch(val bvid: String, val cid: Long, val positionMs: Long, val forceDash: Boolean = false)
 
-private const val ChromeHideDelayMs = 3500L
-private val speeds = listOf(0.25f, 0.5f, 0.75f, 1f, 1.25f, 1.5f, 1.75f, 2f, 2.5f, 3f, 4f)
+@Composable
+internal fun PlayerChromeAutoHide(
+    active: Boolean,
+    desktop: Boolean,
+    idleMs: () -> Long,
+    onHide: () -> Unit,
+) {
+    val idle by rememberUpdatedState(idleMs)
+    val hide by rememberUpdatedState(onHide)
+    LaunchedEffect(active, desktop) {
+        if (!active) return@LaunchedEffect
+        val timeout = if (desktop) 1200L else 3500L
+        var wait = timeout
+        do {
+            delay(wait)
+            wait = timeout - idle()
+        } while (wait > 0)
+        hide()
+    }
+}
+
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -269,7 +290,7 @@ fun PlayerRoute(
     bvid: String?,
     liveRoom: Long?,
     liveTitle: String,
-    local: CacheEntry?,
+    localPlaylist: List<CacheEntry> = emptyList(),
     onBack: () -> Unit,
     onSpace: (Long) -> Unit,
     seedCid: Long = 0,
@@ -291,16 +312,26 @@ fun PlayerRoute(
     /** 列表「播放全部」带入的顺序连播队列。 */
     queue: List<app.ailiaili.core.model.QueueItem> = emptyList(),
     queueIndex: Int = 0,
+    stopAfterQueue: Boolean = false,
     startAtMs: Long? = null,
     startPage: Int? = null,
     onOpenVideo: (VideoItem) -> Unit = {},
     onTag: (String) -> Unit = {},
     onOpenCommentDetail: (aid: Long, comment: Comment) -> Unit = { _, _ -> },
     onOpenDownloads: () -> Unit = {},
-    onOpenOriginal: ((Long) -> Unit)? = null,
+    onOpenOriginal: ((CacheEntry, Long) -> Unit)? = null,
+    onLocalStarted: (CacheEntry) -> Unit = {},
     playbackHistory: PlayerHistoryControls? = null,
     onPlaybackStarted: (PlayedVideo?) -> Unit = {},
 ) {
+    val playQueue = remember {
+        if (localPlaylist.isEmpty()) queue else localPlaylist.map {
+            app.ailiaili.core.model.QueueItem(it.bvid, it.cid, it.title, it.cover, durationSec = (it.durationMs / 1000).toInt())
+        }
+    }
+    var curQueueIndex by remember { mutableIntStateOf(queueIndex.coerceIn(0, (playQueue.size - 1).coerceAtLeast(0))) }
+    val local = localPlaylist.getOrNull(curQueueIndex)
+    val recordLocal by rememberUpdatedState(onLocalStarted)
     val haptic = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
     val engine = remember {
@@ -314,6 +345,8 @@ fun PlayerRoute(
         onBack()
     }
     var detail by remember { mutableStateOf<VideoDetail?>(null) }
+    val openVideoPage = rememberExternalLinkOpener("分享视频", detail?.bvid)
+    val openCommentLink = rememberExternalLinkOpener("视频评论", detail?.bvid)
     var page by remember { mutableStateOf<VideoPage?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     var toast by remember { mutableStateOf<String?>(null) }
@@ -325,7 +358,7 @@ fun PlayerRoute(
         val visit = pendingPlaybackVisit ?: return
         if (!engine.isPlaying || visit.tag != engine.mediaTag) return
         pendingPlaybackVisit = null
-        recordPlayback(visit.video)
+        if (visit.local != null) recordLocal(visit.local) else recordPlayback(visit.video)
     }
     // 引擎实际起播的媒体身份。进度只写给这套身份，且要 engine.mediaTag 仍一致：
     // 换片瞬间 detail/page 已切新片而引擎还在播旧片，不能拿 detail 当进度归属。
@@ -343,37 +376,47 @@ fun PlayerRoute(
     var avatarPreview by remember { mutableStateOf<String?>(null) }
     var commentImagePreview by remember { mutableStateOf<Triple<List<String>, Int, String>?>(null) }
     var danmaku by remember { mutableStateOf<List<Danmaku>>(emptyList()) }
-    var comments by remember { mutableStateOf<List<Comment>>(emptyList()) }
-    var nextCommentCursor by remember { mutableStateOf<Int?>(null) }
-    var commentRequestId by remember { mutableIntStateOf(0) }
-    var failedCommentCursor by remember { mutableIntStateOf(0) }
-    var commentTotal by remember { mutableIntStateOf(0) }
-    var commentMode by remember { mutableIntStateOf(3) }
-    // 只看 UP 主：本地过滤已加载评论（接口 up 标记），不改变排序与分页。
-    var onlyUpComments by remember { mutableStateOf(false) }
-    var commentLoading by remember { mutableStateOf(false) }
-    var commentError by remember { mutableStateOf<String?>(null) }
-    var replyExtra by remember { mutableStateOf<Map<Long, List<Comment>>>(emptyMap()) }
-    var nextReplyPages by remember { mutableStateOf<Map<Long, Int?>>(emptyMap()) }
     var related by remember { mutableStateOf<List<VideoItem>>(emptyList()) }
-    var tags by remember { mutableStateOf<List<String>>(emptyList()) }
-    var onlineText by remember { mutableStateOf<String?>(null) }
+    var relatedRetry by remember { mutableIntStateOf(0) }
+    var relatedLoading by remember { mutableStateOf(false) }
+    var relatedError by remember { mutableStateOf(false) }
+    var tags by remember(detail?.bvid) { mutableStateOf<List<String>>(emptyList()) }
+    var onlineText by remember(detail?.bvid, detail?.cid) { mutableStateOf<String?>(null) }
     var panel by remember { mutableStateOf("intro") }
-    var descOpen by remember { mutableStateOf(false) }
-    var descReady by remember { mutableStateOf(false) }
+    var descOpen by remember(detail?.bvid) { mutableStateOf(false) }
+    var descReady by remember(detail?.bvid) { mutableStateOf(false) }
+    var descFailed by remember(detail?.bvid) { mutableStateOf(false) }
+    var descRetry by remember { mutableIntStateOf(0) }
+    LaunchedEffect(detail?.bvid, descRetry) {
+        val id = detail?.bvid ?: return@LaunchedEffect
+        descFailed = false
+        descReady = !detail?.desc.isNullOrBlank()
+        AppGraph.repo.description(id).onSuccess { text ->
+            if (text.isNotBlank() && detail?.bvid == id) detail = detail?.copy(desc = text)
+        }.onFailure { descFailed = detail?.desc.isNullOrBlank() }
+        descReady = true
+    }
+    LaunchedEffect(detail?.bvid) {
+        val id = detail?.bvid ?: return@LaunchedEffect
+        AppGraph.repo.tags(id).onSuccess { tags = it }
+    }
+    LaunchedEffect(detail?.bvid, detail?.cid) {
+        val source = detail ?: return@LaunchedEffect
+        if (source.cid > 0) AppGraph.repo.online(source.bvid, source.cid).onSuccess { onlineText = it }
+    }
     var chrome by remember { mutableStateOf(true) }
     var topControlFocused by remember { mutableStateOf(false) }
     var bottomControlFocused by remember { mutableStateOf(false) }
     val keyboardMode = LocalInputModeManager.current.inputMode == InputMode.Keyboard
-    var pointerOverChrome by remember { mutableStateOf(false) }
+    var pointerAtTop by remember { mutableStateOf(false) }
     val pointerClock = remember { TimeSource.Monotonic.markNow() }
-    var lastPointerMotion by remember { mutableLongStateOf(-ChromeHideDelayMs) }
+    var lastPointerMotion by remember { mutableLongStateOf(0L) }
     var hint by remember { mutableStateOf<String?>(null) }
-    var ended by remember { mutableStateOf(false) }
+    val endedState = remember { mutableStateOf(false) }
+    var ended by endedState
     val settings by AppGraph.repo.settings.collectAsState()
     val keyboardSeekMs = (settings.seekStepSeconds.takeIf { it > 0 } ?: 5) * 1000L
     val gestureSeekSeconds = settings.seekStepSeconds.takeIf { it > 0 } ?: 10
-    val reducedMotion = false
     val clipboard = LocalClipboardManager.current
     val volumePercent = playerVolumePercent(settings.playerVolume)
     val volumeInteraction = remember { MutableInteractionSource() }
@@ -410,7 +453,10 @@ fun PlayerRoute(
     }
     DisposableEffect(Unit) { onDispose { AppGraph.settings.flushPlayerVolume() } }
     var volumeMenuOpen by remember { mutableStateOf(false) }
-    var undoAt by remember { mutableLongStateOf(-1L) }
+    var seekNotice by remember { mutableStateOf<SeekNotice?>(null) }
+    fun showResume(position: Long) {
+        seekNotice = SeekNotice("已续播至 ${formatClock(position)}", "从头播放", 0L)
+    }
     val skippedState = remember { mutableStateOf(setOf<Double>()) }
     var skippedStarts by skippedState
     var baseSpeed by remember { mutableFloatStateOf(settings.playbackSpeed.coerceIn(0.25f, 4f)) }
@@ -418,58 +464,91 @@ fun PlayerRoute(
     var chapters by remember { mutableStateOf<List<ViewChapter>>(emptyList()) }
     var chaptersOpen by remember { mutableStateOf(false) }
     var shot by remember { mutableStateOf<VideoShot?>(null) }
-    // 播放/暂停的中央图标浮现：淡入放大后自动淡出，纯视觉反馈不打断手势。
-    var playFlash by remember { mutableStateOf<FlashKind?>(null) }
-    var playFlashTick by remember { mutableIntStateOf(0) }
-    // 双击左右区的 ±10 秒反馈：-1 左 / 1 右，与中央浮现共用一套动画。
-    var seekFlashSide by remember { mutableIntStateOf(0) }
-    LaunchedEffect(reducedMotion, playFlashTick) {
-        if (reducedMotion) {
-            playFlash = null
-            seekFlashSide = 0
-        }
+    var feedback by remember(startedTag) { mutableStateOf<PlaybackCue?>(null) }
+    var feedbackTick by remember { mutableIntStateOf(0) }
+    fun showFeedback(cue: PlaybackCue) {
+        feedback = cue
+        feedbackTick++
     }
     var subtitleTracks by remember { mutableStateOf<List<app.ailiaili.core.model.SubtitleTrack>>(emptyList()) }
     var subtitleCues by remember { mutableStateOf<List<app.ailiaili.core.model.SubtitleCue>>(emptyList()) }
     var subtitleLan by remember { mutableStateOf("") }
     var subtitleOpen by remember { mutableStateOf(false) }
-    val cachedPlayback by produceState(CachedPlayback(), local?.videoPath) {
-        value = if (local == null) CachedPlayback() else withContext(ioDispatcher) { readCachedPlayback(local) }
+    var transcriptOpen by remember { mutableStateOf(false) }
+    val cachedPlayback by key(local?.videoPath) {
+        produceState(CachedPlayback()) {
+            if (local != null) value = withContext(ioDispatcher) { readCachedPlayback(local) }
+        }
     }
     val subtitleChoices = if (local == null) subtitleTracks else cachedPlayback.subtitles.map { it.track }
     val selectedCachedSubtitle = cachedPlayback.subtitles.firstOrNull { it.track.lan == settings.subtitleLan }
         ?: cachedPlayback.subtitles.firstOrNull { it.track.lan.startsWith("zh") }
         ?: cachedPlayback.subtitles.firstOrNull()
-    var followed by remember { mutableStateOf(false) }
-    var liked by remember { mutableStateOf(false) }
-    var coined by remember { mutableStateOf(false) }
-    var coinOpen by remember { mutableStateOf(false) }
-    var myCoins by remember { mutableStateOf<Double?>(null) }
-    var favored by remember { mutableStateOf(false) }
     val laterSession by AppGraph.repo.session.collectAsState()
+    val personal = remember(laterSession.accountKey) { AppGraph.library(laterSession.accountKey) }
+    var editingNote by remember(personal) { mutableStateOf<TimeNote?>(null) }
     val laterAid = detail?.aid ?: 0L
+    val ownerId = detail?.let { source -> source.ownerMid.takeIf { it > 0 } ?: seedOwnerMid.takeIf { source.bvid == bvid } } ?: 0L
+    var followed by remember(ownerId, personal) { mutableStateOf(false) }
+    var followBusy by remember(ownerId, personal) { mutableStateOf(false) }
+    var fans by remember(ownerId) { mutableStateOf<Long?>(null) }
+    var liked by remember(laterAid, personal) { mutableStateOf(false) }
+    var coined by remember(laterAid, personal) { mutableStateOf(detail?.coined == true) }
+    var supportOpen by remember(laterAid, personal) { mutableStateOf<SupportMode?>(null) }
+    var supportBusy by remember(laterAid, personal) { mutableStateOf(false) }
+    var favored by remember(laterAid, personal) { mutableStateOf(false) }
     val inLater = laterAid in app.ailiaili.core.designsystem.LocalWatchLaterAids.current
     var changingLater by remember(laterAid, laterSession.accountKey) { mutableStateOf(false) }
     LaunchedEffect(laterAid, laterSession.accountKey) {
         if (laterAid > 0 && laterSession.loggedIn) AppGraph.repo.inWatchLater(laterAid)
     }
-    var favOpen by remember { mutableStateOf(false) }
-    var createFolderOpen by remember { mutableStateOf(false) }
-    var favDraft by remember { mutableStateOf<List<FavFolder>>(emptyList()) }
-    var favSaved by remember { mutableStateOf(setOf<Long>()) }
-    var replyRoot by remember { mutableLongStateOf(0L) }
-    var replyTarget by remember { mutableStateOf<Comment?>(null) }
-    val commentDeletion = rememberCommentDeletion(detail?.aid ?: 0L)
-    val deletedCommentIds = commentDeletion?.deletedIds.orEmpty()
-    val remainingComments = remember(comments, deletedCommentIds) { commentDeletion.visibleComments(comments) }
-    val remainingCommentTotal = (commentTotal - (comments.size - remainingComments.size)).coerceAtLeast(0)
-    LaunchedEffect(deletedCommentIds) {
-        if (replyRoot in deletedCommentIds || replyTarget?.rpid in deletedCommentIds) {
-            replyRoot = 0L
-            replyTarget = null
+    var favBusy by remember(laterAid, personal) { mutableStateOf(false) }
+    var favOpen by remember(laterAid, personal) { mutableStateOf(false) }
+    var supportError by remember(laterAid, personal) { mutableStateOf<String?>(null) }
+    LaunchedEffect(ownerId) {
+        if (ownerId > 0) AppGraph.repo.relationStat(ownerId).onSuccess { fans = it.second }
+    }
+    LaunchedEffect(ownerId, personal) {
+        if (ownerId > 0 && laterSession.loggedIn && ownerId != laterSession.dedeUserId?.toLongOrNull()) {
+            followBusy = true
+            AppGraph.repo.relation(ownerId).onSuccess { followed = it }
+            followBusy = false
         }
     }
-    var reacting by remember { mutableStateOf(setOf<Long>()) }
+    LaunchedEffect(laterAid, personal) {
+        if (laterAid <= 0 || !laterSession.loggedIn) return@LaunchedEffect
+        launch {
+            supportBusy = true
+            AppGraph.repo.hasLiked(laterAid).onSuccess { liked = it }
+            supportBusy = false
+        }
+        launch {
+            favBusy = true
+            AppGraph.repo.videoFavFolders(laterAid).onSuccess { folders ->
+                favored = folders.any { it.favored }
+            }
+            favBusy = false
+        }
+    }
+    val commentAid = detail?.aid ?: 0L
+    val discussion = key(commentAid, laterSession.accountKey) {
+        val discussionScope = rememberCoroutineScope()
+        remember {
+            PlayerDiscussion(discussionScope,
+                comments = { mode, cursor -> AppGraph.repo.comments(commentAid, cursor, mode) },
+                replies = { root, number -> AppGraph.repo.replies(commentAid, root, number) },
+            )
+        }
+    }
+    val browser = remember(detail?.bvid) { RelatedBrowser() }
+    val commentDeletion = rememberCommentDeletion(commentAid)
+    val deletedCommentIds = commentDeletion?.deletedIds.orEmpty()
+    val remainingCommentTotal = ((discussion.feed.total.takeIf { it > 0 }?.toLong() ?: detail?.replyCount ?: 0L)
+        - discussion.feed.items.count { it.rpid in deletedCommentIds }).coerceAtLeast(0L)
+    LaunchedEffect(discussion, deletedCommentIds) {
+        if (discussion.threadId in deletedCommentIds) discussion.back()
+        if (discussion.replyRoot in deletedCommentIds || discussion.target?.rpid in deletedCommentIds) discussion.select()
+    }
     val playingState = remember { mutableStateOf(false) }
     var playing by playingState
     var buffering by remember { mutableStateOf(false) }
@@ -477,6 +556,7 @@ fun PlayerRoute(
     var seekGraceUntil by remember { mutableLongStateOf(0L) }
     var singleStreamSeek by remember { mutableStateOf<SeekRequest?>(null) }
     fun seekTo(ms: Long) {
+        seekNotice = null
         val target = if (isDesktopHost()) playbackSeekTarget(ms, engine.duration) else ms
         seekGraceUntil = epochMs() + 1_800
         if (isDesktopHost() && local == null && liveRoom == null && info?.audioUrl == null && engine.mediaTag.isNotBlank()) {
@@ -494,7 +574,6 @@ fun PlayerRoute(
     var speedOpen by remember { mutableStateOf(false) }
     var audioOpen by remember { mutableStateOf(false) }
     var speed by remember { mutableFloatStateOf(settings.playbackSpeed.coerceIn(0.25f, 4f)) }
-    var speedDraft by remember { mutableFloatStateOf(settings.playbackSpeed.coerceIn(0.25f, 4f)) }
     var heldSeekKey by remember { mutableStateOf<Key?>(null) }
     var heldSeekDelta by remember { mutableLongStateOf(0L) }
     var holdSeekJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
@@ -536,13 +615,15 @@ fun PlayerRoute(
     LaunchedEffect(fullscreen) {
         if (!fullscreen && controlsLocked) unlockControls()
     }
-    var commentsFullscreen by remember { mutableStateOf(false) }
+    var theater by remember { mutableStateOf(false) }
+    var stagePanel by remember { mutableStateOf<String?>(null) }
+    var jumpOrigin by remember { mutableStateOf<JumpOrigin?>(null) }
+    var seekReturn by remember { mutableStateOf<JumpOrigin?>(null) }
+    var findingInPanel by remember { mutableStateOf(false) }
     var scrubbing by remember { mutableStateOf(false) }
     var playbackOptionsOpen by remember { mutableStateOf(false) }
     var playbackInfoOpen by remember { mutableStateOf(false) }
     var danmakuSettingsOpen by remember { mutableStateOf(false) }
-    var draft by remember(detail?.aid) { mutableStateOf("") }
-    var sendingComment by remember(detail?.aid) { mutableStateOf(false) }
     val commentFocus = rememberCommentComposerFocus()
     // 弹幕发送：输入条开合、草稿、类型/颜色、在途标记。
     var dmBarOpen by remember { mutableStateOf(false) }
@@ -559,7 +640,7 @@ fun PlayerRoute(
         if (clearScreen) toggleClearScreen()
         else AppGraph.repo.updateSettings { it.copy(danmakuEnabled = !it.danmakuEnabled) }
     }
-    var dmDraft by remember { mutableStateOf("") }
+    var dmDraft by remember(bvid, page?.cid) { mutableStateOf("") }
     var dmMode by remember { mutableIntStateOf(1) }
     var dmColor by remember { mutableIntStateOf(0xFFFFFF) }
     var dmSending by remember { mutableStateOf(false) }
@@ -598,11 +679,9 @@ fun PlayerRoute(
     // 当前媒体的番剧集号（PGC 取流用）；换片时随 start 更新。
     var currentEpId by remember { mutableLongStateOf(seedEpId) }
     // 顺序连播队列：列表页带入；curQueueIndex 指向正在播的条目。
-    val playQueue = remember { queue }
-    var curQueueIndex by remember { mutableIntStateOf(queueIndex.coerceIn(0, (queue.size - 1).coerceAtLeast(0))) }
     var queuePanelOpen by remember { mutableStateOf(false) }
     var nextPlayback by remember { mutableStateOf<NextPlayback?>(null) }
-    var nextSeconds by remember { mutableIntStateOf(5) }
+    var nextSeconds by remember { mutableIntStateOf(QUEUE_COUNTDOWN_SECONDS) }
     var advanceNow by remember { mutableStateOf(false) }
     var relatedQueue by remember { mutableStateOf<List<VideoItem>?>(null) }
     var relatedIndex by remember { mutableIntStateOf(-1) }
@@ -617,7 +696,15 @@ fun PlayerRoute(
     val form = LocalWindowForm.current
     val desktop = isDesktopHost()
     val brightnessOk = canControlBrightness()
-    val splitPlayer = form.splitPlayer && !fullscreen
+    val expandedStage = fullscreen || theater
+    val splitPlayer = form.splitPlayer && !expandedStage
+    fun toggleTheater() {
+        dmBarOpen = false
+        theater = !theater
+        stagePanel = null
+        queuePanelOpen = false
+        chrome = true
+    }
     var detailsReady by remember { mutableStateOf(false) }
     var gesturesReady by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
@@ -628,7 +715,11 @@ fun PlayerRoute(
     }
     val focus = remember { FocusRequester() }
     var composing by remember { mutableStateOf(false) }
-    LaunchedEffect(miniPlayer) {
+    fun closeComposer() {
+        dmBarOpen = false
+        focus.requestFocus()
+    }
+    LaunchedEffect(miniPlayer, expandedStage, fullscreen) {
         if (!miniPlayer) runCatching { focus.requestFocus() }
     }
     val reportAid = rememberUpdatedState(detail?.aid ?: seedAid)
@@ -660,73 +751,86 @@ fun PlayerRoute(
         val savedPosition = if (finished && recent != null) maxOf(position, recent.durationMs) else position
         AppGraph.playbackMemory.write(id, cid, savedPosition, recent)
     }
+    fun currentVideo(aid: Long, account: String?) =
+        detail?.aid == aid && AppGraph.repo.session.value.accountKey == account
+
     fun toggleLike() {
-        val id = detail?.bvid ?: bvid
-        if (id.isNullOrBlank()) return
-        if (!AppGraph.repo.session.value.loggedIn) {
+        val source = detail ?: return
+        val account = laterSession.accountKey
+        if (!laterSession.loggedIn) {
             toast = "点赞需要先登录"
             return
         }
+        if (supportBusy || supportOpen != null) return
+        val next = !liked
+        supportBusy = true
         scope.launch {
-            val next = !liked
-            AppGraph.repo.like(id, next).onSuccess {
+            val result = AppGraph.repo.like(source.bvid, next)
+            supportBusy = false
+            if (!currentVideo(source.aid, account)) return@launch
+            result.onSuccess {
                 liked = next
-                detail = detail?.copy(
-                    likeCount = (detail?.likeCount ?: 0).let { count ->
-                        (count + if (next) 1 else -1).coerceAtLeast(0)
-                    },
-                )
+                detail = detail?.let { it.copy(likeCount = (it.likeCount + if (next) 1 else -1).coerceAtLeast(0)) }
                 haptic.performHapticFeedback(HapticFeedbackType.Confirm)
                 toast = if (next) "已点赞" else "已取消点赞"
             }.onFailure { toast = it.message ?: "点赞失败" }
         }
     }
 
-    /** 长按点赞：点赞 → 投币（2 枚）→ 收藏到默认收藏夹。逐项独立执行，失败不拖累其他项。 */
-    fun tripleCombo() {
-        val id = detail?.bvid ?: bvid
-        val aid = detail?.aid ?: seedAid
-        if (id.isNullOrBlank() || aid <= 0) return
-        if (!AppGraph.repo.session.value.loggedIn) {
-            toast = "一键三连需要先登录"
-            return
+    fun openSupport(mode: SupportMode) {
+        if (!laterSession.loggedIn) toast = "请先登录后再投币"
+        else if (laterAid <= 0) toast = "暂无稿件信息"
+        else if (!supportBusy && !favBusy) {
+            supportError = null
+            supportOpen = mode
         }
+        else toast = "正在同步互动状态，请稍后再试"
+    }
+
+    fun submitSupport(plan: SupportPlan) {
+        val source = detail ?: return
+        val account = laterSession.accountKey
+        if (supportBusy || supportOpen == null || !currentVideo(source.aid, account)) return
+        supportBusy = true
         scope.launch {
             val results = mutableListOf<String>()
-            if (!liked) {
-                AppGraph.repo.like(id, true).onSuccess {
-                    liked = true
-                    detail = detail?.copy(likeCount = (detail?.likeCount ?: 0) + 1)
-                    results += "点赞"
-                }.onFailure { results += "点赞失败" }
-            }
-            if (!coined) {
-                AppGraph.repo.coin(aid, id, 2).onSuccess {
-                    coined = true
-                    detail = detail?.copy(coinCount = (detail?.coinCount ?: 0) + 2, coined = true)
-                    myCoins = myCoins?.let { (it - 2).coerceAtLeast(0.0) }
-                    results += "投币"
-                }.onFailure { results += "投币失败" }
-            }
-            if (!favored) {
-                val folders = AppGraph.repo.videoFavFolders(aid).getOrNull().orEmpty()
-                val target = folders.firstOrNull { !it.privateFolder } ?: folders.firstOrNull()
-                if (target == null) {
-                    results += "没有可用收藏夹"
-                } else {
-                    AppGraph.repo.dealFavorite(aid, setOf(target.id), emptySet()).onSuccess {
-                        favored = true
-                        favSaved = favSaved + target.id
-                        detail = detail?.copy(favoriteCount = (detail?.favoriteCount ?: 0) + 1)
-                        results += "收藏"
-                    }.onFailure { results += "收藏失败" }
+            var failed = false
+            try {
+                if (plan.like) {
+                    val result = AppGraph.repo.like(source.bvid, true)
+                    if (!currentVideo(source.aid, account)) return@launch
+                    result.onSuccess {
+                        if (!liked) detail = detail?.let { it.copy(likeCount = it.likeCount + 1) }
+                        liked = true
+                        results += "已点赞"
+                    }.onFailure { failed = true; results += "点赞失败" }
                 }
-            }
-            haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-            toast = when {
-                results.isEmpty() -> "已赞过、投过、收藏过了"
-                results.all { !it.endsWith("失败") && it != "没有可用收藏夹" } -> "已${results.joinToString("、")}，三连完成"
-                else -> results.joinToString("，")
+                if (plan.coins > 0) {
+                    val result = AppGraph.repo.coin(source.aid, source.bvid, plan.coins)
+                    if (!currentVideo(source.aid, account)) return@launch
+                    result.onSuccess {
+                        coined = true
+                        detail = detail?.let { it.copy(coinCount = it.coinCount + plan.coins, coined = true) }
+                        results += "已投 ${plan.coins} 枚"
+                    }.onFailure { failed = true; results += it.message ?: "投币失败" }
+                }
+                plan.folder?.let { target ->
+                    val result = AppGraph.repo.dealFavorite(source.aid, setOf(target.id), emptySet())
+                    if (!currentVideo(source.aid, account)) return@launch
+                    result.onSuccess {
+                        if (!favored) detail = detail?.let { it.copy(favoriteCount = it.favoriteCount + 1) }
+                        favored = true
+                        results += "已收藏"
+                    }.onFailure { failed = true; results += "收藏失败" }
+                }
+                if (failed) supportError = results.joinToString("，")
+                else {
+                    supportOpen = null
+                    toast = results.joinToString("，")
+                    haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                }
+            } finally {
+                supportBusy = false
             }
         }
     }
@@ -804,10 +908,19 @@ fun PlayerRoute(
                 rememberProgress(engine.currentPosition, finished = true)
                 fireHistory(now = true)
                 val currentSettings = AppGraph.repo.settings.value
-                if (!currentSettings.autoPlayNext || sleepMinutes == 0 || liveRoom != null || local != null) return
+                if (!currentSettings.autoPlayNext || sleepMinutes == 0 || liveRoom != null || engine.isSeekPending) return
+                if (localPlaylist.isNotEmpty()) {
+                    val index = curQueueIndex + 1
+                    if (engine.mediaTag != startedTag || localPlaylist[curQueueIndex].cid != startedCid) return
+                    nextSeconds = QUEUE_COUNTDOWN_SECONDS
+                    advanceNow = false
+                    nextPlayback = playQueue.getOrNull(index)?.let { NextPlayback.Queue(index, it) }
+                    return
+                }
                 val current = detail ?: return
                 val partIndex = current.pages.indexOfFirst { it.cid == (page?.cid ?: current.cid) }
-                val nextPart = if (partIndex >= 0) current.pages.getOrNull(partIndex + 1) else null
+                val planned = playQueue.getOrNull(curQueueIndex)?.plannedStartMs != null
+                val nextPart = if (!planned && partIndex >= 0) current.pages.getOrNull(partIndex + 1) else null
                 val queueItem = playQueue.getOrNull(curQueueIndex + 1)
                 val episodeIndex = current.episodes.indexOfFirst { it.bvid == current.bvid }
                 val nextEpisode = if (episodeIndex >= 0) current.episodes.getOrNull(episodeIndex + 1) else null
@@ -821,11 +934,12 @@ fun PlayerRoute(
                 } else {
                     null
                 }
-                nextSeconds = 5
+                nextSeconds = QUEUE_COUNTDOWN_SECONDS
                 advanceNow = false
                 nextPlayback = when {
                     nextPart != null -> NextPlayback.Part(nextPart)
                     queueItem != null -> NextPlayback.Queue(curQueueIndex + 1, queueItem)
+                    stopAfterQueue -> null
                     nextEpisode != null -> NextPlayback.Collection(nextEpisode)
                     recommendedIndex != null -> NextPlayback.Related(recommendedIndex, relatedItems[recommendedIndex])
                     else -> null
@@ -860,7 +974,7 @@ fun PlayerRoute(
     }
 
     DisposableEffect(fullscreen) {
-        if (!fullscreen) commentsFullscreen = false
+        if (!fullscreen && !theater) stagePanel = null
         setFullscreen(fullscreen)
         onDispose { setFullscreen(false) }
     }
@@ -873,19 +987,78 @@ fun PlayerRoute(
         onDispose { if (pipOk) app.ailiaili.core.data.registerPipPlayback(null) }
     }
 
+    fun closeSidebarView(): Boolean {
+        val active = if (expandedStage) stagePanel else panel
+        if (active == "comments") return discussion.back()
+        if (active != "intro" || !browser.searching) return false
+        browser.closeSearch()
+        return true
+    }
+
     BackHandler {
         when {
             app.ailiaili.core.data.inPip() -> Unit
             miniPlayer -> miniPlayer = false
             controlsLocked -> unlockControls()
+            dmBarOpen -> closeComposer()
             queuePanelOpen -> queuePanelOpen = false
-            commentsFullscreen -> commentsFullscreen = false
+            closeSidebarView() -> Unit
+            stagePanel != null -> stagePanel = null
             fullscreen -> fullscreen = false
+            theater -> toggleTheater()
             else -> leavePlayer()
         }
     }
 
     fun playingCid(): Long = page?.cid?.takeIf { it > 0 } ?: detail?.cid ?: 0L
+
+    fun canSeekCurrent(): Boolean =
+        liveRoom == null && startedTag.isNotBlank() && engine.mediaTag == startedTag &&
+            (if (local != null) local.cid == startedCid && local.bvid == startedBvid
+            else startedCid == playingCid() && startedBvid == detail?.bvid)
+
+    fun openJump() {
+        if (!canSeekCurrent() || engine.duration <= 0 || engine.isSeekPending) {
+            toast = "请等画面就绪后再跳转"
+            return
+        }
+        nextPlayback = null
+        jumpOrigin = JumpOrigin(engine.currentPosition.coerceAtLeast(0), engine.duration, startedTag)
+    }
+
+    fun userSeek(position: Long, rememberOrigin: Boolean = true) {
+        if (!canSeekCurrent()) {
+            toast = "请等画面就绪后再跳转"
+            return
+        }
+        val from = engine.currentPosition.coerceAtLeast(0)
+        val target = playbackSeekTarget(position, engine.duration)
+        seekReturn = if (rememberOrigin && !ended && !engine.isSeekPending && kotlin.math.abs(target - from) >= 10000) {
+            JumpOrigin(from, engine.duration, startedTag)
+        } else null
+        if (seekReturn != null) {
+            lastPointerMotion = pointerClock.elapsedNow().inWholeMilliseconds
+            chrome = true
+        }
+        seekTo(target)
+        if (ended) {
+            nextPlayback = null
+            engine.play()
+            ended = false
+        }
+    }
+
+    fun markMoment(positionMs: Long? = null, line: String = "") {
+        val current = startedResume
+        if (current == null || current.video.bvid != detail?.bvid || current.video.cid != playingCid() ||
+            engine.mediaTag != startedTag || engine.isSeekPending || current.accountKey != laterSession.accountKey
+        ) {
+            toast = "请等画面就绪后再记录"
+            return
+        }
+        val position = positionMs ?: engine.currentPosition.coerceAtLeast(0L)
+        editingNote = TimeNote(current.copy(positionMs = position), line.take(500))
+    }
 
     fun sendDanmakuNow() {
         if (dmSending) return
@@ -908,7 +1081,9 @@ fun PlayerRoute(
         scope.launch {
             AppGraph.repo.sendDanmaku(aid, cid, text, posMs, mode, color)
                 .onSuccess {
+                    if (cid != playingCid()) return@onSuccess
                     dmDraft = ""
+                    if (dmBarOpen) closeComposer()
                     // 本地回显：时间取当前播放位置；若早于列表末尾则贴到末尾，
                     // 保证 Runtime 走追加路径不清屏（暂停时发送也能立刻看到）。
                     val sec = posMs / 1000.0
@@ -967,9 +1142,12 @@ fun PlayerRoute(
         forceDash: Boolean = false,
         epId: Long = currentEpId,
         requestAudioOnly: Boolean = listening,
+        changingQuality: Boolean = false,
     ) {
         // 换片复位重取流额度；同片重取流（seek>0 的错误恢复）保留计数防死循环。
         if (targetBvid != startedBvid || cid != startedCid) refetchRetries = 0
+        jumpOrigin = null
+        seekReturn = null
         singleStreamSeek = null
         currentEpId = epId
         val mediaKey = Triple(targetBvid, cid, epId)
@@ -983,14 +1161,17 @@ fun PlayerRoute(
         nextPlayback = null
         ended = false
         skippedStarts = emptySet()
-        undoAt = -1L
-        abA = -1L
-        abB = -1L
+        seekNotice = null
+        if (!changingQuality) {
+            abA = -1L
+            abB = -1L
+        }
         danmaku = emptyList()
         rawSegments = emptyList()
         chapters = emptyList()
         chaptersOpen = false
         shot = null
+        transcriptOpen = false
         subtitleTracks = emptyList()
         subtitleCues = emptyList()
         scope.launch {
@@ -1042,11 +1223,10 @@ fun PlayerRoute(
                 val durationMs = (durationSec * 1000L).takeIf { it > 0 } ?: got.durationMs
                 val remembered = if (seek == null) AppGraph.playbackMemory.read(targetBvid, cid) else 0L
                 val resume = playbackResumePosition(remembered, durationMs)
-                val startAt = seek?.let { playbackSeekTarget(it, durationMs) }
-                    ?: resume
+                val startAt = if (changingQuality) playbackSeekTarget(engine.currentPosition, durationMs)
+                    else seek?.let { playbackSeekTarget(it, durationMs) } ?: resume
                 if (resume > 0 && seek == null) {
-                    undoAt = 0L
-                    hint = "已回到上次看到的位置"
+                    showResume(resume)
                 }
                 val kind = if (got.audioUrl.isNullOrBlank()) {
                     BufferMediaKind.VodSingle
@@ -1067,7 +1247,11 @@ fun PlayerRoute(
                     "$targetBvid cid=$cid 请求画质=${settings.defaultQn} 实际=${got.actualQn} " +
                         "编码=${got.videoCodecs.ifBlank { "?" }} 音质=${got.audioQn} " +
                         "起播=${startAt}ms 听视频=$audioOnly"
-                val started = runCatching { engine.play(got, startAt, audioOnly = audioOnly) }
+                val keepPaused = changingQuality && !engine.isPlaying && !engine.isBuffering
+                val started = runCatching {
+                    engine.play(got, startAt, audioOnly = audioOnly)
+                    if (keepPaused) engine.pause()
+                }
                 ensureActive()
                 started
                     .onSuccess {
@@ -1091,6 +1275,7 @@ fun PlayerRoute(
                                 ),
                                 partLabel = video.pages.firstOrNull { it.cid == cid && video.pages.size > 1 }?.part.orEmpty(),
                                 episodeId = epId,
+                                accountKey = laterSession.accountKey,
                                 positionMs = 0,
                                 durationMs = durationMs,
                             )
@@ -1138,110 +1323,29 @@ fun PlayerRoute(
         )
     }
 
+    var selectionJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+
     fun openPart(next: VideoPage) {
         val current = detail ?: return
+        if (playingCid() == next.cid || current.pages.none { it.cid == next.cid }) return
+        selectionJob?.cancel()
+        rememberProgress(engine.currentPosition, finished = ended)
         page = next
         detail = current.copy(cid = next.cid)
         start(current.bvid, next.cid, durationSec = next.durationSec.takeIf { it > 0 } ?: current.durationSec)
     }
 
-    fun loadComments(aid: Long, mode: Int, cursor: Int = 0) {
-        if (aid <= 0) return
-        // 风控重试要等 30 秒，期间可能已换视频：结果落地前必须核对 aid，
-        // 否则旧片评论覆盖新片评论区。
-        if (detail?.aid != aid) return
-        val requestId = ++commentRequestId
-        if (cursor == 0) nextCommentCursor = null
-        commentLoading = true
-        commentError = null
-        scope.launch {
-            AppGraph.repo.comments(aid, cursor, mode).onSuccess { got ->
-                if (detail?.aid != aid || requestId != commentRequestId) return@onSuccess
-                val loaded = if (cursor == 0) got else got.appendTo(comments)
-                comments = loaded.items
-                nextCommentCursor = loaded.next
-                if (loaded.total > 0) commentTotal = loaded.total
-                commentError = null
-            }.onFailure { failure ->
-                if (detail?.aid != aid || requestId != commentRequestId) return@onFailure
-                val message = failure.message ?: "评论加载失败"
-                failedCommentCursor = cursor
-                commentError = message
-                val risk = message.contains("风控") || message.contains("-412") || message.contains("频繁")
-                if (risk) {
-                    commentError = "$message（30 秒后自动重试）"
-                    scope.launch {
-                        delay(30_000)
-                        if (detail?.aid == aid && requestId == commentRequestId) loadComments(aid, mode, cursor)
-                    }
-                }
-            }
-            if (detail?.aid == aid && requestId == commentRequestId) commentLoading = false
-        }
-    }
-
     fun applyDetail(d: VideoDetail, epId: Long = seedEpId, seek: Long? = null) {
         nextPlayback = null
         detail = d
-        commentsFullscreen = false
-        panel = "intro"
-        descOpen = false
-        descReady = d.desc.isNotBlank()
-        replyExtra = emptyMap()
-        nextReplyPages = emptyMap()
-        replyTarget = null
-        replyRoot = 0L
-        liked = false
-        coined = d.coined
-        favored = false
-        favOpen = false
-        createFolderOpen = false
-        onlineText = null
-        comments = emptyList()
-        commentTotal = d.replyCount.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
-        commentError = null
+        stagePanel = null
+        if (panel != "season" || d.episodes.size < 2) panel = "intro"
+        cacheOpen = false
         page = d.pages.firstOrNull { it.cid == d.cid } ?: d.pages.firstOrNull()
         val cid = page?.cid ?: d.cid
         if (cid > 0) start(d.bvid, cid, seek = seek, durationSec = page?.durationSec?.takeIf { it > 0 } ?: d.durationSec, epId = epId)
         else error = "没有可播放的分P"
-        if (d.aid > 0) loadComments(d.aid, commentMode)
-        scope.launch {
-            AppGraph.repo.description(d.bvid)
-                .onSuccess { text ->
-                    if (detail?.bvid != d.bvid) return@onSuccess
-                    if (text.isNotBlank()) detail = detail?.copy(desc = text)
-                    descReady = true
-                }
-                .onFailure { if (detail?.bvid == d.bvid) descReady = true }
-        }
         related = emptyList()
-        scope.launch { AppGraph.repo.tags(d.bvid).onSuccess { if (detail?.bvid == d.bvid) tags = it } }
-        if (cid > 0) {
-            scope.launch {
-                AppGraph.repo.online(d.bvid, cid).onSuccess { if (detail?.bvid == d.bvid) onlineText = it }
-            }
-        }
-        if (AppGraph.repo.session.value.loggedIn) {
-            val mine = AppGraph.repo.session.value.dedeUserId?.toLongOrNull()
-            if (d.ownerMid > 0 && d.ownerMid != mine) {
-                scope.launch { followed = AppGraph.repo.relation(d.ownerMid).getOrDefault(false) }
-            }
-            if (d.aid > 0) {
-                scope.launch {
-                    AppGraph.repo.hasLiked(d.aid).onSuccess { if (detail?.bvid == d.bvid) liked = it }
-                }
-                scope.launch {
-                    AppGraph.repo.videoFavFolders(d.aid).onSuccess { folders ->
-                        if (detail?.bvid == d.bvid) favored = folders.any { it.favored }
-                    }
-                }
-            }
-        }
-    }
-
-    fun applyCommentReaction(source: Comment) {
-        comments = comments.updateReaction(source)
-        replyExtra = replyExtra.mapValues { (_, items) -> items.updateReaction(source) }
     }
 
     fun reactComment(target: Comment, like: Boolean) {
@@ -1250,11 +1354,10 @@ fun PlayerRoute(
             toast = if (like) "请先登录后再点赞" else "请先登录后再点踩"
             return
         }
-        if (aid <= 0 || target.rpid <= 0 || target.rpid in reacting) return
+        if (aid <= 0 || target.rpid <= 0 || !discussion.reacting.add(target.rpid)) return
         val updated = target.toggleReaction(like)
         val turningOn = if (like) updated.liked else updated.disliked
-        reacting = reacting + target.rpid
-        applyCommentReaction(updated)
+        discussion.react(updated)
         scope.launch {
             val result = if (like) {
                 AppGraph.repo.commentLike(aid, target.rpid, turningOn)
@@ -1263,36 +1366,20 @@ fun PlayerRoute(
             }
             result.onFailure {
                 if (detail?.aid == aid) {
-                    applyCommentReaction(target)
+                    discussion.react(target)
                     toast = it.message ?: "操作失败"
                 }
             }
-            reacting = reacting - target.rpid
+            discussion.reacting.remove(target.rpid)
         }
     }
-
-    fun giveCoins(count: Int) {
-        val aid = detail?.aid ?: return
-        val id = bvid ?: return
-        coinOpen = false
-        scope.launch {
-            AppGraph.repo.coin(aid, id, count).onSuccess {
-                coined = true
-                detail = detail?.copy(coinCount = (detail?.coinCount ?: 0) + count, coined = true)
-                myCoins = myCoins?.let { (it - count).coerceAtLeast(0.0) }
-                haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                toast = "已投 $count 枚"
-            }.onFailure { toast = it.message ?: "投币失败" }
-        }
-    }
-
-    var selectionJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
 
     fun openEpisode(ep: app.ailiaili.core.model.Episode) {
         nextPlayback = null
         selectionJob?.cancel()
         selectionJob = scope.launch {
             val next = AppGraph.repo.video(ep.bvid).getOrNull()
+            if (!isActive) return@launch
             if (next != null) {
                 toast = null
                 applyDetail(next.copy(cid = ep.cid.takeIf { it > 0 } ?: next.cid), epId = 0)
@@ -1300,6 +1387,7 @@ fun PlayerRoute(
                 val cid = ep.cid.takeIf { it > 0 }
                     ?: AppGraph.repo.pages(ep.bvid).getOrNull()?.firstOrNull()?.cid
                     ?: 0L
+                if (!isActive) return@launch
                 if (cid <= 0) {
                     error = "这一集暂时打不开"
                 } else {
@@ -1327,12 +1415,31 @@ fun PlayerRoute(
     fun openQueueItem(item: app.ailiaili.core.model.QueueItem, index: Int? = null) {
         nextPlayback = null
         selectionJob?.cancel()
+        if (localPlaylist.isNotEmpty()) {
+            if (index == null || index !in localPlaylist.indices || index == curQueueIndex) return
+            rememberProgress(engine.currentPosition, finished = ended)
+            pendingPlaybackVisit = null
+            jumpOrigin = null
+            seekReturn = null
+            ended = false
+            error = null
+            abA = -1L
+            abB = -1L
+            seekNotice = null
+            transcriptOpen = false
+            chaptersOpen = false
+            subtitleOpen = false
+            curQueueIndex = index
+            return
+        }
         selectionJob = scope.launch {
             val next = AppGraph.repo.video(item.bvid).getOrNull()
             if (!isActive) return@launch
             if (next != null) {
                 if (index != null) curQueueIndex = index
-                applyDetail(next.copy(cid = item.cid.takeIf { it > 0 } ?: next.cid), epId = item.epId)
+                val target = item.cid.takeIf { it > 0 } ?: next.cid
+                val seek = item.plannedStartMs?.takeIf { next.pages.isEmpty() || next.pages.any { part -> part.cid == target } }
+                applyDetail(next.copy(cid = target), epId = item.epId, seek = seek)
             } else {
                 val cid = item.cid.takeIf { it > 0 }
                     ?: AppGraph.repo.pages(item.bvid).getOrNull()?.firstOrNull()?.cid
@@ -1355,23 +1462,28 @@ fun PlayerRoute(
                             pages = emptyList(),
                         ),
                         epId = item.epId,
+                        seek = item.plannedStartMs,
                     )
                 }
             }
         }
     }
 
-    LaunchedEffect(detail?.bvid, settings.showRelated, settings.autoPlayNext, settings.autoPlayRelated) {
+    LaunchedEffect(detail?.bvid, settings.showRelated, settings.autoPlayNext, settings.autoPlayRelated, relatedRetry) {
         val current = detail?.bvid ?: return@LaunchedEffect
         if (!settings.showRelated && !(settings.autoPlayNext && settings.autoPlayRelated && relatedQueue == null)) return@LaunchedEffect
+        relatedLoading = true
+        relatedError = false
         AppGraph.repo.related(current).onSuccess { videos ->
             if (detail?.bvid != current) return@onSuccess
-            related = videos
+            related = videos.filter { it.bvid.isNotBlank() && it.bvid != current }.distinctBy { it.stableKey }
             if (relatedQueue == null) {
-                relatedQueue = videos.filter { it.bvid.isNotBlank() && it.bvid != current && !it.isLive }
-                    .distinctBy { it.bvid }
+                relatedQueue = related.filterNot { it.isLive }
             }
+        }.onFailure {
+            if (detail?.bvid == current) relatedError = true
         }
+        if (detail?.bvid == current) relatedLoading = false
     }
 
     LaunchedEffect(nextPlayback, advanceNow, settings.autoPlayNext, settings.autoPlayRelated) {
@@ -1381,7 +1493,7 @@ fun PlayerRoute(
             return@LaunchedEffect
         }
         if (!advanceNow) {
-            for (seconds in 5 downTo 1) {
+            for (seconds in QUEUE_COUNTDOWN_SECONDS downTo 1) {
                 nextSeconds = seconds
                 delay(1_000)
             }
@@ -1425,12 +1537,7 @@ fun PlayerRoute(
             if (pages.size > 1) {
                 val curCid = page?.cid ?: d.cid
                 val idx = pages.indexOfFirst { it.cid == curCid }
-                val next = pages.getOrNull(idx + delta)
-                if (next != null) {
-                    page = next
-                    detail = d.copy(cid = next.cid)
-                    start(d.bvid, next.cid, durationSec = next.durationSec.takeIf { it > 0 } ?: d.durationSec)
-                }
+                if (idx >= 0) pages.getOrNull(idx + delta)?.let(::openPart)
                 return@setMediaKeyNav
             }
             val eps = d.episodes
@@ -1472,21 +1579,31 @@ fun PlayerRoute(
     LaunchedEffect(bvid, liveRoom, local?.videoPath, attempt) {
         if (liveRoom != null || local != null) listening = false
         coroutineScope {
-            val ready = launch(ioDispatcher) { engine.prepare() }
+            error = null
+            val ready = async(ioDispatcher) { runCatching { engine.prepare() } }
+            suspend fun awaitPlayer(): Boolean {
+                val failure = ready.await().exceptionOrNull() ?: return true
+                error = failure.message ?: "播放器初始化失败"
+                return false
+            }
             when {
                 local != null -> {
-                    ready.join()
+                    if (!awaitPlayer()) return@coroutineScope
                     // 离线续播：按 bvid+cid 读在线时记下的进度（下载时已存 cid）。
                     val remembered = if (local.cid > 0) AppGraph.playbackMemory.read(local.bvid, local.cid) else 0L
                     val startAt = playbackResumePosition(remembered, local.durationMs)
                     engine.setMediaInfo(local.title, "")
-                    engine.playFiles(local.videoPath, local.audioPath, startAt)
+                    runCatching { engine.playFiles(local.videoPath, local.audioPath, startAt) }.onFailure {
+                        ensureActive()
+                        error = it.message ?: "无法打开本地视频"
+                        return@coroutineScope
+                    }
                     startedBvid = local.bvid
                     startedCid = local.cid
                     startedTag = engine.mediaTag
-                    pendingPlaybackVisit = PendingPlaybackVisit(startedTag)
+                    pendingPlaybackVisit = PendingPlaybackVisit(startedTag, local = local)
                     recordStartedPlayback()
-                    if (startAt > 0) hint = "已回到上次看到的位置"
+                    if (startAt > 0) showResume(startAt)
                     if (local.durationMs <= 0 && remembered >= 5_000) {
                         val tag = startedTag
                         launch {
@@ -1497,7 +1614,7 @@ fun PlayerRoute(
                             val target = playbackResumePosition(remembered, duration)
                             if (target > 0 && engine.mediaTag == tag && engine.currentPosition < 5_000) {
                                 engine.seekTo(target)
-                                hint = "已回到上次看到的位置"
+                                showResume(target)
                             }
                         }
                     }
@@ -1518,7 +1635,7 @@ fun PlayerRoute(
                     val play = AppGraph.repo.livePlay(liveRoom)
                     danmaku = emptyList()
                     liveChat = emptyList()
-                    ready.join()
+                    if (!awaitPlayer()) return@coroutineScope
                     play.onSuccess { got ->
                         livePlayInfo = got
                         liveRetries = 0
@@ -1531,7 +1648,11 @@ fun PlayerRoute(
                             stallBoostMs = CdnPicker.stallBoostMs(got.url),
                         )
                         engine.setMediaInfo("直播 · 房间 $liveRoom", "")
-                        engine.playLive(got.url)
+                        runCatching { engine.playLive(got.url) }.onFailure {
+                            ensureActive()
+                            error = it.message ?: "无法打开直播"
+                            return@coroutineScope
+                        }
                         pendingPlaybackVisit = PendingPlaybackVisit(engine.mediaTag)
                         recordStartedPlayback()
                         scope.launch {
@@ -1546,12 +1667,10 @@ fun PlayerRoute(
                     }.onFailure { error = it.message }
                 }
                 !bvid.isNullOrBlank() -> {
-                    error = null
                     toast = null
                     info = null
                     danmaku = emptyList()
                     rawSegments = emptyList()
-                    descReady = false
                     val loaded = AppGraph.repo.video(bvid)
                     val resolved = loaded.getOrElse {
                         val pages = AppGraph.repo.pages(bvid).getOrNull().orEmpty()
@@ -1581,14 +1700,14 @@ fun PlayerRoute(
                             pubdate = seedPubdate,
                         )
                     }
-                    ready.join()
+                    if (!awaitPlayer()) return@coroutineScope
                     val chosen = resolved.pages.firstOrNull { it.page == startPage }
                         ?: resolved.pages.firstOrNull { it.cid == seedCid }
                     val cid = chosen?.cid ?: seedCid.takeIf { it > 0 && resolved.pages.isEmpty() } ?: resolved.cid
                     val initial = if (cid == resolved.cid) resolved else resolved.copy(cid = cid)
-                    applyDetail(initial, seek = startAtMs)
+                    applyDetail(initial, seek = startAtMs?.takeIf { seedCid <= 0 || seedCid == cid })
                 }
-                else -> ready.join()
+                else -> awaitPlayer()
             }
         }
     }
@@ -1603,6 +1722,12 @@ fun PlayerRoute(
         var reported = false
         while (info != null && error == null) {
             delay(500)
+            if (desktop && !scrubbing && !listening && engine.isBuffering && !engine.isSeekPending && engine.currentPosition == 0L) {
+                buffering = true
+                last = 0
+                still = 0
+                continue
+            }
             if (scrubbing || !engine.isPlaying || epochMs() < seekGraceUntil) {
                 last = engine.currentPosition
                 still = 0
@@ -1631,8 +1756,19 @@ fun PlayerRoute(
         buffering = false
     }
 
-    LaunchedEffect(hint) {
-        if (hint != null) {
+    val noticeInteraction = remember(seekNotice) { MutableInteractionSource() }
+    val noticeHovered by noticeInteraction.collectIsHoveredAsState()
+    val noticeFocused by noticeInteraction.collectIsFocusedAsState()
+    val noticePressed by noticeInteraction.collectIsPressedAsState()
+    val holdingNotice = noticeHovered || noticeFocused || noticePressed
+    LaunchedEffect(seekNotice, holdingNotice) {
+        if (seekNotice != null && !holdingNotice) {
+            delay(3500)
+            seekNotice = null
+        }
+    }
+    LaunchedEffect(hint, holdBoost) {
+        if (hint != null && !holdBoost) {
             delay(900)
             hint = null
         }
@@ -1640,20 +1776,15 @@ fun PlayerRoute(
 
     val menusOpen = qualityOpen || speedOpen || audioOpen || volumeMenuOpen ||
         dmBarOpen || subtitleOpen || sleepOpen || abOpen || chaptersOpen || playbackOptionsOpen ||
-        playbackInfoOpen || scaleOpen || danmakuSettingsOpen || cacheOpen || (queuePanelOpen && !form.splitPlayer)
-    val usingControls = scrubbing || volumeDragging || menusOpen ||
+        jumpOrigin != null || transcriptOpen || editingNote != null || playbackInfoOpen || scaleOpen || danmakuSettingsOpen || cacheOpen || (queuePanelOpen && !form.splitPlayer)
+    val usingControls = scrubbing || volumeDragging || holdingNotice || menusOpen ||
         (keyboardMode && (topControlFocused || bottomControlFocused))
-    LaunchedEffect(chrome, playing, controlsLocked, usingControls, pointerOverChrome) {
-        if (chrome && playing && !controlsLocked && !usingControls && !pointerOverChrome) {
-            var wait = ChromeHideDelayMs
-            do {
-                delay(wait)
-                val elapsed = pointerClock.elapsedNow().inWholeMilliseconds - lastPointerMotion
-                wait = (ChromeHideDelayMs - elapsed).coerceAtLeast(0L)
-            } while (wait > 0L)
-            chrome = false
-        }
-    }
+    PlayerChromeAutoHide(
+        active = chrome && playing && !controlsLocked && !usingControls,
+        desktop = desktop,
+        idleMs = { pointerClock.elapsedNow().inWholeMilliseconds - lastPointerMotion },
+        onHide = { chrome = false },
+    )
 
     val sponsorOn = rememberUpdatedState(settings.sponsorBlock)
     val sponsorRaw = rememberUpdatedState(rawSegments)
@@ -1681,9 +1812,8 @@ fun PlayerRoute(
                         }
                     if (hit != null) {
                         skippedState.value = seen + hit.startSec
-                        undoAt = pos
                         seekTo((hit.endSec * 1000).toLong())
-                        hint = "已跳过${SponsorCategories.label(hit.category)}"
+                        seekNotice = SeekNotice("已跳过${SponsorCategories.label(hit.category)}", "撤回", pos)
                     }
                 }
                 // A-B 循环：到 B 回 A。seek 宽限期内不判，避免落点确认时重复触发。
@@ -1767,9 +1897,25 @@ fun PlayerRoute(
     val title = local?.title ?: liveTitle.ifBlank { detail?.title?.ifBlank { null } ?: seedTitle.ifBlank { "播放" } }
     val cover = local?.cover ?: detail?.pic?.ifBlank { null } ?: seedCover
     val showPoster = cover.isNotBlank() && info == null && local == null && liveRoom == null
-    val scroll = rememberScrollState()
-    LaunchedEffect(panel, commentsFullscreen, detail?.bvid) { scroll.scrollTo(0) }
-    LaunchedEffect(bvid) { scroll.scrollTo(0) }
+    val videoKey = detail?.bvid ?: bvid
+    val summaryScroll = key(videoKey) { rememberScrollState() }
+    val introScroll = key(videoKey) { rememberScrollState() }
+    val episodeIndex = remember(detail?.episodes, videoKey) {
+        detail?.episodes?.indexOfFirst { it.bvid == videoKey } ?: -1
+    }
+    val episodeList = key(videoKey, episodeIndex) { rememberLazyListState(episodeIndex.coerceAtLeast(0)) }
+    val parts = detail?.pages.orEmpty()
+    val partIndex = remember(parts, playingCid()) { parts.indexOfFirst { it.cid == playingCid() } }
+    val partsList = key(videoKey) { rememberLazyListState((partIndex - 1).coerceAtLeast(0)) }
+    val hasParts = parts.size > 1
+    val hasCollection = (detail?.episodes?.size ?: 0) > 1
+    val selectionLabel = if (hasParts) "选集" else "合集"
+    val allNotes by personal.notes.collectAsState()
+    val currentNotes = remember(allNotes, startedBvid, startedCid, videoKey, playingCid()) {
+        if (local != null || liveRoom != null || startedBvid != videoKey || startedCid != playingCid()) emptyList()
+        else allNotes.filter { it.playback.video.bvid == startedBvid && it.playback.video.cid == startedCid }
+            .sortedBy { it.playback.positionMs }
+    }
     val stageRatio = run {
         val w = info?.width ?: 0
         val h = info?.height ?: 0
@@ -1778,6 +1924,8 @@ fun PlayerRoute(
     // 小窗里只留画面：控制栏/浮层全部收起，点按小窗由系统接管。
     val inPip = app.ailiaili.core.data.inPip()
     val showChrome = !controlsLocked && (chrome || !playing) && !inPip
+    val showCorners = showChrome && (!playing || topControlFocused && keyboardMode ||
+        !menusOpen && !scrubbing && (!desktop || pointerAtTop || keyboardMode))
     LaunchedEffect(listening) {
         while (listening) {
             listenBuffering = engine.isBuffering
@@ -1830,11 +1978,32 @@ fun PlayerRoute(
         }
     }
 
+    fun replay() {
+        nextPlayback = null
+        advanceNow = false
+        skippedStarts = emptySet()
+        seekReturn = null
+        hint = null
+        ended = false
+        seekTo(0)
+        if (!desktop) engine.play()
+    }
+
     fun togglePlayback() {
+        if (ended && liveRoom == null) {
+            replay()
+            return
+        }
         val willPlay = !engine.isPlaying
+        buffering = false
         if (willPlay) engine.play() else engine.pause()
-        playFlash = if (willPlay) FlashKind.Play else FlashKind.Pause
-        playFlashTick++
+        showFeedback(if (willPlay) PlaybackCue.Play else PlaybackCue.Pause)
+    }
+
+    fun toggleFullscreen() {
+        if (dmBarOpen) closeComposer()
+        fullscreen = !fullscreen
+        chrome = true
     }
 
     fun restoreMiniPlayer() {
@@ -1868,14 +2037,23 @@ fun PlayerRoute(
             unlockControls()
             return true
         }
-        if (composing && !miniPlayer) return false
+        if (findingInPanel && !miniPlayer) {
+            if (event.key != Key.Escape) return false
+            closeSidebarView()
+            focus.requestFocus()
+            return true
+        }
+        if ((composing || jumpOrigin != null) && !miniPlayer) return false
         val bare = !event.isCtrlPressed && !event.isAltPressed && !event.isMetaPressed
         if (event.key == Key.Escape && bare) {
             when {
                 miniPlayer -> toggleMiniPlayer()
+                dmBarOpen -> closeComposer()
                 queuePanelOpen -> queuePanelOpen = false
-                commentsFullscreen -> commentsFullscreen = false
+                closeSidebarView() -> Unit
+                stagePanel != null -> stagePanel = null
                 fullscreen -> fullscreen = false
+                theater -> toggleTheater()
                 else -> leavePlayer()
             }
             return true
@@ -1898,7 +2076,9 @@ fun PlayerRoute(
                 val direction = if (action == DesktopShortcut.PreviousVideo) -1 else 1
                 return playbackHistory?.move?.invoke(direction) == true
             }
-            DesktopShortcut.Fullscreen -> if (!miniPlayer) fullscreen = !fullscreen else return false
+            DesktopShortcut.Fullscreen -> if (!miniPlayer) toggleFullscreen() else return false
+            DesktopShortcut.Theater -> if (desktop && !miniPlayer && !fullscreen) toggleTheater() else return false
+            DesktopShortcut.JumpToTime -> if (desktop && !miniPlayer && liveRoom == null) openJump() else return false
             DesktopShortcut.MiniPlayer -> if (desktop) toggleMiniPlayer() else return false
             DesktopShortcut.Danmaku -> toggleDanmaku()
             DesktopShortcut.ClearScreen -> toggleClearScreen()
@@ -1928,10 +2108,38 @@ fun PlayerRoute(
         return true
     }
 
+    fun stageError() = error?.takeIf { info == null || !playing }
+    fun outcomeVisible() = stageError() != null || ended && liveRoom == null && (local != null || info != null)
+
+    @Composable
+    fun Outcome() {
+        PlayerOutcome(
+            error = stageError(),
+            mini = miniPlayer,
+            nextTitle = nextPlayback?.title,
+            seconds = nextSeconds,
+            onReplay = ::replay,
+            onAdvance = { advanceNow = true },
+            onCancel = { nextPlayback = null },
+            onRetry = {
+                refetchRetries = 0
+                liveRetries = 0
+                val current = detail
+                val cid = playingCid()
+                if (current != null && info != null && local == null && liveRoom == null && cid > 0) {
+                    start(current.bvid, cid, engine.currentPosition, page?.durationSec ?: current.durationSec)
+                } else {
+                    attempt++
+                }
+            },
+        )
+    }
+
     if (miniPlayer) {
         DesktopMiniPlayer(
             title = title,
             playingState = playingState,
+            endedState = endedState,
             onTogglePlay = ::togglePlayback,
             onRestore = ::restoreMiniPlayer,
             onClose = {
@@ -1955,6 +2163,7 @@ fun PlayerRoute(
                     bottomPercent = settings.subtitleBottomPercent,
                 )
             }
+            if (outcomeVisible()) Outcome()
         }
         return
     }
@@ -1970,7 +2179,7 @@ fun PlayerRoute(
             }
             .onKeyEvent(::handlePlayerKey)
             .focusable()
-            .background(if (fullscreen) Color.Black else MaterialTheme.colorScheme.background)
+            .background(if (expandedStage) Color.Black else MaterialTheme.colorScheme.background)
             .then(
                 if (fullscreen) Modifier
                 else Modifier.statusBarsPadding().navigationBarsPadding(),
@@ -1978,34 +2187,32 @@ fun PlayerRoute(
     ) {
         @Composable
         fun Stage(modifier: Modifier) {
+        val windowHeight = LocalWindowSize.current.height
         BoxWithConstraints(modifier) {
-            val fillStage = fullscreen || splitPlayer
-            val compactChrome = maxWidth < 560.dp
+            val fillStage = expandedStage || splitPlayer
+            val compactChrome = maxWidth < 760.dp
             val stageHeight = if (fillStage) {
                 if (maxHeight == androidx.compose.ui.unit.Dp.Infinity) 300.dp else maxHeight
             } else {
-                minOf(maxWidth / stageRatio, (app.ailiaili.core.designsystem.LocalWindowSize.current.height * .56f).coerceIn(172.dp, 450.dp))
+                minOf(maxWidth / stageRatio, (windowHeight * .56f).coerceIn(172.dp, 450.dp))
             }
-            val inlineTimeline = !compactChrome && liveRoom == null
-            val inlineVolume = desktop && !compactChrome
-            val transportClearance = if (inlineTimeline || liveRoom != null) InlineTransportClearance else StackedTransportClearance
-            val expandedControls = dmBarOpen
-            val chromeInset = minOf(transportClearance + (if (expandedControls) 52.dp else 0.dp), stageHeight / 2)
+            val inlineVolume = desktop && maxWidth >= 650.dp
+            val transportClearance = if (liveRoom != null) InlineTransportClearance else StackedTransportClearance
+            val editorSpace = if (dmBarOpen) minOf(DanmakuEditorHeight, (stageHeight - transportClearance).coerceAtLeast(0.dp)) else 0.dp
+            val chromeInset = minOf(transportClearance + editorSpace, (stageHeight - 44.dp).coerceAtLeast(0.dp))
             val transportInsets = if (fullscreen) Modifier.navigationBarsPadding() else Modifier
-            val topShade = minOf(92.dp, stageHeight * .43f)
             val bottomShade = minOf(
-                transportClearance + (if (expandedControls) 76.dp else 26.dp),
-                stageHeight * (if (expandedControls) .70f else .57f),
+                transportClearance, stageHeight * .57f,
             )
             LaunchedEffect(inlineVolume, showChrome) {
                 if (inlineVolume || !showChrome) volumeMenuOpen = false
             }
-            val onVolumeWheel by rememberUpdatedState<(Float) -> Boolean> { delta ->
+            val onVolumeWheel by rememberUpdatedState<(Float, Long) -> Boolean> { delta, atMs ->
                 if (menusOpen || controlsLocked || inPip) {
                     volumeWheel.reset()
                     false
                 } else {
-                    val steps = volumeWheel.scroll(-delta, holdBoost)
+                    val steps = volumeWheel.scroll(-delta, holdBoost, atMs)
                     if (steps != 0) {
                         if (holdBoost) hint = changeHoldSpeed(if (steps > 0) 1 else -1)
                         else stepVolume(steps)
@@ -2028,25 +2235,27 @@ fun PlayerRoute(
                                     if (event.type != PointerEventType.Scroll) continue
                                     val change = event.changes.firstOrNull() ?: continue
                                     val dy = change.scrollDelta.y
-                                    if (!change.isConsumed && dy != 0f && onVolumeWheel(dy)) change.consume()
+                                    if (!change.isConsumed && dy != 0f && onVolumeWheel(dy, change.uptimeMillis)) change.consume()
                                 }
                             }
                         },
                     )
                     .then(
                         if (!desktop || controlsLocked || inPip) Modifier
-                        else Modifier.pointerInput(transportClearance) {
+                        else Modifier.pointerInput(Unit) {
+                            var lastMouse = Offset.Unspecified
                             try {
                                 awaitPointerEventScope {
                                     while (true) {
                                         val event = awaitPointerEvent(PointerEventPass.Initial)
                                         when (event.type) {
-                                            PointerEventType.Exit -> pointerOverChrome = false
+                                            PointerEventType.Exit -> pointerAtTop = false
                                             PointerEventType.Enter, PointerEventType.Move, PointerEventType.Release -> {
                                                 val mouse = event.changes.firstOrNull { it.type == PointerType.Mouse && !it.pressed }
-                                                if (mouse != null) {
+                                                if (mouse != null && (mouse.position != lastMouse || event.type == PointerEventType.Release)) {
+                                                    lastMouse = mouse.position
                                                     val y = mouse.position.y
-                                                    pointerOverChrome = y < 58.dp.toPx() || y >= size.height - transportClearance.toPx()
+                                                    pointerAtTop = y <= minOf(80.dp.toPx(), size.height * .35f)
                                                     lastPointerMotion = pointerClock.elapsedNow().inWholeMilliseconds
                                                     chrome = true
                                                 }
@@ -2055,7 +2264,7 @@ fun PlayerRoute(
                                     }
                                 }
                             } finally {
-                                pointerOverChrome = false
+                                pointerAtTop = false
                             }
                         },
                     ),
@@ -2075,6 +2284,7 @@ fun PlayerRoute(
                         engine,
                         if (local == null) danmaku else cachedPlayback.danmaku,
                         settings,
+                        avoidCorners = showCorners,
                         frozen = buffering || scrubbing,
                         live = liveRoom != null,
                     )
@@ -2125,13 +2335,6 @@ fun PlayerRoute(
                                             gestureHint = null
                                         }
                                     }
-                                }
-
-                                fun togglePlayback() {
-                                    val willPlay = !engine.isPlaying
-                                    if (willPlay) engine.play() else engine.pause()
-                                    playFlash = if (willPlay) FlashKind.Play else FlashKind.Pause
-                                    playFlashTick++
                                 }
 
                                 try {
@@ -2229,7 +2432,7 @@ fun PlayerRoute(
                                         if (holding || engine.mediaTag != media) return@awaitEachGesture
                                         if (drag != null) {
                                             if (liveRoom == null && drag == PlayerSurfaceDrag.Seek) {
-                                                seekTo(pendingSeek)
+                                                userSeek(pendingSeek)
                                                 showHint("滑到 ${clock(pendingSeek)}", linger = true)
                                             } else if (gestureHint != null) {
                                                 showHint(gestureHint.orEmpty(), linger = true)
@@ -2244,16 +2447,14 @@ fun PlayerRoute(
                                             lastTap = -1L
                                             val x = up.position.x
                                             when {
-                                                desktop -> fullscreen = !fullscreen
+                                                desktop -> toggleFullscreen()
                                                 x < size.width / 3f -> {
                                                     seekTo((engine.currentPosition - gestureSeekSeconds * 1000L).coerceAtLeast(0L))
-                                                    seekFlashSide = -1
-                                                    playFlashTick++
+                                                    showFeedback(PlaybackCue.Rewind)
                                                 }
                                                 x > size.width * 2f / 3f -> {
                                                     seekTo(engine.currentPosition + gestureSeekSeconds * 1000L)
-                                                    seekFlashSide = 1
-                                                    playFlashTick++
+                                                    showFeedback(PlaybackCue.Forward)
                                                 }
                                                 else -> togglePlayback()
                                             }
@@ -2294,203 +2495,51 @@ fun PlayerRoute(
                     emphasized = true,
                 )
             }
-            // 中央状态浮现：播放/暂停图标或 ±10 秒，600ms 内淡入放大再淡出。
-            playFlash?.takeUnless { reducedMotion }?.let { kind ->
-                androidx.compose.runtime.key(playFlashTick) {
-                    val anim = remember { androidx.compose.animation.core.Animatable(0f) }
-                    androidx.compose.runtime.LaunchedEffect(Unit) {
-                        anim.animateTo(1f, androidx.compose.animation.core.tween(140))
-                        kotlinx.coroutines.delay(260)
-                        anim.animateTo(0f, androidx.compose.animation.core.tween(220))
-                        playFlash = null
-                    }
-                    Box(
-                        Modifier
-                            .align(Alignment.Center)
-                            .graphicsLayer {
-                                alpha = anim.value
-                                val s = 0.7f + 0.3f * anim.value
-                                scaleX = s
-                                scaleY = s
-                            }
-                            .background(Color.Black.copy(alpha = 0.5f), CircleShape)
-                            .padding(18.dp),
-                    ) {
-                        Icon(
-                            when (kind) {
-                                FlashKind.Play -> Icons.Filled.PlayArrow
-                                FlashKind.Pause -> Icons.Filled.Pause
-                            },
-                            contentDescription = null,
-                            tint = Color.White,
-                            modifier = Modifier.size(34.dp),
-                        )
-                    }
-                }
+            if (listening && error == null && !ended) {
+                ListeningPanel(cover, title, listenClock, playing, listenBuffering || buffering)
             }
-            if (!reducedMotion && seekFlashSide != 0) {
-                androidx.compose.runtime.key(playFlashTick) {
-                    val anim = remember { androidx.compose.animation.core.Animatable(0f) }
-                    androidx.compose.runtime.LaunchedEffect(Unit) {
-                        anim.animateTo(1f, androidx.compose.animation.core.tween(140))
-                        kotlinx.coroutines.delay(300)
-                        anim.animateTo(0f, androidx.compose.animation.core.tween(220))
-                        seekFlashSide = 0
-                    }
-                    Row(
-                        Modifier
-                            .align(if (seekFlashSide < 0) Alignment.CenterStart else Alignment.CenterEnd)
-                            .padding(horizontal = 32.dp)
-                            .graphicsLayer { alpha = anim.value }
-                            .background(Color.Black.copy(alpha = 0.5f), RoundedCornerShape(20.dp))
-                            .padding(horizontal = 14.dp, vertical = 8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                    ) {
-                        Icon(
-                            if (seekFlashSide < 0) Icons.Filled.FastRewind else Icons.Filled.FastForward,
-                            contentDescription = null,
-                            tint = Color.White,
-                            modifier = Modifier.size(20.dp),
-                        )
-                        Text("$gestureSeekSeconds 秒", color = Color.White, fontSize = 13.sp)
-                    }
+            val cue = feedback
+            val waiting = if (info == null) local == null && livePlayInfo == null else buffering
+            if (cue != null) {
+                androidx.compose.runtime.key(feedbackTick) {
+                    PlayerFeedback(cue, gestureSeekSeconds, visible = error == null && !ended) { feedback = null }
                 }
+            } else if (waiting && error == null && !ended && !listening) {
+                PlayerWaitIndicator()
             }
-            if (buffering && info != null && error == null && !ended) {
-                Row(
-                    Modifier
-                        .align(Alignment.Center)
-                        .background(Color.Black.copy(alpha = 0.55f), MaterialTheme.shapes.medium)
-                        .padding(horizontal = 16.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    androidx.compose.material3.CircularProgressIndicator(
-                        modifier = Modifier.size(18.dp),
-                        color = Color.White,
-                        strokeWidth = 2.dp,
+            if (!inPip && !controlsLocked) {
+                val showOutcome = outcomeVisible()
+                if (showOutcome) Outcome()
+                val notice = seekNotice?.takeIf { hint == null && toast == null && !showOutcome }
+                val message = hint ?: toast ?: notice?.message
+                val noticeLane = Modifier.align(Alignment.BottomCenter).then(transportInsets)
+                    .padding(bottom = if (showChrome) chromeInset else 24.dp)
+                if (volumeFeedbackTick != 0 && !showOutcome) {
+                    PlayerVolumeFeedback(volumePercent, noticeLane)
+                } else if (message != null && (!showOutcome || hint == null)) {
+                    PlayerNotice(
+                        message = message,
+                        action = notice?.action,
+                        interaction = noticeInteraction,
+                        modifier = noticeLane,
+                        onAction = { if (notice != null) seekTo(notice.position) },
                     )
-                    Text("正在缓冲…", color = Color.White, fontSize = 13.sp)
                 }
-            }
-            toast?.let { message ->
-                Text(
-                    message,
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .padding(bottom = if (showChrome) chromeInset else 24.dp)
-                        .background(Color.Black.copy(alpha = 0.78f), RoundedCornerShape(20.dp))
-                        .padding(horizontal = 14.dp, vertical = 8.dp),
-                    color = Color.White,
-                    fontSize = 13.sp,
-                )
-            }
-            hint?.let { message ->
-                Row(
-                    Modifier
-                        .align(Alignment.Center)
-                        .background(Color.Black.copy(alpha = 0.55f), MaterialTheme.shapes.medium)
-                        .padding(horizontal = 16.dp, vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(message, color = Color.White)
-                    if (undoAt >= 0 && (message.startsWith("已跳过") || message.startsWith("已回到"))) {
-                        TextButton(onClick = {
-                            seekTo(undoAt)
-                            undoAt = -1L
-                            hint = null
-                        }) { Text(if (message.startsWith("已回到")) "从头播放" else "撤回") }
-                    }
-                }
-            }
-            PlayerVolumeFeedback(
-                percent = volumePercent,
-                visible = volumeFeedbackTick != 0,
-                reducedMotion = reducedMotion,
-                modifier = Modifier.align(Alignment.TopCenter).padding(top = 56.dp),
-            )
-            if (ended && liveRoom == null && local == null && info != null) {
-                Column(
-                    Modifier
-                        .align(Alignment.Center)
-                        .background(Color.Black.copy(alpha = 0.55f), MaterialTheme.shapes.large)
-                        .padding(20.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    val next = nextPlayback
-                    if (next != null) {
-                        Text("${nextSeconds} 秒后播放", color = Color.White)
-                        Text(next.title, color = Color.White, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            FilledTonalButton(onClick = { advanceNow = true }) { Text("立即播放") }
-                            FilledTonalButton(onClick = { nextPlayback = null }) { Text("取消") }
-                        }
-                    } else {
-                        Text("已播完", color = Color.White)
-                    }
-                    FilledTonalButton(onClick = {
-                        nextPlayback = null
-                        skippedStarts = emptySet()
-                        if (isDesktopHost()) {
-                            // 已结束的 VLC input 对 seek 只改读数不出画面：重建 Media 从头起播。
-                            engine.seekTo(0)
-                        } else {
-                            seekTo(0)
-                            engine.play()
-                        }
-                        ended = false
-                    }) {
-                        Icon(Icons.Filled.Replay, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text("重播")
-                    }
-                }
-            }
-            if (info == null && error == null && local == null) {
-                LoadingIndicator(Modifier.align(Alignment.Center))
-            }
-            error?.let { message ->
-                if (info == null || !playing) {
-                    Column(
-                        Modifier.align(Alignment.Center)
-                            .background(MaterialTheme.colorScheme.surface, MaterialTheme.shapes.large).padding(16.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        Text(message, color = MaterialTheme.colorScheme.error)
-                        TextButton(onClick = {
-                            refetchRetries = 0
-                            liveRetries = 0
-                            val current = detail
-                            val cid = playingCid()
-                            if (current != null && local == null && liveRoom == null && cid > 0) {
-                                start(current.bvid, cid, engine.currentPosition, page?.durationSec ?: current.durationSec)
-                            } else {
-                                attempt++
-                            }
-                        }) { Text("重试") }
-                    }
-                }
-            }
-            if (listening && error == null) {
-                ListeningPanel(cover, title, listenClock, playing, listenBuffering || buffering, reducedMotion)
             }
             PlayerChromeEdge(
-                visible = showChrome,
+                visible = showCorners,
                 top = true,
-                shadeHeight = topShade,
-                reducedMotion = reducedMotion,
                 hideImmediately = controlsLocked || inPip,
                 modifier = Modifier.align(Alignment.TopStart)
                     .onFocusChanged { topControlFocused = it.hasFocus }.focusGroup(),
             ) {
                 PlayerTopControls(
-                    title = title.takeIf { fullscreen && !compactChrome },
                     onBack = {
                         when {
                             queuePanelOpen -> queuePanelOpen = false
+                            stagePanel != null -> stagePanel = null
                             fullscreen -> fullscreen = false
+                            theater -> toggleTheater()
                             else -> leavePlayer()
                         }
                     },
@@ -2502,220 +2551,33 @@ fun PlayerRoute(
                                 Icons.Filled.PictureInPictureAlt,
                                 "置顶小窗播放", DesktopShortcut.MiniPlayer,
                                 onClick = ::toggleMiniPlayer,
+                                topControl = true,
                                 overVideo = true,
                             )
                         }
-                        if (fullscreen && detail != null && liveRoom == null && local == null) {
+                        if (expandedStage && detail != null && liveRoom == null && local == null) {
+                            val commentIcon = Icons.AutoMirrored.Filled.Comment
                             AliStageIconButton(
-                                Icons.AutoMirrored.Filled.Comment,
-                                "全屏评论",
+                                commentIcon,
+                                if (fullscreen) "全屏评论" else "影院评论",
+                                modifier = Modifier.playerTopContrast(commentIcon),
                                 onClick = {
-                                    commentsFullscreen = !commentsFullscreen
-                                    if (commentsFullscreen) {
-                                        queuePanelOpen = false
-                                        panel = "comments"
-                                        chrome = true
-                                    }
+                                    stagePanel = if (stagePanel == "comments") null else "comments"
+                                    queuePanelOpen = false
+                                    chrome = true
                                 },
-                                selected = commentsFullscreen,
+                                selected = stagePanel == "comments",
                                 overVideo = true,
                             )
                         }
                     },
-                ) {
-                    if (info != null && liveRoom == null) {
-                        Box {
-                            PlayerControlLabel(qnLabel(info?.actualQn ?: settings.defaultQn), { qualityOpen = true }, active = qualityOpen)
-                            AliStageMenu(expanded = qualityOpen, onDismissRequest = { qualityOpen = false }) {
-                                (info?.qualities.orEmpty()).forEach { q ->
-                                    AliStageMenuOption(
-                                        label = q.label, selected = q.qn == info?.actualQn,
-                                        onClick = {
-                                            qualityOpen = false
-                                            val d = detail ?: return@AliStageMenuOption
-                                            val cid = page?.cid ?: d.cid
-                                            runCatching { haptic.performHapticFeedback(HapticFeedbackType.Confirm) }
-                                            scope.launch {
-                                                runCatching {
-                                                    AppGraph.repo.updateSettings { it.copy(defaultQn = q.qn) }
-                                                    start(d.bvid, cid, engine.currentPosition, page?.durationSec ?: d.durationSec)
-                                                }.onFailure { error = it.message ?: "切换清晰度失败" }
-                                            }
-                                        },
-                                    )
-                                }
-                            }
-                        }
-                    }
-                    if (liveRoom == null) {
-                        Box {
-                            PlayerControlLabel(speedLabel(speed), onClick = {
-                                speedDraft = speed
-                                speedOpen = true
-                            }, active = speedOpen)
-                            AliStageMenu(expanded = speedOpen, onDismissRequest = { speedOpen = false }) {
-                                speeds.forEach { value ->
-                                    AliStageMenuOption(
-                                        label = speedLabel(value), selected = value == speed,
-                                        onClick = {
-                                            speedOpen = false
-                                            speed = value
-                                            baseSpeed = value
-                                            AppGraph.repo.updateSettings { it.copy(playbackSpeed = value) }
-                                            runCatching { haptic.performHapticFeedback(HapticFeedbackType.Confirm) }
-                                        },
-                                    )
-                                }
-                                HorizontalDivider()
-                                Column(Modifier.padding(horizontal = 16.dp).width(220.dp)) {
-                                    Text("自定义 ${speedLabel(speedDraft)}")
-                                    Slider(
-                                        value = speedDraft,
-                                        onValueChange = { speedDraft = it },
-                                        onValueChangeFinished = {
-                                            speed = speedDraft
-                                            baseSpeed = speedDraft
-                                            AppGraph.repo.updateSettings { it.copy(playbackSpeed = speedDraft) }
-                                            runCatching { haptic.performHapticFeedback(HapticFeedbackType.Confirm) }
-                                        },
-                                        valueRange = 0.25f..4f,
-                                    )
-                                }
-                            }
-                        }
-                    }
-                    if (liveRoom == null && subtitleChoices.isNotEmpty()) {
-                        Box {
-                            PlayerControlLabel("字幕", { subtitleOpen = true }, active = settings.subtitleEnabled || subtitleOpen)
-                            AliStageMenu(expanded = subtitleOpen, onDismissRequest = { subtitleOpen = false }) {
-                                DropdownMenuItem(
-                                    text = {
-                                        val label = if (settings.subtitleEnabled) "关闭字幕" else "开启字幕"
-                                        Text(label + shortcutHint(DesktopShortcut.Subtitle))
-                                    },
-                                    onClick = {
-                                        subtitleOpen = false
-                                        AppGraph.repo.updateSettings { it.copy(subtitleEnabled = !it.subtitleEnabled) }
-                                    },
-                                )
-                                HorizontalDivider()
-                                subtitleChoices.forEach { track ->
-                                    AliStageMenuOption(
-                                        label = track.label + if (track.ai) "（AI）" else "",
-                                        selected = settings.subtitleEnabled && track.lan == (selectedCachedSubtitle?.track?.lan ?: subtitleLan),
-                                        onClick = {
-                                            subtitleOpen = false
-                                            subtitleLan = track.lan
-                                            subtitleCues = emptyList()
-                                            AppGraph.repo.updateSettings {
-                                                it.copy(subtitleLan = track.lan, subtitleEnabled = true)
-                                            }
-                                            if (local == null) scope.launch {
-                                                AppGraph.repo.subtitleCues(track.url).onSuccess { cues ->
-                                                    if (subtitleLan == track.lan) subtitleCues = cues
-                                                }.onFailure { toast = it.message ?: "字幕加载失败" }
-                                            }
-                                        },
-                                    )
-                                }
-                                HorizontalDivider()
-                                DropdownMenuItem(
-                                    text = { Text("提前 0.2s" + shortcutHint(DesktopShortcut.SubtitleEarlier)) },
-                                    onClick = {
-                                        val next = ((settings.subtitleDelaySec - 0.2) * 10).roundToInt() / 10.0
-                                        AppGraph.repo.updateSettings { it.copy(subtitleDelaySec = next.coerceIn(-5.0, 5.0)) }
-                                    },
-                                )
-                                DropdownMenuItem(
-                                    text = { Text("延后 0.2s" + shortcutHint(DesktopShortcut.SubtitleLater)) },
-                                    onClick = {
-                                        val next = ((settings.subtitleDelaySec + 0.2) * 10).roundToInt() / 10.0
-                                        AppGraph.repo.updateSettings { it.copy(subtitleDelaySec = next.coerceIn(-5.0, 5.0)) }
-                                    },
-                                )
-                                if (settings.subtitleDelaySec != 0.0) {
-                                    DropdownMenuItem(
-                                        text = { Text("重置延迟（当前 ${settings.subtitleDelaySec}s）") },
-                                        onClick = {
-                                            subtitleOpen = false
-                                            AppGraph.repo.updateSettings { it.copy(subtitleDelaySec = 0.0) }
-                                        },
-                                    )
-                                }
-                            }
-                        }
-                    }
-                    val room = liveRoom
-                    val liveInfo = livePlayInfo
-                    if (room != null && liveInfo != null && liveInfo.qualities.size > 1) {
-                        Box {
-                            PlayerControlLabel(
-                                liveInfo.qualities.firstOrNull { it.qn == liveInfo.currentQn }?.label ?: "清晰度",
-                                { qualityOpen = true },
-                                active = qualityOpen,
-                            )
-                            AliStageMenu(expanded = qualityOpen, onDismissRequest = { qualityOpen = false }) {
-                                liveInfo.qualities.forEach { quality ->
-                                    AliStageMenuOption(
-                                        label = quality.label, selected = quality.qn == liveInfo.currentQn,
-                                        onClick = {
-                                            qualityOpen = false
-                                            scope.launch {
-                                                AppGraph.repo.livePlay(room, quality.qn).onSuccess { got ->
-                                                    livePlayInfo = got
-                                                    engine.playLive(got.url)
-                                                    toast = "清晰度已切换为 ${quality.label}"
-                                                }.onFailure { toast = it.message ?: "切换清晰度失败" }
-                                            }
-                                        },
-                                    )
-                                }
-                            }
-                        }
-                    }
-                    PlayerShortcutButton(
-                        when {
-                            clearScreen -> Icons.Filled.CenterFocusStrong
-                            settings.danmakuEnabled -> Icons.Filled.ClosedCaption
-                            else -> Icons.Filled.ClosedCaptionOff
-                        },
-                        when {
-                            clearScreen -> "退出清屏"
-                            settings.danmakuEnabled -> "关闭弹幕"
-                            else -> "打开弹幕"
-                        },
-                        shortcut = if (clearScreen) DesktopShortcut.ClearScreen else DesktopShortcut.Danmaku,
-                        onClick = ::toggleDanmaku,
-                        selected = clearScreen || settings.danmakuEnabled,
-                        overVideo = true,
-                    )
-                    if (!clearScreen && liveRoom == null && local == null && bvid != null) {
-                        PlayerControlLabel("发弹幕", onClick = {
-                            dmBarOpen = !dmBarOpen
-                            if (dmBarOpen) {
-                                volumeMenuOpen = false
-                                chrome = true
-                            }
-                        }, active = dmBarOpen)
-                    }
-                    if (playQueue.size > 1) {
-                        PlayerControlLabel(
-                            "${if (seasonQueue) "选集" else "队列"} ${curQueueIndex + 1}/${playQueue.size}",
-                            {
-                                queuePanelOpen = !queuePanelOpen
-                                if (queuePanelOpen) commentsFullscreen = false
-                            },
-                            active = queuePanelOpen,
-                        )
-                    }
-
-                }
+                )
             }
             PlayerChromeEdge(
                 visible = showChrome,
                 top = false,
+                onHidden = { seekReturn = null },
                 shadeHeight = bottomShade,
-                reducedMotion = reducedMotion,
                 hideImmediately = controlsLocked || inPip,
                 modifier = Modifier.align(Alignment.BottomCenter)
                     .onFocusChanged { bottomControlFocused = it.hasFocus }.focusGroup(),
@@ -2724,15 +2586,13 @@ fun PlayerRoute(
                     engine = engine,
                     live = liveRoom != null,
                     playing = playing,
+                    ended = ended && liveRoom == null,
                     onScrubbing = { scrubbing = it },
-                    onSeek = { ms ->
-                        seekTo(ms)
-                        if (ended) {
-                            nextPlayback = null
-                            engine.play()
-                            ended = false
-                        }
+                    onSeek = { userSeek(it) },
+                    returnOrigin = seekReturn?.takeIf {
+                        it.tag == startedTag && !ended && !menusOpen && !scrubbing && error == null
                     },
+                    onReturn = { userSeek(it, rememberOrigin = false) },
                     onTogglePlay = ::togglePlayback,
                     volumeControl = {
                         PlayerVolumeControl(
@@ -2741,12 +2601,11 @@ fun PlayerRoute(
                             menuOpen = volumeMenuOpen,
                             onMenuOpen = { open ->
                                 volumeMenuOpen = open
-                                if (open) dmBarOpen = false
+                                if (open && dmBarOpen) closeComposer()
                             },
                             onMute = { toggleMute(showFeedback = false) },
                             onVolumeChange = { setVolume(it) },
                             sliderInteraction = volumeInteraction,
-                            reducedMotion = reducedMotion,
                         )
                     },
                     marks = if (settings.sponsorBlock) activeMarks else emptyList(),
@@ -2756,137 +2615,332 @@ fun PlayerRoute(
                     shot = shot,
                     abRange = if (abA >= 0 && abB > abA + 1_000) abA to abB else null,
                     fullscreen = fullscreen,
-                    inlineTimeline = inlineTimeline,
-                    playbackOptions = {
-                        val inf = info
-                        Box {
-                            AliStageIconButton(
-                                Icons.Filled.MoreHoriz, "更多播放选项",
-                                onClick = { playbackOptionsOpen = true }, selected = playbackOptionsOpen,
-                                overVideo = true,
+                    compact = compactChrome,
+                    mediaKey = startedTag,
+                    speed = speed,
+                    notes = currentNotes,
+                    onJump = ::openJump,
+                    theater = theater,
+                    onTheater = if (desktop && !fullscreen) ::toggleTheater else null,
+                    actions = { width ->
+                        val index = if (hasParts) partIndex else episodeIndex
+                        val count = if (hasParts) parts.size else detail?.episodes.orEmpty().size
+                        val canSelect = hasParts || hasCollection
+                        val canSend = !clearScreen && liveRoom == null && local == null && bvid != null
+                        val canChooseQuality = if (liveRoom == null) !info?.qualities.isNullOrEmpty() else (livePlayInfo?.qualities?.size ?: 0) > 1
+                        val hasSubtitles = liveRoom == null && subtitleChoices.isNotEmpty()
+                        val qualityLabel = if (liveRoom == null) qnLabel(info?.actualQn ?: settings.defaultQn)
+                            else livePlayInfo?.qualities?.firstOrNull { it.qn == livePlayInfo?.currentQn }?.label ?: "清晰度"
+                        val bar = PlayerBarLayout(
+                            width, canSend, canSelect, index >= 0 && index < count - 1, liveRoom == null,
+                            canChooseQuality, hasSubtitles, playQueue.size > 1,
+                        )
+                        fun showSpeed() {
+                            speedOpen = true
+                        }
+                        fun toggleComposer() {
+                            if (dmBarOpen) closeComposer() else {
+                                dmBarOpen = true
+                                volumeMenuOpen = false
+                                chrome = true
+                            }
+                        }
+                        val selected = if (expandedStage) stagePanel == "season" else panel == "season" && !queuePanelOpen
+                        fun toggleSelection() {
+                            queuePanelOpen = false
+                            if (expandedStage) stagePanel = if (selected) null else "season"
+                            else panel = if (selected) "intro" else "season"
+                        }
+                        fun toggleQueue() {
+                            queuePanelOpen = !queuePanelOpen
+                            if (queuePanelOpen) stagePanel = null
+                        }
+                        val queueLabel = if (seasonQueue) "选集" else "队列"
+                        val canSetDanmaku = bvid != null || liveRoom != null || cachedPlayback.danmaku.isNotEmpty()
+                        val sendHint = when {
+                            dmBarOpen -> "收起弹幕输入"
+                            dmDraft.isNotEmpty() -> "继续编辑弹幕草稿"
+                            else -> "发弹幕"
+                        }
+                        if (bar.danmaku) {
+                            if (clearScreen) {
+                                PlayerShortcutButton(Icons.Filled.CenterFocusStrong, "退出清屏", DesktopShortcut.ClearScreen,
+                                    ::toggleDanmaku, selected = true)
+                            } else DanmakuButton(
+                                settings.danmakuEnabled,
+                                onSettings = if (canSetDanmaku) ({ danmakuSettingsOpen = true }) else null,
+                                onToggle = ::toggleDanmaku,
                             )
-                            AliStageMenu(expanded = playbackOptionsOpen, onDismissRequest = { playbackOptionsOpen = false }) {
-                                val clearKey = settings.desktopShortcuts.shortcutLabel(DesktopShortcut.ClearScreen)
-                                DropdownMenuItem(
-                                    text = { Text(if (clearScreen) "关闭清屏模式" else "清屏模式") },
-                                    leadingIcon = { Icon(Icons.Filled.CenterFocusStrong, null) },
-                                    trailingIcon = if (desktop && clearKey != null) ({ Text(clearKey, style = MaterialTheme.typography.labelMedium) }) else null,
-                                    onClick = {
-                                        playbackOptionsOpen = false
-                                        toggleClearScreen()
-                                    },
-                                )
-                                val momentBvid = startedBvid
-                                if (local == null && liveRoom == null && momentBvid != null && startedCid == playingCid() &&
-                                    detail?.bvid == momentBvid && engine.mediaTag == startedTag
-                                ) {
-                                    DropdownMenuItem(
-                                        text = { Text("分享此刻 · 复制链接") },
-                                        leadingIcon = { Icon(Icons.Filled.Link, null) },
+                        }
+                        if (bar.sendText) {
+                            PlayerControlLabel("发弹幕", ::toggleComposer, active = dmBarOpen, maxWidth = 66.dp,
+                                hint = sendHint, draft = !dmBarOpen && dmDraft.isNotEmpty())
+                        } else if (bar.send) {
+                            PlayerControlHint(sendHint) {
+                                AliStageIconButton(Icons.Filled.Edit, sendHint, ::toggleComposer,
+                                    selected = dmBarOpen || dmDraft.isNotEmpty(), overVideo = true)
+                            }
+                        }
+                        val room = liveRoom
+                        val liveInfo = livePlayInfo
+                        val inf = info
+                        if (canChooseQuality) {
+                            Box {
+                                if (bar.quality) PlayerControlLabel(qualityLabel, { qualityOpen = true },
+                                    active = qualityOpen, maxWidth = 88.dp, hint = "切换画质 · $qualityLabel")
+                                val choices = if (room == null) inf?.qualities.orEmpty() else
+                                    liveInfo?.qualities.orEmpty().map { Quality(it.qn, it.label) }
+                                PlayerQualityMenu(
+                                    expanded = qualityOpen, choices = choices,
+                                    current = (if (room == null) inf?.actualQn else liveInfo?.currentQn) ?: 0,
+                                    preferred = settings.defaultQn.takeIf { room == null },
+                                    onDismiss = { qualityOpen = false },
+                                ) { qn ->
+                                    runCatching { haptic.performHapticFeedback(HapticFeedbackType.Confirm) }
+                                    if (room == null) {
+                                        val d = detail ?: return@PlayerQualityMenu
+                                        AppGraph.repo.updateSettings { it.copy(defaultQn = qn) }
+                                        if (inf?.actualQn != qn) {
+                                            start(d.bvid, page?.cid ?: d.cid, engine.currentPosition,
+                                                page?.durationSec ?: d.durationSec, changingQuality = true)
+                                        }
+                                    } else scope.launch {
+                                        AppGraph.repo.livePlay(room, qn).onSuccess { got ->
+                                            runCatching { engine.playLive(got.url) }.onSuccess {
+                                                livePlayInfo = got
+                                                val label = got.qualities.firstOrNull { it.qn == got.currentQn }?.label
+                                                toast = label?.let { "已切换至 $it" } ?: "画质已切换"
+                                            }.onFailure {
+                                                ensureActive()
+                                                toast = it.message ?: "切换清晰度失败"
+                                            }
+                                        }.onFailure { toast = it.message ?: "切换清晰度失败" }
+                                    }
+                                }
+                            }
+                        }
+                        if (liveRoom == null) {
+                            Box {
+                                if (bar.speed) PlayerControlLabel(speedLabel(speed), ::showSpeed,
+                                    active = speedOpen || speed != 1f, maxWidth = 66.dp, hint = "播放速度 · ${speedLabel(speed)}")
+                                PlayerSpeedMenu(
+                                    expanded = speedOpen, speed = speed,
+                                    remainingMs = { (engine.duration - engine.currentPosition).coerceAtLeast(0L) },
+                                    onDismiss = { speedOpen = false },
+                                ) { value ->
+                                    if (value != baseSpeed) {
+                                        speed = value
+                                        baseSpeed = value
+                                        AppGraph.repo.updateSettings { it.copy(playbackSpeed = value) }
+                                        runCatching { haptic.performHapticFeedback(HapticFeedbackType.Confirm) }
+                                    }
+                                }
+                            }
+                        }
+                        if (liveRoom == null && subtitleChoices.isNotEmpty()) {
+                            Box {
+                                if (bar.subtitles) PlayerControlLabel("字幕", { subtitleOpen = true }, active = settings.subtitleEnabled || subtitleOpen, maxWidth = 50.dp)
+                                PlayerGlassMenu(expanded = subtitleOpen, onDismissRequest = { subtitleOpen = false }, above = true) {
+                                    PlayerGlassMenuItem(
+                                        label = (if (settings.subtitleEnabled) "关闭字幕" else "开启字幕") + shortcutHint(DesktopShortcut.Subtitle),
                                         onClick = {
-                                            playbackOptionsOpen = false
-                                            val position = engine.currentPosition.coerceAtLeast(0L)
-                                            clipboard.setText(AnnotatedString(videoMomentUrl(momentBvid, page?.page ?: 1, position)))
-                                            toast = "已复制 ${clock(position)} 的播放链接"
+                                            subtitleOpen = false
+                                            AppGraph.repo.updateSettings { it.copy(subtitleEnabled = !it.subtitleEnabled) }
                                         },
                                     )
-                                }
-                                DropdownMenuItem(
-                                    text = { Text("画面比例 · ${settings.playerScale.label}") },
-                                    onClick = {
-                                        playbackOptionsOpen = false
-                                        scaleOpen = true
-                                    },
-                                )
-                                if (fullscreen) {
-                                    DropdownMenuItem(
-                                        text = { Text("锁定播放控件") },
+                                    val availableCues = if (local == null) subtitleCues else selectedCachedSubtitle?.cues.orEmpty()
+                                    if (availableCues.isNotEmpty()) {
+                                        PlayerGlassMenuItem(
+                                            label = "查找台词 · ${availableCues.size} 句",
+                                            onClick = {
+                                                subtitleOpen = false
+                                                transcriptOpen = true
+                                            },
+                                        )
+                                    }
+                                    PlayerGlassDivider()
+                                    subtitleChoices.forEach { track ->
+                                        AliStageMenuOption(
+                                            label = track.label + if (track.ai) "（AI）" else "",
+                                            selected = settings.subtitleEnabled && track.lan == (selectedCachedSubtitle?.track?.lan ?: subtitleLan),
+                                            onClick = {
+                                                subtitleOpen = false
+                                                subtitleLan = track.lan
+                                                subtitleCues = emptyList()
+                                                AppGraph.repo.updateSettings {
+                                                    it.copy(subtitleLan = track.lan, subtitleEnabled = true)
+                                                }
+                                                val targetCid = playingCid()
+                                                if (local == null) scope.launch {
+                                                    val result = AppGraph.repo.subtitleCues(track.url)
+                                                    if (playingCid() != targetCid || subtitleLan != track.lan) return@launch
+                                                    result.onSuccess { subtitleCues = it }.onFailure { toast = it.message ?: "字幕加载失败" }
+                                                }
+                                            },
+                                        )
+                                    }
+                                    PlayerGlassDivider()
+                                    PlayerGlassMenuItem(
+                                        label = "提前 0.2s" + shortcutHint(DesktopShortcut.SubtitleEarlier),
                                         onClick = {
-                                            playbackOptionsOpen = false
+                                            val next = ((settings.subtitleDelaySec - 0.2) * 10).roundToInt() / 10.0
+                                            AppGraph.repo.updateSettings { it.copy(subtitleDelaySec = next.coerceIn(-5.0, 5.0)) }
+                                        },
+                                    )
+                                    PlayerGlassMenuItem(
+                                        label = "延后 0.2s" + shortcutHint(DesktopShortcut.SubtitleLater),
+                                        onClick = {
+                                            val next = ((settings.subtitleDelaySec + 0.2) * 10).roundToInt() / 10.0
+                                            AppGraph.repo.updateSettings { it.copy(subtitleDelaySec = next.coerceIn(-5.0, 5.0)) }
+                                        },
+                                    )
+                                    if (settings.subtitleDelaySec != 0.0) {
+                                        PlayerGlassMenuItem(
+                                            label = "重置延迟（当前 ${settings.subtitleDelaySec}s）",
+                                            onClick = {
+                                                subtitleOpen = false
+                                                AppGraph.repo.updateSettings { it.copy(subtitleDelaySec = 0.0) }
+                                            },
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                        if (bar.selection) {
+                            val label = if (bar.selectionCount && index >= 0) "$selectionLabel ${index + 1}/$count" else selectionLabel
+                            PlayerControlLabel(label, ::toggleSelection, active = selected, maxWidth = if (bar.selectionCount) 112.dp else 50.dp)
+                            if (bar.advance) {
+                                AliStageIconButton(Icons.Filled.SkipNext, if (hasParts) "下一分集" else "合集下一集", {
+                                    if (hasParts) openPart(parts[index + 1])
+                                    else detail?.episodes?.getOrNull(index + 1)?.let(::openEpisode)
+                                }, overVideo = true)
+                            }
+                        }
+                        if (bar.queue) {
+                            val label = if (bar.queueCount) "$queueLabel ${curQueueIndex + 1}/${playQueue.size}" else queueLabel
+                            PlayerControlLabel(label, ::toggleQueue, active = queuePanelOpen, maxWidth = if (bar.queueCount) 112.dp else 50.dp)
+                        }
+                        Box {
+                            PlayerControlHint("更多播放选项") {
+                                AliStageIconButton(Icons.Filled.MoreHoriz, "更多播放选项",
+                                    onClick = { playbackOptionsOpen = true }, selected = playbackOptionsOpen,
+                                    overVideo = true, iconSize = 24.dp)
+                            }
+                            PlayerGlassMenu(
+                                playbackOptionsOpen, { playbackOptionsOpen = false },
+                                Modifier.width(320.dp).heightIn(max = (stageHeight - 56.dp).coerceIn(220.dp, 460.dp)),
+                                above = true,
+                            ) {
+                                fun choose(action: () -> Unit) {
+                                    playbackOptionsOpen = false
+                                    action()
+                                }
+                                fun keyHint(key: DesktopShortcut) = if (desktop) settings.desktopShortcuts.shortcutLabel(key) else null
+                                val momentBvid = startedBvid
+                                if (liveRoom == null) {
+                                    PlayerToolGrid {
+                                        if (local == null && momentBvid != null && startedCid == playingCid() &&
+                                            detail?.bvid == momentBvid && engine.mediaTag == startedTag
+                                        ) {
+                                            PlayerTool(Icons.Filled.BookmarkAdd, "记下此刻") { choose { markMoment() } }
+                                            PlayerTool(Icons.Filled.Link, "复制时间链接") {
+                                                choose {
+                                                    val position = engine.currentPosition.coerceAtLeast(0L)
+                                                    clipboard.setText(AnnotatedString(videoMomentUrl(momentBvid, page?.page ?: 1, position)))
+                                                    toast = "已复制 ${clock(position)} 的播放链接"
+                                                }
+                                            }
+                                        }
+                                        PlayerTool(Icons.Rounded.CameraAlt, "截图") {
+                                            choose {
+                                                scope.launch {
+                                                    val name = (detail?.title ?: seedTitle).take(40)
+                                                    toast = runCatching { engine.snapshot(name) }.getOrNull() ?: "截图失败，画面可能还没就绪"
+                                                }
+                                            }
+                                        }
+                                    }
+                                    PlayerGlassDivider()
+                                }
+                                PlayerOptionsGrid {
+                                    if (!bar.danmaku && !clearScreen) {
+                                        PlayerOption(Icons.AutoMirrored.Filled.Comment, if (settings.danmakuEnabled) "关闭弹幕" else "打开弹幕") {
+                                            choose(::toggleDanmaku)
+                                        }
+                                    }
+                                    if (canSend && !bar.send) PlayerOption(Icons.Filled.Edit, sendHint) { choose(::toggleComposer) }
+                                    if (canChooseQuality && !bar.quality) PlayerOption(Icons.Rounded.HighQuality, "画质", qualityLabel) {
+                                        choose { qualityOpen = true }
+                                    }
+                                    if (liveRoom == null && !bar.speed) PlayerOption(Icons.Rounded.Speed, "播放速度", speedLabel(speed)) {
+                                        choose(::showSpeed)
+                                    }
+                                    if (hasSubtitles && !bar.subtitles) PlayerOption(Icons.Rounded.Subtitles, "字幕") {
+                                        choose { subtitleOpen = true }
+                                    }
+                                    if (canSelect && !bar.selection) PlayerOption(Icons.AutoMirrored.Rounded.PlaylistPlay, selectionLabel) {
+                                        choose(::toggleSelection)
+                                    }
+                                    if (playQueue.size > 1 && !bar.queue) PlayerOption(Icons.AutoMirrored.Rounded.PlaylistPlay, queueLabel) {
+                                        choose(::toggleQueue)
+                                    }
+                                    if (canSetDanmaku) PlayerOption(Icons.Rounded.Tune, "弹幕设置") {
+                                        choose { danmakuSettingsOpen = true }
+                                    }
+                                    PlayerOption(Icons.Filled.CenterFocusStrong, if (clearScreen) "退出清屏" else "清屏模式",
+                                        shortcut = keyHint(DesktopShortcut.ClearScreen)) { choose(::toggleClearScreen) }
+                                    PlayerOption(Icons.Rounded.AspectRatio, "画面比例", settings.playerScale.label) {
+                                        choose { scaleOpen = true }
+                                    }
+                                    if (fullscreen) PlayerOption(Icons.Filled.Lock, "锁定播放控件") {
+                                        choose {
                                             cancelSeekHold()
                                             controlsLocked = true
-                                        },
-                                    )
+                                        }
+                                    }
+                                    if (liveRoom == null && local == null && inf != null) {
+                                        PlayerOption(if (listening) Icons.Rounded.Videocam else Icons.Rounded.Headphones,
+                                            if (listening) "返回视频画面" else "听视频", enabled = canSwitchListening) {
+                                            choose(::toggleListening)
+                                        }
+                                    }
+                                    if (inf != null && inf.audioQualities.size > 1) {
+                                        PlayerOption(Icons.Rounded.GraphicEq, "音质", inf.audioQualities.firstOrNull { it.id == inf.audioQn }?.label) {
+                                            choose { audioOpen = true }
+                                        }
+                                    }
+                                    if (liveRoom == null) {
+                                        PlayerOption(Icons.Filled.Schedule, "跳转到时间", shortcut = keyHint(DesktopShortcut.JumpToTime)) {
+                                            choose(::openJump)
+                                        }
+                                        val loop = when {
+                                            abA >= 0 && abB > abA -> "已开启"
+                                            abA >= 0 -> "已设 A 点"
+                                            else -> null
+                                        }
+                                        PlayerOption(Icons.Rounded.Repeat, "A–B 循环", loop) { choose { abOpen = true } }
+                                    }
+                                    val timer = if (sleepMinutes < 0) null else sleepRemainText.ifBlank { "已开启" }
+                                    PlayerOption(Icons.Rounded.Timer, "睡眠定时", timer) { choose { sleepOpen = true } }
+                                    PlayerOption(Icons.Rounded.Info, "播放信息") { choose { playbackInfoOpen = true } }
                                 }
-                                DropdownMenuItem(
-                                    text = { Text("播放信息") },
-                                    onClick = {
-                                        playbackOptionsOpen = false
-                                        playbackInfoOpen = true
-                                    },
-                                )
-                                if (bvid != null || liveRoom != null || cachedPlayback.danmaku.isNotEmpty()) {
-                                    DropdownMenuItem(
-                                        text = { Text("弹幕设置") },
-                                        onClick = {
-                                            playbackOptionsOpen = false
-                                            danmakuSettingsOpen = true
-                                        },
-                                    )
-                                }
-                                if (liveRoom == null && local == null && inf != null) {
-                                    DropdownMenuItem(
-                                        text = { Text(if (listening) "返回视频画面" else "听视频") },
-                                        enabled = canSwitchListening,
-                                        onClick = {
-                                            playbackOptionsOpen = false
-                                            toggleListening()
-                                        },
-                                    )
-                                }
-                                if (inf != null && inf.audioQualities.size > 1) {
-                                    DropdownMenuItem(text = { Text("音质") }, onClick = {
-                                        playbackOptionsOpen = false
-                                        audioOpen = true
-                                    })
-                                }
-                                if (liveRoom == null) {
-                                    DropdownMenuItem(
-                                        text = { Text("截图") },
-                                        onClick = {
-                                            playbackOptionsOpen = false
-                                            scope.launch {
-                                                val name = (detail?.title ?: seedTitle).take(40)
-                                                val result = runCatching { engine.snapshot(name) }.getOrNull()
-                                                toast = result ?: "截图失败，画面可能还没就绪"
-                                            }
-                                        },
-                                    )
-                                    DropdownMenuItem(
-                                        text = {
-                                            Text(when {
-                                                abA >= 0 && abB > abA -> "A–B 循环 · 已开启"
-                                                abA >= 0 -> "A–B 循环 · 已设 A 点"
-                                                else -> "A–B 循环"
-                                            })
-                                        },
-                                        onClick = {
-                                            playbackOptionsOpen = false
-                                            abOpen = true
-                                        },
-                                    )
-                                }
-                                DropdownMenuItem(
-                                    text = {
-                                        Text(if (sleepMinutes < 0) "睡眠定时" else "睡眠定时 · ${sleepRemainText.ifBlank { "已开启" }}")
-                                    },
-                                    onClick = {
-                                        playbackOptionsOpen = false
-                                        sleepOpen = true
-                                    },
-                                )
                             }
                             if (inf != null && inf.audioQualities.size > 1) {
-                                AliStageMenu(expanded = audioOpen, onDismissRequest = { audioOpen = false }) {
+                                PlayerGlassMenu(expanded = audioOpen, onDismissRequest = { audioOpen = false }, above = true) {
                                     inf.audioQualities.forEach { quality ->
                                         AliStageMenuOption(
                                             label = quality.label, selected = quality.id == inf.audioQn,
                                             onClick = {
                                                 audioOpen = false
+                                                if (quality.id == inf.audioQn) return@AliStageMenuOption
                                                 val pos = engine.currentPosition
                                                 val next = inf.copy(audioUrl = quality.url, audioQn = quality.id)
                                                 scope.launch {
-                                                    val switched = runCatching { engine.play(next, pos, audioOnly = listening) }
+                                                    val keepPaused = !engine.isPlaying && !engine.isBuffering
+                                                    val switched = runCatching {
+                                                        engine.play(next, pos, audioOnly = listening)
+                                                        if (keepPaused) engine.pause()
+                                                    }
                                                     ensureActive()
                                                     switched.onSuccess {
                                                         info = next
@@ -2901,9 +2955,9 @@ fun PlayerRoute(
                                 }
                             }
                             if (liveRoom == null) {
-                                AliStageMenu(expanded = abOpen, onDismissRequest = { abOpen = false }) {
-                                    DropdownMenuItem(
-                                        text = { Text(if (abA >= 0) "重设 A 点（${clock(abA)}）" else "设为 A 点") },
+                                PlayerGlassMenu(expanded = abOpen, onDismissRequest = { abOpen = false }, above = true) {
+                                    PlayerGlassMenuItem(
+                                        label = if (abA >= 0) "重设 A 点（${clock(abA)}）" else "设为 A 点",
                                         onClick = {
                                             abOpen = false
                                             abA = engine.currentPosition
@@ -2911,9 +2965,9 @@ fun PlayerRoute(
                                             toast = "A 点已设在 ${clock(abA)}"
                                         },
                                     )
-                                    DropdownMenuItem(
+                                    PlayerGlassMenuItem(
                                         enabled = abA >= 0,
-                                        text = { Text(if (abB > abA) "重设 B 点（${clock(abB)}）" else "设为 B 点") },
+                                        label = if (abB > abA) "重设 B 点（${clock(abB)}）" else "设为 B 点",
                                         onClick = {
                                             abOpen = false
                                             val pos = engine.currentPosition
@@ -2926,9 +2980,9 @@ fun PlayerRoute(
                                         },
                                     )
                                     if (abA >= 0 || abB >= 0) {
-                                        HorizontalDivider()
-                                        DropdownMenuItem(
-                                            text = { Text("清除循环") },
+                                        PlayerGlassDivider()
+                                        PlayerGlassMenuItem(
+                                            label = "清除循环",
                                             onClick = {
                                                 abOpen = false
                                                 abA = -1L
@@ -2939,13 +2993,12 @@ fun PlayerRoute(
                                     }
                                 }
                             }
-                            AliStageMenu(expanded = sleepOpen, onDismissRequest = { sleepOpen = false }) {
+                            PlayerGlassMenu(expanded = sleepOpen, onDismissRequest = { sleepOpen = false }, above = true) {
                                 app.ailiaili.core.model.SLEEP_TIMER_OPTIONS.forEach { minutes ->
                                     if (minutes == 0 && (liveRoom != null || local != null)) return@forEach
-                                    DropdownMenuItem(
-                                        text = {
-                                            Text(app.ailiaili.core.model.sleepTimerLabel(minutes) + if (sleepMinutes == minutes) " ✓" else "")
-                                        },
+                                    AliStageMenuOption(
+                                        label = app.ailiaili.core.model.sleepTimerLabel(minutes),
+                                        selected = sleepMinutes == minutes,
                                         onClick = {
                                             sleepOpen = false
                                             sleepMinutes = minutes
@@ -2955,9 +3008,9 @@ fun PlayerRoute(
                                     )
                                 }
                                 if (sleepMinutes >= 0) {
-                                    HorizontalDivider()
-                                    DropdownMenuItem(
-                                        text = { Text("取消定时") },
+                                    PlayerGlassDivider()
+                                    PlayerGlassMenuItem(
+                                        label = "取消定时",
                                         onClick = {
                                             sleepOpen = false
                                             sleepMinutes = -1
@@ -2971,853 +3024,478 @@ fun PlayerRoute(
                         }
                     },
                     onToggleFullscreen = {
-                        fullscreen = !fullscreen
+                        toggleFullscreen()
                         haptic.performHapticFeedback(HapticFeedbackType.Confirm)
                     },
                     modifier = transportInsets,
                 )
             }
             if (showChrome && dmBarOpen && liveRoom == null && local == null) {
-                val playbackAccent = aliPlaybackAccent()
-                Row(
-                    Modifier
-                        .align(Alignment.BottomCenter)
-                        .then(transportInsets)
-                        .imePadding()
-                        .widthIn(max = 680.dp)
-                        .fillMaxWidth()
+                PlayerDanmakuComposer(
+                    draft = dmDraft, onDraft = { dmDraft = it },
+                    mode = dmMode, onMode = { dmMode = it },
+                    color = dmColor, onColor = { dmColor = it },
+                    sending = dmSending, onSubmit = ::sendDanmakuNow,
+                    onDismiss = ::closeComposer, onFocus = { composing = it },
+                    modifier = Modifier.align(Alignment.BottomCenter)
+                        .then(transportInsets).imePadding()
                         .padding(start = 10.dp, end = 10.dp, bottom = transportClearance)
-                        .padding(horizontal = 6.dp, vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(3.dp),
-                ) {
-                    Box {
-                        var dmStyleOpen by remember { mutableStateOf(false) }
-                        TextButton(onClick = { dmStyleOpen = true }, shape = MaterialTheme.shapes.small) {
-                            Box(
-                                Modifier.size(10.dp).clip(CircleShape)
-                                    .background(Color(dmColor or 0xFF000000.toInt()))
-                                    .border(1.dp, AliColors.StageMuted, CircleShape),
-                            )
-                            Spacer(Modifier.width(5.dp))
-                            Text(
-                                when (dmMode) {
-                                    4 -> "底部"
-                                    5 -> "顶部"
-                                    else -> "滚动"
-                                },
-                                color = AliColors.StageInk,
-                                style = MaterialTheme.typography.labelLarge.copy(shadow = PlayerCaptionShadow),
-                            )
-                        }
-                        AliStageMenu(expanded = dmStyleOpen, onDismissRequest = { dmStyleOpen = false }) {
-                            listOf(1 to "滚动", 5 to "顶部", 4 to "底部").forEach { (mode, label) ->
-                                DropdownMenuItem(
-                                    text = { Text(label + if (dmMode == mode) " ✓" else "") },
-                                    onClick = { dmMode = mode; dmStyleOpen = false },
-                                )
-                            }
-                            HorizontalDivider()
-                            Row(
-                                Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                listOf(
-                                    0xFFFFFF to "白", 0xFE0302 to "红", 0xFF7204 to "橙",
-                                    0xFFAA02 to "黄", 0x00CD00 to "绿", 0x00A0EA to "蓝",
-                                    0xCC0273 to "紫",
-                                ).forEach { (c, name) ->
-                                    Box(
-                                        Modifier
-                                            .size(24.dp)
-                                            .clip(CircleShape)
-                                            .background(Color(c or 0xFF000000.toInt()))
-                                            .then(
-                                                if (dmColor == c) Modifier.border(2.dp, MaterialTheme.colorScheme.primary, CircleShape)
-                                                else Modifier.border(1.dp, MaterialTheme.colorScheme.outline, CircleShape),
-                                            )
-                                            .clickable { dmColor = c },
-                                    )
-                                }
-                            }
-                        }
-                    }
-                    OutlinedTextField(
-                        value = dmDraft,
-                        onValueChange = { if (it.length <= 100) dmDraft = it },
-                        modifier = Modifier
-                            .weight(1f)
-                            .onFocusChanged { composing = it.isFocused },
-                        placeholder = { Text("发个友善的弹幕吧（最长 100 字）", maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                        singleLine = true,
-                        textStyle = MaterialTheme.typography.bodyMedium,
-                        shape = MaterialTheme.shapes.small,
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedTextColor = AliColors.StageInk,
-                            unfocusedTextColor = AliColors.StageInk,
-                            focusedBorderColor = playbackAccent,
-                            unfocusedBorderColor = AliColors.StageMuted,
-                            focusedPlaceholderColor = AliColors.StageMuted,
-                            unfocusedPlaceholderColor = AliColors.StageMuted,
-                            cursorColor = playbackAccent,
-                        ),
-                    )
-                    if (dmSending) {
-                        Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) {
-                            CircularProgressIndicator(Modifier.size(20.dp), color = playbackAccent, strokeWidth = 2.dp)
-                        }
-                    } else {
-                        AliStageIconButton(
-                            Icons.AutoMirrored.Filled.Send,
-                            "发送弹幕",
-                            onClick = { sendDanmakuNow() },
-                            enabled = dmDraft.isNotBlank(),
-                            selected = dmDraft.isNotBlank(),
-                            overVideo = true,
-                        )
-                    }
-                    AliStageIconButton(Icons.Filled.Close, "收起弹幕输入", onClick = { dmBarOpen = false }, overVideo = true)
-                }
+                        .widthIn(max = 532.dp).fillMaxWidth(),
+                )
             }
             }
         }
         }
 
+        val underVideo = splitPlayer && liveRoom == null && local == null && stageRatio >= 1.2f
+
+        fun copyInfo(value: String, label: String) {
+            clipboard.setText(AnnotatedString(value))
+            toast = "${label}已复制"
+        }
+
+        @Composable
+        fun Summary() {
+            VideoHeader(
+                title = title,
+                detail = detail,
+                onlineText = onlineText,
+                onStats = { updated -> detail = detail?.withVideoStats(updated) },
+                onMark = if (local == null && bvid != null && liveRoom == null) ({ markMoment() }) else null,
+                onCopy = ::copyInfo,
+            )
+            val liveRoomNow = liveRoomInfo
+            if (liveRoomNow != null && liveRoomNow.ownerName.isNotBlank()) {
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    color = Color.Transparent,
+                    contentColor = MaterialTheme.colorScheme.onSurface,
+                ) {
+                    Row(Modifier.padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+                        if (liveRoomNow.ownerFace.isNotBlank()) {
+                            AsyncImage(
+                                model = liveRoomNow.ownerFace,
+                                contentDescription = liveRoomNow.ownerName,
+                                modifier = Modifier
+                                    .size(40.dp)
+                                    .clip(CircleShape)
+                                    .clickable(enabled = liveRoomNow.ownerMid > 0) { onSpace(liveRoomNow.ownerMid) },
+                                contentScale = ContentScale.Crop,
+                            )
+                            Spacer(Modifier.width(12.dp))
+                        }
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Text(
+                                liveRoomNow.ownerName,
+                                style = MaterialTheme.typography.titleMedium,
+                                modifier = Modifier.clickable(enabled = liveRoomNow.ownerMid > 0) {
+                                    onSpace(liveRoomNow.ownerMid)
+                                },
+                            )
+                            if (liveRoomNow.area.isNotBlank()) {
+                                Text(
+                                    liveRoomNow.area,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    style = MaterialTheme.typography.bodySmall,
+                                )
+                            }
+                            if (liveRoomNow.officialVerify.isNotBlank()) {
+                                Text(
+                                    liveRoomNow.officialVerify,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                            MetaRow(
+                                items = buildList {
+                                    add(MetaSpec(Icons.Filled.Visibility, "${formatCount(liveRoomNow.online)} 人在看", MetricTone.Online))
+                                    if (liveRoomNow.fans > 0) {
+                                        add(MetaSpec(Icons.Filled.Person, "${formatCount(liveRoomNow.fans)} 粉丝", MetricTone.Favorite))
+                                    } else {
+                                        add(MetaSpec(Icons.Filled.Favorite, "${formatCount(liveRoomNow.attention)} 关注", MetricTone.Favorite))
+                                    }
+                                    val start = livePlayInfo?.liveStartSec ?: 0
+                                    if (start > 0) {
+                                        val minutes = ((epochMs() / 1000 - start) / 60).coerceAtLeast(0)
+                                        val text = if (minutes >= 60) "已开播 ${minutes / 60} 小时 ${minutes % 60} 分" else "已开播 $minutes 分钟"
+                                        add(MetaSpec(Icons.Filled.Schedule, text, MetricTone.Neutral))
+                                    }
+                                },
+                                maxItems = 3,
+                            )
+                        }
+                        val liveMid = liveRoomNow.ownerMid
+                        val liveMine = AppGraph.repo.session.collectAsState().value.dedeUserId?.toLongOrNull()
+                        if (liveMid > 0 && liveMid != liveMine) {
+                            Spacer(Modifier.width(8.dp))
+                            FilledTonalButton(onClick = {
+                                scope.launch {
+                                    val next = !followed
+                                    AppGraph.repo.follow(liveMid, next).onSuccess {
+                                        followed = next
+                                        haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                                        toast = if (next) "已关注主播" else "已取消关注"
+                                    }.onFailure { toast = it.message ?: "关注失败" }
+                                }
+                            }) { Text(if (followed) "已关注" else "关注") }
+                        }
+                    }
+                }
+            }
+            val owner = detail?.owner?.ifBlank { null } ?: seedAuthor.takeIf { videoKey == bvid }.orEmpty()
+            val mid = ownerId
+            val face = detail?.ownerFace?.ifBlank { null } ?: seedOwnerFace.takeIf { videoKey == bvid }.orEmpty()
+            if (bvid != null) OverviewBar(
+                creator = {
+                    if (owner.isNotBlank()) VideoCreator(owner, face, mid, fans,
+                        laterSession.dedeUserId?.toLongOrNull() == mid, followed, followBusy || detail == null,
+                        onSpace, { avatarPreview = it }) {
+                        if (!laterSession.loggedIn) toast = "请先登录后再关注"
+                        else if (!followBusy) {
+                            val next = !followed
+                            val account = laterSession.accountKey
+                            followBusy = true
+                            scope.launch {
+                                val result = AppGraph.repo.follow(mid, next)
+                                followBusy = false
+                                if (detail?.bvid != videoKey || AppGraph.repo.session.value.accountKey != account) return@launch
+                                result.onSuccess {
+                                    followed = next
+                                    fans = fans?.let { (it + if (next) 1 else -1).coerceAtLeast(0L) }
+                                    haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                                    toast = if (next) "已关注" else "已取消关注"
+                                }.onFailure { toast = it.message ?: "关注失败" }
+                            }
+                        }
+                    }
+                },
+                reactions = {
+                    VideoReaction(Icons.Filled.ThumbUp, "点赞", detail?.likeCount ?: seedLikeCount, liked,
+                        supportBusy, { openSupport(SupportMode.Combo) }, ::toggleLike)
+                    VideoReaction(Icons.Filled.MonetizationOn, "投币", detail?.coinCount ?: seedCoinCount, coined,
+                        supportBusy) { openSupport(SupportMode.Coin) }
+                    VideoReaction(Icons.Filled.Star, "收藏", detail?.favoriteCount ?: seedFavoriteCount, favored, favBusy || supportBusy) {
+                        val aid = detail?.aid ?: 0L
+                        if (!AppGraph.repo.session.value.loggedIn) toast = "收藏需要先登录"
+                        else if (aid <= 0) toast = "还没有稿件号，暂时不能收藏"
+                        else if (!favBusy) favOpen = true
+                    }
+                },
+                tools = { labeled ->
+                    VideoTool(if (inLater) Icons.Filled.CheckCircle else Icons.Filled.Schedule,
+                        if (inLater) "已加入" else "稍后", if (inLater) "移出稍后再看" else "加入稍后再看",
+                        labeled, inLater, changingLater) {
+                        val aid = detail?.aid ?: 0L
+                        if (!AppGraph.repo.session.value.loggedIn) toast = "稍后再看需要先登录"
+                        else if (aid <= 0) toast = "还没有稿件号，暂时不能加入稍后再看"
+                        else if (!changingLater) {
+                            changingLater = true
+                            val owner = laterSession.accountKey
+                            scope.launch {
+                                val membership = AppGraph.repo.inWatchLater(aid)
+                                if (currentVideo(aid, owner)) {
+                                    membership.onSuccess { alreadySaved ->
+                                        val result = if (alreadySaved) AppGraph.repo.removeWatchLater(aid) else AppGraph.repo.addWatchLater(aid)
+                                        if (AppGraph.repo.session.value.accountKey == owner && detail?.aid == aid) {
+                                            result.onSuccess {
+                                                haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                                                toast = if (alreadySaved) "已从稍后再看移出" else "已加入稍后再看"
+                                            }.onFailure { toast = it.message ?: "稍后再看失败" }
+                                        }
+                                    }.onFailure { toast = it.message ?: "查询稍后再看状态失败" }
+                                }
+                                changingLater = false
+                            }
+                        }
+                    }
+                    VideoShareAction(bvid, detail?.bvid, if (labeled) Modifier.weight(1f) else Modifier,
+                        page?.page ?: 1, labeled, title,
+                        if (canSeekCurrent()) engine.duration else 0L,
+                        position = { if (canSeekCurrent() && !engine.isSeekPending) engine.currentPosition.coerceAtLeast(0) else null },
+                        onCopy = ::copyInfo) { url ->
+                        if (isDesktopHost()) openVideoPage(url)
+                        else shareText("分享", url).takeIf { it.isNotEmpty() }?.let { toast = it }
+                    }
+                    VideoDownloadAction(videoKey ?: bvid, playingCid(), labeled, {
+                        if (detail != null) cacheOpen = true else toast = "视频信息尚未就绪，请稍后再试"
+                    })
+                },
+            )
+            if (currentNotes.isNotEmpty()) {
+                MomentStrip(currentNotes, { userSeek(it.playback.positionMs) }, { editingNote = it })
+            }
+        }
+
+        @Composable
+        fun Description() {
+            key(videoKey) {
+                VideoDescription(detail?.desc.orEmpty(), descReady, descFailed, tags, chapters,
+                    if (canSeekCurrent() && engine.duration > 0) engine.duration
+                    else (page?.durationSec?.takeIf { it > 0 } ?: detail?.durationSec ?: 0) * 1000L,
+                    descOpen, { descOpen = it }, { descRetry++ }, ::copyInfo,
+                    { onOpenVideo(VideoItem(bvid = it)) }, ::openUrl, onTag, { userSeek(it) })
+            }
+        }
+
         @Composable
         fun Details(modifier: Modifier) {
-            val viewport = remember { LayoutBoundsHolder() }
             val episodes = detail?.episodes.orEmpty()
-            val showingSeason = panel == "season" && episodes.size > 1
+            val activePanel = if (expandedStage) stagePanel else panel
+            val showingSeason = activePanel == "season" && (hasParts || hasCollection)
             val shown = when {
                 showingSeason -> "season"
-                panel == "comments" -> "comments"
+                activePanel == "comments" -> "comments"
                 else -> "intro"
             }
+            val recommendations = underVideo && settings.showRelated
             Column(modifier.imePadding()) {
-                if (liveRoom == null && local == null && !commentsFullscreen) {
+                if (liveRoom == null && local == null && !expandedStage) {
                     BiliContentTabs(
                         labels = listOf(
-                            "简介",
-                            if (remainingCommentTotal > 0) "评论 ${formatCount(remainingCommentTotal.toLong())}" else "评论",
+                            if (recommendations) "推荐" else "简介",
+                            if (remainingCommentTotal > 0) "评论 ${formatCount(remainingCommentTotal)}" else "评论",
                         ),
                         selected = if (showingSeason) -1 else if (shown == "comments") 1 else 0,
-                        onSelect = { panel = if (it == 0) "intro" else "comments" },
-                        actionLabel = if (episodes.size > 1) "合集" else null,
+                        onSelect = {
+                            if (it == 0 && shown == "intro" && settings.showRelated) {
+                                (if (browser.searching) browser.searchScroll else browser.scroll).requestScrollToItem(0)
+                            }
+                            if (it == 1 && shown == "comments" && !discussion.back()) {
+                                val feed = discussion.feed
+                                (if (discussion.filter.active) feed.filteredPosition else feed.position).requestScrollToItem(0)
+                            }
+                            panel = if (it == 0) "intro" else "comments"
+                        },
+                        actionLabel = if (hasParts || hasCollection) selectionLabel else null,
                         modifier = Modifier.padding(horizontal = 8.dp),
                         actionOn = showingSeason,
-                        onAction = { panel = if (panel == "season") "intro" else "season" },
+                        onAction = { panel = "season" },
                     )
+                }
+                if (showingSeason) {
+                    var collection by remember(videoKey) { mutableStateOf(!hasParts) }
+                    if (hasParts && hasCollection) {
+                        AliStageTabs(
+                            listOf("分集 ${parts.size}", "合集 ${episodes.size}"), if (collection) 1 else 0,
+                            { collection = it == 1 }, Modifier.fillMaxWidth().padding(horizontal = 10.dp), floating = true,
+                        )
+                    }
+                    val sectionState = rememberSaveableStateHolder()
+                    AliTabContent(hasParts && (!collection || !hasCollection), Modifier.fillMaxWidth().weight(1f)) { showParts ->
+                        sectionState.SaveableStateProvider(showParts) {
+                            if (showParts) {
+                                val revision by AppGraph.playbackMemory.positionsRevision.collectAsState()
+                                PlayerParts(
+                                    parts, partIndex, partsList,
+                                    progress = remember(videoKey, revision) { { part -> AppGraph.playbackMemory.read(videoKey.orEmpty(), part.cid) } },
+                                    onSelect = {
+                                        if (expandedStage) stagePanel = null
+                                        focus.requestFocus()
+                                        openPart(it)
+                                    },
+                                    onSearchFocus = { findingInPanel = it },
+                                    currentDurationMs = if (canSeekCurrent()) engine.duration else 0L,
+                                    modifier = Modifier.fillMaxSize(),
+                                )
+                            } else {
+                                CollectionEpisodes(
+                                    detail?.seasonTitle.orEmpty(), episodes, episodeIndex, episodeList, {
+                                        if (expandedStage) stagePanel = null
+                                        openEpisode(it)
+                                    }, Modifier.fillMaxSize(),
+                                )
+                            }
+                        }
+                    }
+                    return@Column
+                }
+                if (shown == "comments") {
+                    val aid = commentAid
+                    if (aid <= 0L) {
+                        if (detail == null && error == null) BiliLoadingState(Modifier.fillMaxWidth(), "加载评论中…")
+                        else BiliEmptyState("当前视频没有可用的评论区", modifier = Modifier.fillMaxWidth())
+                        return@Column
+                    }
+                    DisposableEffect(Unit) { onDispose { composing = false } }
+                    PlayerComments(
+                        discussion, detail?.ownerMid ?: 0L,
+                        if (canSeekCurrent() && engine.duration > 0) engine.duration
+                        else (page?.durationSec?.takeIf { it > 0 } ?: detail?.durationSec ?: 0) * 1000L,
+                        commentDeletion, onSpace, ::reactComment,
+                        onReply = { root, target ->
+                            if (!laterSession.loggedIn) toast = "请先登录后再回复"
+                            else {
+                                discussion.select(root, target)
+                                commentFocus.request()
+                            }
+                        },
+                        onPreview = { urls, index, name -> commentImagePreview = Triple(urls, index, name) },
+                        onLink = { url, id -> if (id != null) onOpenVideo(VideoItem(bvid = id)) else openCommentLink(url) },
+                        onDetail = { onOpenCommentDetail(aid, it) },
+                        onSeek = { userSeek(it) },
+                        onSearchFocus = { findingInPanel = it },
+                        modifier = Modifier.fillMaxWidth().weight(1f),
+                    )
+                    if (laterSession.loggedIn) {
+                        val recipient = discussion.recipient
+                        CommentComposer(
+                            draft = discussion.draft, onDraft = { discussion.draft = it },
+                            replyingTo = recipient?.name?.ifBlank { "用户" },
+                            quote = recipient?.message?.ifBlank { "图片" },
+                            currentTime = if (canSeekCurrent()) ({
+                                engine.currentPosition.takeIf { canSeekCurrent() && !engine.isSeekPending && it in 0 until engine.duration }
+                            }) else null,
+                            sending = discussion.sending, focus = commentFocus,
+                            onCancelReply = {
+                                if (discussion.target != null) discussion.select() else discussion.back()
+                            },
+                            onFocus = { composing = it },
+                            onSend = send@{
+                                val message = discussion.draft
+                                if (message.isBlank() || discussion.sending || detail?.aid != aid) return@send
+                                val root = discussion.replyRoot.takeIf { it != 0L } ?: discussion.threadId ?: 0L
+                                val parent = discussion.draftKey
+                                val account = laterSession.accountKey
+                                discussion.sending = true
+                                scope.launch {
+                                    val result = AppGraph.repo.postComment(aid, message.trim(), root, parent)
+                                    discussion.sending = false
+                                    if (detail?.aid != aid || AppGraph.repo.session.value.accountKey != account) return@launch
+                                    result.onSuccess {
+                                        discussion.sent(parent, message, root)
+                                        haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                                        toast = if (root > 0) "已回复" else "已发送"
+                                    }.onFailure { toast = it.message ?: "发送失败" }
+                                }
+                            },
+                        )
+                    } else {
+                        Text("登录后可以发评论、点赞和回复", modifier = Modifier.fillMaxWidth().padding(14.dp),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                    }
+                    return@Column
+                }
+                if (local == null && liveRoom == null && settings.showRelated) {
+                    PlayerRelated(
+                        browser, related, relatedLoading || detail == null && error == null, relatedError,
+                        retry = { relatedRetry++ }, onOpen = onOpenVideo, onSpace = onSpace,
+                        onCopy = {
+                            clipboard.setText(AnnotatedString("https://www.bilibili.com/video/${it.bvid}"))
+                            toast = "已复制视频链接"
+                        },
+                        onFocus = { findingInPanel = it },
+                        progress = { item ->
+                            val mark = AppGraph.playbackMemory.mark(item.bvid, item.cid)
+                            val duration = mark?.durationMs?.takeIf { it > 0 } ?: item.durationSec * 1000L
+                            if (mark != null && duration > 0) (mark.positionMs.toFloat() / duration).coerceIn(0f, 1f) else null
+                        },
+                        modifier = Modifier.fillMaxWidth().weight(1f),
+                        introduction = if (underVideo) null else ({ Summary(); Description() }),
+                    )
+                    return@Column
                 }
                 Column(
                     Modifier.fillMaxWidth().weight(1f)
-                        .layoutBounds(viewport)
-                        .smoothWheelScroll(scroll, LocalWheelSpeed.current)
-                        .verticalScroll(scroll).padding(horizontal = 14.dp, vertical = 12.dp),
-                    verticalArrangement = Arrangement.spacedBy(11.dp),
+                        .smoothWheelScroll(introScroll, LocalWheelSpeed.current)
+                        .verticalScroll(introScroll)
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                if (shown == "intro") {
-                VideoHeader(
-                    title = title,
-                    detail = detail,
-                    onlineText = onlineText,
-                    onCopyTitle = {
-                        clipboard.setText(AnnotatedString(title))
-                        toast = "标题已复制"
-                    },
-                )
-                val liveRoomNow = liveRoomInfo
-                if (liveRoomNow != null && liveRoomNow.ownerName.isNotBlank()) {
-                    Surface(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = MaterialTheme.shapes.large,
-                        color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    ) {
-                        Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                            if (liveRoomNow.ownerFace.isNotBlank()) {
-                                AsyncImage(
-                                    model = liveRoomNow.ownerFace,
-                                    contentDescription = liveRoomNow.ownerName,
-                                    modifier = Modifier
-                                        .size(40.dp)
-                                        .clip(CircleShape)
-                                        .clickable(enabled = liveRoomNow.ownerMid > 0) { onSpace(liveRoomNow.ownerMid) },
-                                    contentScale = ContentScale.Crop,
-                                )
-                                Spacer(Modifier.width(12.dp))
-                            }
-                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    if (shown == "intro" && !underVideo) Summary()
+                    when {
+                        local != null -> {
+                            AliStagePanel(Modifier.fillMaxWidth()) {
                                 Text(
-                                    liveRoomNow.ownerName,
-                                    style = MaterialTheme.typography.titleMedium,
-                                    modifier = Modifier.clickable(enabled = liveRoomNow.ownerMid > 0) {
-                                        onSpace(liveRoomNow.ownerMid)
-                                    },
-                                )
-                                if (liveRoomNow.area.isNotBlank()) {
-                                    Text(
-                                        liveRoomNow.area,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        style = MaterialTheme.typography.bodySmall,
-                                    )
-                                }
-                                if (liveRoomNow.officialVerify.isNotBlank()) {
-                                    Text(
-                                        liveRoomNow.officialVerify,
-                                        color = MaterialTheme.colorScheme.primary,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                }
-                                MetaRow(
-                                    items = buildList {
-                                        add(MetaSpec(Icons.Filled.Visibility, "${formatCount(liveRoomNow.online)} 人在看", MetricTone.Online))
-                                        if (liveRoomNow.fans > 0) {
-                                            add(MetaSpec(Icons.Filled.Person, "${formatCount(liveRoomNow.fans)} 粉丝", MetricTone.Favorite))
-                                        } else {
-                                            add(MetaSpec(Icons.Filled.Favorite, "${formatCount(liveRoomNow.attention)} 关注", MetricTone.Favorite))
-                                        }
-                                        val start = livePlayInfo?.liveStartSec ?: 0
-                                        if (start > 0) {
-                                            val minutes = ((epochMs() / 1000 - start) / 60).coerceAtLeast(0)
-                                            val text = if (minutes >= 60) "已开播 ${minutes / 60} 小时 ${minutes % 60} 分" else "已开播 $minutes 分钟"
-                                            add(MetaSpec(Icons.Filled.Schedule, text, MetricTone.Neutral))
-                                        }
-                                    },
-                                    maxItems = 3,
-                                )
-                            }
-                            val liveMid = liveRoomNow.ownerMid
-                            val liveMine = AppGraph.repo.session.collectAsState().value.dedeUserId?.toLongOrNull()
-                            if (liveMid > 0 && liveMid != liveMine) {
-                                Spacer(Modifier.width(8.dp))
-                                FilledTonalButton(onClick = {
-                                    scope.launch {
-                                        val next = !followed
-                                        AppGraph.repo.follow(liveMid, next).onSuccess {
-                                            followed = next
-                                            haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                                            toast = if (next) "已关注主播" else "已取消关注"
-                                        }.onFailure { toast = it.message ?: "关注失败" }
-                                    }
-                                }) { Text(if (followed) "已关注" else "关注") }
-                            }
-                        }
-                    }
-                }
-                val owner = detail?.owner?.ifBlank { null } ?: seedAuthor
-                val mid = detail?.ownerMid?.takeIf { it > 0 } ?: seedOwnerMid
-                val face = detail?.ownerFace?.ifBlank { null } ?: seedOwnerFace
-                val mine = AppGraph.repo.session.collectAsState().value.dedeUserId?.toLongOrNull()
-                val self = mine != null && mine == mid
-                if (owner.isNotBlank()) {
-                    Surface(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = MaterialTheme.shapes.large,
-                        color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    ) {
-                        Row(
-                            Modifier.padding(12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            if (face.isNotBlank()) {
-                                AsyncImage(
-                                    model = app.ailiaili.core.model.cdnThumb(face, 96),
-                                    contentDescription = null,
-                                    modifier = Modifier
-                                        .size(40.dp)
-                                        .clip(CircleShape)
-                                        .combinedClickable(
-                                            enabled = mid > 0 || face.isNotBlank(),
-                                            onClick = { if (mid > 0) onSpace(mid) },
-                                            onLongClick = { if (face.isNotBlank()) avatarPreview = face },
-                                        ),
-                                    contentScale = ContentScale.Crop,
-                                )
-                                Spacer(Modifier.width(12.dp))
-                            }
-                            Text(
-                                owner,
-                                style = MaterialTheme.typography.titleMedium,
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .clickable(enabled = mid > 0) { onSpace(mid) },
-                            )
-                            if (!self) {
-                                FilledTonalButton(onClick = {
-                                    if (mid <= 0) toast = "没有 UP 主信息"
-                                    else scope.launch {
-                                        val next = !followed
-                                        AppGraph.repo.follow(mid, next).onSuccess {
-                                            followed = next
-                                            haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                                            toast = if (next) "已关注" else "已取消关注"
-                                        }.onFailure { toast = it.message ?: "关注失败" }
-                                    }
-                                }) { Text(if (followed) "已关注" else "关注") }
-                            }
-                        }
-                    }
-                }
-                if (bvid != null) {
-                    val likeAccent = metricToneColor(MetricTone.Like)
-                    val coinAccent = metricToneColor(MetricTone.Coin)
-                    val favAccent = metricToneColor(MetricTone.Favorite)
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Act(
-                            Icons.Filled.ThumbUp,
-                            "点赞",
-                            Modifier.weight(1f),
-                            liked,
-                            likeAccent,
-                            count = detail?.likeCount ?: 0,
-                            onLongClick = { tripleCombo() },
-                        ) {
-                            toggleLike()
-                        }
-                        Act(Icons.Filled.MonetizationOn, "投币", Modifier.weight(1f), coined, coinAccent, count = detail?.coinCount ?: 0) {
-                            val aid = detail?.aid ?: 0L
-                            if (!AppGraph.repo.session.value.loggedIn) toast = "投币需要先登录"
-                            else if (aid <= 0) toast = "还没有稿件号，暂时不能投币"
-                            else {
-                                myCoins = null
-                                coinOpen = true
-                                scope.launch {
-                                    myCoins = AppGraph.repo.userState().getOrNull()?.takeIf { it.loggedIn }?.coins
-                                }
-                            }
-                        }
-                        Act(Icons.Filled.Star, "收藏", Modifier.weight(1f), favored, favAccent, count = detail?.favoriteCount ?: 0) {
-                            val aid = detail?.aid ?: 0L
-                            if (!AppGraph.repo.session.value.loggedIn) toast = "收藏需要先登录"
-                            else if (aid <= 0) toast = "还没有稿件号，暂时不能收藏"
-                            else scope.launch {
-                                AppGraph.repo.videoFavFolders(aid).onSuccess { folders ->
-                                    if (folders.isEmpty()) {
-                                        toast = "没有可用的收藏夹"
-                                    } else {
-                                        favSaved = folders.filter { it.favored }.map { it.id }.toSet()
-                                        favDraft = folders
-                                        favOpen = true
-                                    }
-                                }.onFailure { toast = it.message ?: "收藏夹加载失败" }
-                            }
-                        }
-                        Act(Icons.Filled.Schedule, "稍后", Modifier.weight(1f), inLater, favAccent) {
-                            val aid = detail?.aid ?: 0L
-                            if (!AppGraph.repo.session.value.loggedIn) toast = "稍后再看需要先登录"
-                            else if (aid <= 0) toast = "还没有稿件号，暂时不能加入稍后再看"
-                            else if (!changingLater) {
-                                changingLater = true
-                                val owner = laterSession.accountKey
-                                scope.launch {
-                                    val membership = AppGraph.repo.inWatchLater(aid)
-                                    if (AppGraph.repo.session.value.accountKey == owner) {
-                                        membership.onSuccess { alreadySaved ->
-                                            val result = if (alreadySaved) AppGraph.repo.removeWatchLater(aid) else AppGraph.repo.addWatchLater(aid)
-                                            if (AppGraph.repo.session.value.accountKey == owner && detail?.aid == aid) {
-                                                result.onSuccess {
-                                                    haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                                                    toast = if (alreadySaved) "已从稍后再看移出" else "已加入稍后再看"
-                                                }.onFailure { toast = it.message ?: "稍后再看失败" }
-                                            }
-                                        }.onFailure { toast = it.message ?: "查询稍后再看状态失败" }
-                                    }
-                                    changingLater = false
-                                }
-                            }
-                        }
-                        VideoShareAction(bvid, detail?.bvid, Modifier.weight(1f)) { url ->
-                            val message = shareText("分享", url)
-                            if (message.isNotEmpty()) toast = message
-                        }
-                        Act(Icons.Filled.Download, "缓存", Modifier.weight(1f)) {
-                            if (detail != null) cacheOpen = true else toast = "视频信息尚未就绪，请稍后再试"
-                        }
-                    }
-                }
-                val pages = detail?.pages.orEmpty()
-                if (pages.size > 1) {
-                    Text("分P · ${pages.size}", color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.SemiBold)
-                    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        pages.forEach { p ->
-                            val on = page?.cid == p.cid
-                            BiliFilterChip(
-                                selected = on,
-                                onClick = {
-                                    page = p
-                                    val id = detail?.bvid ?: bvid ?: return@BiliFilterChip
-                                    start(id, p.cid, durationSec = p.durationSec)
-                                },
-                                label = {
-                                    Text(
-                                        p.part.ifBlank { "P${p.page}" },
-                                        maxLines = 1,
-                                    )
-                                },
-                            )
-                        }
-                    }
-                }
-                }
-                when {
-                    local != null -> {
-                        AliStagePanel(Modifier.fillMaxWidth()) {
-                            Text(
-                                "离线播放",
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.SemiBold,
-                            )
-                            Text(
-                                if (local.audioPath == null) "本地视频文件" else "本地视频及独立音轨",
-                                modifier = Modifier.padding(top = 4.dp),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                style = MaterialTheme.typography.bodyMedium,
-                            )
-                            if (local.bvid.isNotBlank()) {
-                                if (onOpenOriginal != null) {
-                                    TextButton(onClick = { onOpenOriginal(engine.currentPosition.coerceAtLeast(0L)) }) {
-                                        Text("打开原视频")
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    liveRoom != null -> {
-                        BiliSectionTitle("直播弹幕")
-                        LiveChatList(liveChat, onSpace)
-                        if (AppGraph.repo.session.collectAsState().value.loggedIn) {
-                            Row(
-                                Modifier.fillMaxWidth().padding(top = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            ) {
-                                OutlinedTextField(
-                                    value = liveMsgDraft,
-                                    onValueChange = { if (it.length <= 30) liveMsgDraft = it },
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .onFocusChanged { composing = it.isFocused },
-                                    placeholder = { Text("发个友善的弹幕吧（最长 30 字）", fontSize = 13.sp) },
-                                    singleLine = true,
-                                    textStyle = MaterialTheme.typography.bodyMedium,
-                                )
-                                if (liveMsgSending) {
-                                    CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
-                                } else {
-                                    IconButton(onClick = { sendLiveMsgNow() }, enabled = liveMsgDraft.isNotBlank()) {
-                                        Icon(
-                                            Icons.AutoMirrored.Filled.Send,
-                                            contentDescription = "发送",
-                                            tint = if (liveMsgDraft.isNotBlank()) MaterialTheme.colorScheme.primary
-                                            else MaterialTheme.colorScheme.onSurfaceVariant,
-                                        )
-                                    }
-                                }
-                            }
-                        } else {
-                            Text(
-                                "登录后可以在直播间发言",
-                                modifier = Modifier.padding(top = 8.dp),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                fontSize = 13.sp,
-                            )
-                        }
-                    }
-                    shown == "intro" -> {
-                        val ink = MaterialTheme.colorScheme.onSurface
-                        val desc = detail?.desc.orEmpty()
-                        // 关掉相关视频后简介是页面唯一内容：整段展开，不再给折叠按钮。
-                        // settings 是响应式读取，设置里切开关立即生效。
-                        val descLong = settings.showRelated && (desc.length > 80 || desc.count { it == '\n' } >= 4)
-                        AliStagePanel(
-                            Modifier.fillMaxWidth(),
-                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
-                        ) {
-                            Row(
-                                Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Text(
-                                    "简介",
-                                    modifier = Modifier.weight(1f),
-                                    color = ink,
+                                    if (playQueue.size > 1) "随身片单 · ${curQueueIndex + 1} / ${playQueue.size}" else "离线播放",
                                     style = MaterialTheme.typography.titleSmall,
                                     fontWeight = FontWeight.SemiBold,
                                 )
-                                if (descLong) {
-                                    Text(
-                                        if (descOpen) "收起" else "展开",
-                                        modifier = Modifier
-                                            .clip(CircleShape)
-                                            .clickable { descOpen = !descOpen }
-                                            .padding(horizontal = 8.dp, vertical = 4.dp),
-                                        color = MaterialTheme.colorScheme.primary,
-                                        style = MaterialTheme.typography.labelMedium,
-                                        fontWeight = FontWeight.SemiBold,
-                                    )
-                                }
-                            }
-                            when {
-                                desc.isBlank() -> Text(
-                                    if (descReady) "没有简介" else "加载中…",
-                                    modifier = Modifier.padding(top = 8.dp),
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    fontSize = 14.sp,
-                                )
-                                else -> LinkifiedText(
-                                    text = desc,
-                                    modifier = Modifier.padding(top = 8.dp),
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    fontSize = 14.sp,
-                                    lineHeight = 21.sp,
-                                    maxLines = if (descOpen || !settings.showRelated) Int.MAX_VALUE else 4,
-                                    onOpenLink = { url, linkBvid ->
-                                        if (linkBvid != null) {
-                                            onOpenVideo(VideoItem(bvid = linkBvid))
-                                        } else {
-                                            openUrl(url)
-                                        }
-                                    },
-                                )
-                            }
-                        }
-                        if (tags.isNotEmpty()) {
-                            var showTags by remember(detail?.bvid) { mutableStateOf(false) }
-                            val overflow = FlowRowOverflow.expandIndicator {
-                                TextButton(onClick = { showTags = true }) { Text("更多标签") }
-                            }
-                            FlowRow(
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalArrangement = Arrangement.spacedBy(4.dp),
-                                maxLines = if (showTags) Int.MAX_VALUE else 1,
-                                overflow = overflow,
-                            ) {
-                                tags.forEach { tag -> BiliAssistChip(label = tag, onClick = { onTag(tag) }) }
-                                if (showTags) TextButton(onClick = { showTags = false }) { Text("收起标签") }
-                            }
-                        }
-                        val relatedFiltered = app.ailiaili.core.designsystem.rememberFilteredVideos(related)
-                        val relatedShown = if (settings.showRelated) relatedFiltered else emptyList()
-                        if (relatedShown.isNotEmpty()) {
-                            BiliSectionTitle("相关推荐")
-                            relatedShown.take(12).forEach { item ->
-                                key(item.stableKey) {
-                                    VideoListRow(
-                                        title = item.title,
-                                        cover = item.cover,
-                                        onClick = { onOpenVideo(item) },
-                                        coverWidth = 112.dp,
-                                        aid = if (item.isLive) 0 else item.aid,
-                                        badge = item.durationText,
-                                        meta = {
-                                            MetaRow(
-                                                items = listOfNotNull(
-                                                    item.author.takeIf { it.isNotBlank() }?.let {
-                                                        MetaSpec(Icons.Filled.Person, it, MetricTone.Neutral)
-                                                    },
-                                                    formatCount(item.viewCount).takeIf { it.isNotBlank() }?.let {
-                                                        MetaSpec(Icons.Filled.Visibility, "$it 播放", MetricTone.Online)
-                                                    },
-                                                ),
-                                                maxItems = 2,
-                                            )
-                                        },
-                                    )
-                                }
-                            }
-                        }
-                    }
-                    shown == "comments" -> {
-                        val switchSort: (Int) -> Unit = { mode ->
-                            if (mode != commentMode) {
-                                commentMode = mode
-                                replyExtra = emptyMap()
-                                nextReplyPages = emptyMap()
-                                detail?.aid?.let { loadComments(it, mode) }
-                            }
-                        }
-                        Row(
-                            Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(
-                                "评论",
-                                color = MaterialTheme.colorScheme.onSurface,
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.SemiBold,
-                            )
-                            if (remainingCommentTotal > 0) {
-                                BiliBadge(
-                                    text = formatCount(remainingCommentTotal.toLong()).ifBlank { "$remainingCommentTotal" },
-                                    tone = BiliBadgeTone.Neutral,
-                                    style = BiliBadgeStyle.Soft,
-                                )
-                            }
-                            Spacer(Modifier.weight(1f))
-                            AliStageIconButton(Icons.Filled.KeyboardArrowUp, "回到顶部", onClick = {
-                                scope.launch { if (reducedMotion) scroll.scrollTo(0) else scroll.animateScrollTo(0) }
-                            })
-                            BiliFilterChip(
-                                selected = commentMode == 3,
-                                onClick = { switchSort(3) },
-                                label = { Text("热门") },
-                            )
-                            BiliFilterChip(
-                                selected = commentMode == 2,
-                                onClick = { switchSort(2) },
-                                label = { Text("最新") },
-                            )
-                            BiliFilterChip(
-                                selected = onlyUpComments,
-                                onClick = { onlyUpComments = !onlyUpComments },
-                                label = { Text("只看UP") },
-                            )
-                        }
-                        if (AppGraph.repo.session.value.loggedIn && (detail?.aid ?: 0) > 0) {
-                            val replying = replyTarget
-                            val send: () -> Unit = send@{
-                                val aid = detail?.aid ?: return@send
-                                val sentDraft = draft
-                                if (sentDraft.isBlank() || sendingComment) return@send
-                                val root = replyRoot
-                                val parent = replying?.rpid ?: 0L
-                                sendingComment = true
-                                scope.launch {
-                                    val result = AppGraph.repo.postComment(aid, sentDraft.trim(), root, parent)
-                                    if (detail?.aid != aid) return@launch
-                                    result.onSuccess {
-                                        if (draft == sentDraft && replyRoot == root && (replyTarget?.rpid ?: 0L) == parent) {
-                                            draft = ""
-                                            replyTarget = null
-                                            replyRoot = 0L
-                                        }
-                                        haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                                        toast = if (root > 0) "已回复" else "已发送"
-                                        loadComments(aid, commentMode)
-                                    }.onFailure { toast = it.message ?: "发送失败" }
-                                    sendingComment = false
-                                }
-                            }
-                            CommentComposer(
-                                draft = draft,
-                                onDraft = { draft = it },
-                                replyingTo = replying?.name?.ifBlank { "用户" },
-                                sending = sendingComment,
-                                focus = commentFocus,
-                                onCancelReply = {
-                                    replyTarget = null
-                                    replyRoot = 0L
-                                },
-                                onFocus = { composing = it },
-                                onSend = send,
-                            )
-                        } else if (!AppGraph.repo.session.value.loggedIn) {
-                            Row(
-                                Modifier
-                                    .fillMaxWidth()
-                                    .clip(MaterialTheme.shapes.large)
-                                    .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                                    .padding(horizontal = 14.dp, vertical = 12.dp),
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Icon(
-                                    Icons.Filled.Person,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(18.dp),
-                                )
                                 Text(
-                                    "登录后可以发评论、点赞和回复",
+                                    if (local.audioPath == null) "本地视频文件" else "本地视频及独立音轨",
+                                    modifier = Modifier.padding(top = 4.dp),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    style = MaterialTheme.typography.bodyMedium,
+                                )
+                                if (playQueue.size > 1) {
+                                    Row {
+                                        TextButton({ openQueueItem(playQueue[curQueueIndex - 1], curQueueIndex - 1) },
+                                            enabled = curQueueIndex > 0) { Text("上一条") }
+                                        TextButton({ queuePanelOpen = true }) { Text("查看片单") }
+                                        TextButton({ openQueueItem(playQueue[curQueueIndex + 1], curQueueIndex + 1) },
+                                            enabled = curQueueIndex < playQueue.lastIndex) { Text("下一条") }
+                                    }
+                                }
+                                if (local.bvid.isNotBlank()) {
+                                    if (onOpenOriginal != null) {
+                                        TextButton(onClick = { onOpenOriginal(local, engine.currentPosition.coerceAtLeast(0L)) }) {
+                                            Text("打开原视频")
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        liveRoom != null -> {
+                            BiliSectionTitle("直播弹幕")
+                            LiveChatList(liveChat, onSpace)
+                            if (AppGraph.repo.session.collectAsState().value.loggedIn) {
+                                Row(
+                                    Modifier.fillMaxWidth().padding(top = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    OutlinedTextField(
+                                        value = liveMsgDraft,
+                                        onValueChange = { if (it.length <= 30) liveMsgDraft = it },
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .onFocusChanged { composing = it.isFocused },
+                                        placeholder = { Text("发个友善的弹幕吧（最长 30 字）", fontSize = 13.sp) },
+                                        singleLine = true,
+                                        textStyle = MaterialTheme.typography.bodyMedium,
+                                    )
+                                    if (liveMsgSending) {
+                                        CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                                    } else {
+                                        IconButton(onClick = { sendLiveMsgNow() }, enabled = liveMsgDraft.isNotBlank()) {
+                                            Icon(
+                                                Icons.AutoMirrored.Filled.Send,
+                                                contentDescription = "发送",
+                                                tint = if (liveMsgDraft.isNotBlank()) MaterialTheme.colorScheme.primary
+                                                else MaterialTheme.colorScheme.onSurfaceVariant,
+                                            )
+                                        }
+                                    }
+                                }
+                            } else {
+                                Text(
+                                    "登录后可以在直播间发言",
+                                    modifier = Modifier.padding(top = 8.dp),
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     fontSize = 13.sp,
                                 )
                             }
                         }
-                        val commentErr = commentError
-                        if (commentErr != null && comments.isEmpty()) {
-                            BiliErrorState(
-                                message = commentErr,
-                                onRetry = { detail?.aid?.let { loadComments(it, commentMode, failedCommentCursor) } },
-                                modifier = Modifier.fillMaxWidth(),
-                            )
-                        } else if (commentLoading && comments.isEmpty()) {
-                            BiliLoadingState(
-                                modifier = Modifier.fillMaxWidth().padding(vertical = 32.dp),
-                                label = "加载评论中…",
-                            )
-                        } else if (comments.isEmpty()) {
-                            BiliEmptyState(
-                                title = "还没有评论",
-                                message = "来抢个沙发吧",
-                                icon = Icons.AutoMirrored.Filled.Comment,
-                                modifier = Modifier.fillMaxWidth(),
-                            )
-                        }
-                        val visibleComments = if (onlyUpComments) remainingComments.filter { it.up } else remainingComments
-                        if (onlyUpComments && remainingComments.isNotEmpty() && visibleComments.isEmpty()) {
-                            Text(
-                                "已加载的评论中暂无 UP 主评论",
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                fontSize = 13.sp,
-                                modifier = Modifier.padding(vertical = 8.dp),
-                            )
-                        }
-                        visibleComments.forEachIndexed { index, c ->
-                            if (index > 0) {
-                                HorizontalDivider(
-                                    modifier = Modifier.padding(vertical = 2.dp),
-                                    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
-                                )
-                            }
-                            val replies = replyExtra[c.rpid] ?: c.replies
-                            val shown = commentDeletion.visibleComments(replies)
-                            val replyCount = (c.replyCount - (replies.size - shown.size)).coerceAtLeast(0)
-                            val canExpandReplies = if (c.rpid in nextReplyPages) {
-                                nextReplyPages[c.rpid] != null
-                            } else {
-                                replyCount > shown.size
-                            }
-                            key(c.rpid) {
-                            CommentBlock(
-                                comment = c.copy(replyCount = replyCount),
-                                replies = shown,
-                                rootRpid = c.rpid,
-                                onSpace = onSpace,
-                                onLike = { target -> reactComment(target, like = true) },
-                                onDislike = { target -> reactComment(target, like = false) },
-                                onReply = { root, target ->
-                                    if (!AppGraph.repo.session.value.loggedIn) {
-                                        toast = "请先登录后再回复"
-                                    } else {
-                                        replyRoot = root
-                                        replyTarget = target
-                                        commentFocus.request()
-                                    }
-                                },
-                                onPreviewImage = { urls, picIndex, name ->
-                                    commentImagePreview = Triple(urls, picIndex, name)
-                                },
-                                onOpenLink = { url, linkBvid ->
-                                    if (linkBvid != null) {
-                                        onOpenVideo(VideoItem(bvid = linkBvid))
-                                    } else {
-                                        openUrl(url)
-                                    }
-                                },
-                                deletion = commentDeletion,
-                                onOpenDetail = { target ->
-                                    val aid = detail?.aid ?: seedAid
-                                    if (aid > 0) onOpenCommentDetail(aid, target)
-                                },
-                                onExpand = if (canExpandReplies) {
-                                    expand@{
-                                        val aid = detail?.aid ?: 0L
-                                        val rootId = c.rpid
-                                        val requestedPage = nextReplyPages.getOrDefault(rootId, 1) ?: return@expand
-                                        val requestId = commentRequestId
-                                        if (aid > 0) scope.launch {
-                                            AppGraph.repo.replies(aid, rootId, requestedPage).onSuccess { got ->
-                                                if (detail?.aid != aid || commentRequestId != requestId) return@onSuccess
-                                                if (nextReplyPages.getOrDefault(rootId, 1) != requestedPage) return@onSuccess
-                                                val base = replyExtra[rootId] ?: comments.firstOrNull { it.rpid == rootId }?.replies.orEmpty()
-                                                val loaded = got.appendTo(base)
-                                                replyExtra = replyExtra + (rootId to loaded.items)
-                                                val followingPage = if (requestedPage == 1) got.next else loaded.next
-                                                nextReplyPages = nextReplyPages + (rootId to followingPage)
-                                            }.onFailure {
-                                                if (detail?.aid != aid || commentRequestId != requestId) return@onFailure
-                                                failedCommentCursor = 0
-                                                commentError = it.message ?: "回复加载失败"
-                                            }
-                                        }
-                                    }
-                                } else {
-                                    null
-                                },
-                            )
-                            }
-                        }
-                        if (comments.isNotEmpty()) {
-                            BiliAutoPaginationFooter(
-                                viewport = viewport,
-                                nextPage = nextCommentCursor,
-                                loading = commentLoading,
-                                error = commentErr,
-                                onLoadMore = { cursor ->
-                                    val aid = detail?.aid
-                                    if (aid != null && !commentLoading && commentError == null && nextCommentCursor == cursor) {
-                                        loadComments(aid, commentMode, cursor)
-                                    }
-                                },
-                                onRetry = { detail?.aid?.let { loadComments(it, commentMode, failedCommentCursor) } },
-                            )
-                        }
-                    }
-                    shown == "season" -> {
-                        val accent = MaterialTheme.colorScheme.primary
-                        val playingIndex = episodes.indexOfFirst { it.bvid == detail?.bvid }
-                        Row(
-                            Modifier.fillMaxWidth().padding(bottom = 4.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            Text(
-                                detail?.seasonTitle?.ifBlank { null } ?: "合集",
-                                modifier = Modifier.weight(1f, fill = false),
-                                color = MaterialTheme.colorScheme.onSurface,
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.SemiBold,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            BiliBadge(
-                                text = if (playingIndex >= 0) "${playingIndex + 1}/${episodes.size}" else "共 ${episodes.size} 集",
-                                style = BiliBadgeStyle.Soft,
-                            )
-                        }
-                        var lastSection = ""
-                        episodes.forEachIndexed { position, ep ->
-                            if (ep.section.isNotBlank() && ep.section != lastSection) {
-                                lastSection = ep.section
-                                BiliSectionTitle(ep.section, Modifier.padding(top = 4.dp))
-                            }
-                            val playing = ep.bvid == detail?.bvid
-                            key(ep.bvid, ep.cid) {
-                                VideoListRow(
-                                    title = ep.title,
-                                    cover = ep.cover,
-                                    onClick = { if (!playing) openEpisode(ep) },
-                                    selected = playing,
-                                    coverWidth = 112.dp,
-                                    leading = {
-                                        Text(
-                                            (if (ep.index > 0) ep.index else position + 1).toString(),
-                                            modifier = Modifier.width(24.dp),
-                                            color = if (playing) accent else MaterialTheme.colorScheme.onSurfaceVariant,
-                                            fontSize = 13.sp,
-                                            fontWeight = if (playing) FontWeight.Bold else FontWeight.Medium,
-                                        )
-                                    },
-                                    meta = if (playing) {
-                                        {
-                                            BiliBadge(
-                                                text = "正在播放",
-                                                tone = BiliBadgeTone.Accent,
-                                                style = BiliBadgeStyle.Solid,
-                                            )
-                                        }
-                                    } else {
-                                        null
-                                    },
-                                )
-                            }
-                        }
+                        shown == "intro" -> Description()
                     }
                 }
             }
+        }
+
+        @Composable
+        fun StagePanel() {
+            val name = when (stagePanel) {
+                "comments" -> "评论"
+                "season" -> selectionLabel
+                else -> return
+            }
+            Column(Modifier.fillMaxSize()) {
+                Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(name, modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                    AliStageIconButton(Icons.Filled.Close, "关闭$name", onClick = { stagePanel = null })
+                }
+                Details(Modifier.weight(1f))
             }
         }
         @Composable
@@ -3829,40 +3507,64 @@ fun PlayerRoute(
         }
         Box(Modifier.fillMaxSize()) {
             when {
-                fullscreen -> BoxWithConstraints(Modifier.fillMaxSize()) {
-                    val queueWidth = (maxWidth * .33f).coerceAtMost(420.dp)
+                expandedStage -> BoxWithConstraints(Modifier.fillMaxSize()) {
+                    val queueWidth = (maxWidth * .33f).coerceIn(320.dp, 420.dp)
                     Row(Modifier.fillMaxSize()) {
                         Stage(Modifier.weight(1f).fillMaxHeight())
-                        if (queuePanelOpen && form.splitPlayer) {
-                            Surface(Modifier.width(queueWidth).fillMaxHeight()) {
-                                Queue(Modifier.fillMaxSize())
+                        AnimatedVisibility(
+                            visible = (queuePanelOpen || stagePanel != null) && form.splitPlayer,
+                            enter = expandHorizontally(aliSpring(AliSpring.Spatial), expandFrom = Alignment.End) + fadeIn(aliSpring(AliSpring.Gentle)),
+                            exit = shrinkHorizontally(aliSpring(AliSpring.Snappy), shrinkTowards = Alignment.End) + fadeOut(aliSpring(AliSpring.Snappy)),
+                        ) {
+                            Column(
+                                Modifier
+                                    .width(queueWidth)
+                                    .fillMaxHeight()
+                                    .aliMaterial(AliMaterial.Floating, MaterialTheme.shapes.large, elevated = true),
+                            ) {
+                                if (queuePanelOpen) Queue(Modifier.fillMaxSize()) else StagePanel()
                             }
                         }
                     }
-                    if (commentsFullscreen) {
-                        Surface(
-                            modifier = Modifier.align(Alignment.CenterEnd).fillMaxHeight().widthIn(max = 480.dp)
-                                .fillMaxWidth(if (maxWidth >= 800.dp) 0.48f else 0.92f),
+                    androidx.compose.animation.AnimatedVisibility(
+                        visible = stagePanel != null && !form.splitPlayer,
+                        modifier = Modifier.align(Alignment.CenterEnd),
+                        enter = slideInHorizontally(aliSpring(AliSpring.Spatial)) { it } + fadeIn(aliSpring(AliSpring.Gentle)),
+                        exit = slideOutHorizontally(aliSpring(AliSpring.Snappy)) { it } + fadeOut(aliSpring(AliSpring.Snappy)),
+                    ) {
+                        Column(
+                            Modifier
+                                .fillMaxHeight().widthIn(max = 480.dp)
+                                .fillMaxWidth(if (maxWidth >= 800.dp) 0.48f else 0.92f)
+                                .aliMaterial(AliMaterial.Floating, MaterialTheme.shapes.large, elevated = true),
                         ) {
-                            Column {
-                                Row(Modifier.fillMaxWidth().padding(start = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    Text("评论", modifier = Modifier.weight(1f))
-                                    IconButton(onClick = { commentsFullscreen = false }) {
-                                        Icon(Icons.Filled.Close, "关闭评论")
-                                    }
-                                }
-                                Details(Modifier.weight(1f))
-                            }
+                            StagePanel()
                         }
                     }
                 }
                 splitPlayer -> Row(
-                    Modifier.fillMaxSize().padding(16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    Modifier.fillMaxSize().padding(14.dp),
+                    horizontalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
-                    Stage(Modifier.weight(1.85f).fillMaxHeight().clip(MaterialTheme.shapes.medium))
+                    BoxWithConstraints(Modifier.weight(1f).fillMaxHeight()) {
+                        if (underVideo) {
+                            val videoHeight = minOf(maxWidth / stageRatio, maxHeight - 158.dp).coerceAtLeast(maxHeight * .46f)
+                            Column(Modifier.fillMaxSize()) {
+                                Stage(Modifier.fillMaxWidth().height(videoHeight).clip(MaterialTheme.shapes.small))
+                                if (detailsReady) Column(
+                                    Modifier.fillMaxWidth().weight(1f).smoothWheelScroll(summaryScroll, LocalWheelSpeed.current)
+                                        .verticalScroll(summaryScroll).padding(top = 12.dp, bottom = 16.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    Summary()
+                                    if (settings.showRelated) Description()
+                                }
+                            }
+                        } else Stage(Modifier.fillMaxSize().clip(MaterialTheme.shapes.small))
+                    }
+                    val sideWidth = (LocalWindowSize.current.width * .32f).coerceIn(336.dp, 440.dp)
                     Surface(
-                        Modifier.weight(1f).fillMaxHeight().aliMaterial(AliMaterial.Panel, MaterialTheme.shapes.medium),
+                        Modifier.width(sideWidth).fillMaxHeight().aliMaterial(AliMaterial.Panel, MaterialTheme.shapes.medium),
                         shape = MaterialTheme.shapes.medium,
                         color = Color.Transparent,
                         contentColor = MaterialTheme.colorScheme.onSurface,
@@ -3886,28 +3588,30 @@ fun PlayerRoute(
         }
         if (cacheOpen) {
             detail?.let { source ->
-                PlayerDownloadDialog(
-                    detail = source,
-                    catalog = emptyList(),
-                    onQueue = onOpenDownloads,
-                    info = info,
-                    currentCid = page?.cid ?: source.cid,
-                    episodeId = currentEpId,
-                    defaultQn = settings.downloadQuality,
-                    onDismiss = { cacheOpen = false },
-                    onQueued = { count ->
-                        cacheOpen = false
-                        scope.launch {
-                            downloadFeedback.currentSnackbarData?.dismiss()
-                            val result = downloadFeedback.showSnackbar(
-                                message = if (count == 0) "已在下载队列中" else "已加入 $count 项下载",
-                                actionLabel = "查看队列",
-                                duration = SnackbarDuration.Long,
-                            )
-                            if (result == SnackbarResult.ActionPerformed) onOpenDownloads()
-                        }
-                    },
-                )
+                key(source.bvid, playingCid()) {
+                    PlayerDownloadDialog(
+                        catalog = catalogQualities,
+                        onQueue = { cacheOpen = false; onOpenDownloads() },
+                        detail = source,
+                        info = info,
+                        currentCid = page?.cid ?: source.cid,
+                        episodeId = currentEpId,
+                        defaultQn = settings.downloadQuality,
+                        onDismiss = { cacheOpen = false },
+                        onQueued = { count ->
+                            cacheOpen = false
+                            scope.launch {
+                                downloadFeedback.currentSnackbarData?.dismiss()
+                                val result = downloadFeedback.showSnackbar(
+                                    message = if (count == 0) "已在下载队列中" else "已加入 $count 项下载",
+                                    actionLabel = "查看队列",
+                                    duration = SnackbarDuration.Long,
+                                )
+                                if (result == SnackbarResult.ActionPerformed) onOpenDownloads()
+                            }
+                        },
+                    )
+                }
             }
         }
         if (danmakuSettingsOpen) {
@@ -3946,170 +3650,63 @@ fun PlayerRoute(
                 confirmButton = { TextButton(onClick = { scaleOpen = false }) { Text("完成") } },
             )
         }
+        jumpOrigin?.let { origin ->
+            PlayerJumpDialog(origin, currentNotes, speed,
+                onSeek = {
+                    jumpOrigin = null
+                    if (origin.tag == startedTag) userSeek(it)
+                },
+                onEdit = { jumpOrigin = null; editingNote = it },
+                close = { jumpOrigin = null },
+            )
+        }
+        if (transcriptOpen) {
+            Transcript(
+                cues = if (local == null) subtitleCues else selectedCachedSubtitle?.cues.orEmpty(),
+                delaySec = settings.subtitleDelaySec,
+                position = { engine.currentPosition },
+                jump = { position ->
+                    transcriptOpen = false
+                    userSeek(position)
+                },
+                mark = if (local != null) null else ({ position, line ->
+                    transcriptOpen = false
+                    markMoment(position, line)
+                }),
+                close = { transcriptOpen = false },
+            )
+        }
+        editingNote?.let { note -> TimeNoteEditor(personal, note) { editingNote = null } }
         if (playbackInfoOpen) {
             PlaybackInfoDialog(info, local, liveRoom != null, desktop, engine, speed) {
                 playbackInfoOpen = false
             }
         }
-        if (coinOpen) {
-            val balance = myCoins
-            val canOne = balance != null && balance >= 1.0
-            val canTwo = balance != null && balance >= 2.0 && !coined
-            AliStageDialog(
-                onDismissRequest = { coinOpen = false },
-                title = { Text("给这个视频投币") },
-                text = {
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            MetricChip(
-                                MetricSpec(
-                                    Icons.Filled.MonetizationOn,
-                                    if (balance == null) "…" else coinAmount(balance),
-                                    "我的硬币",
-                                    MetricTone.Coin,
-                                ),
-                                size = MetricChipSize.Compact,
-                            )
-                            MetricChip(
-                                MetricSpec(
-                                    Icons.Filled.ThumbUp,
-                                    formatCount(detail?.coinCount ?: 0).ifBlank { "0" },
-                                    "已投",
-                                    MetricTone.Coin,
-                                ),
-                                size = MetricChipSize.Compact,
-                            )
-                        }
-                        Text(
-                            if (coined) "你已经投过这个视频，还可以再投 1 枚，同一个视频最多 2 枚。"
-                            else "投币会消耗你的硬币，同一个视频最多投 2 枚。",
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            style = MaterialTheme.typography.bodySmall,
-                        )
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            FilledTonalButton(
-                                onClick = { giveCoins(1) },
-                                enabled = canOne,
-                                modifier = Modifier.weight(1f),
-                            ) { Text("投 1 枚") }
-                            FilledTonalButton(
-                                onClick = { giveCoins(2) },
-                                enabled = canTwo,
-                                modifier = Modifier.weight(1f),
-                            ) { Text("投 2 枚") }
-                        }
-                    }
+        supportOpen?.let { mode ->
+            VideoSupportDialog(laterAid, title, mode == SupportMode.Combo, supportBusy, supportError,
+                onDismiss = { supportOpen = null }, onRecheck = { supportError = null },
+                onLoaded = { status ->
+                    coined = status.given > 0
+                    status.liked?.let { liked = it }
+                    if (mode == SupportMode.Combo) favored = status.saved
                 },
-                confirmButton = {},
-                dismissButton = {
-                    TextButton(onClick = { coinOpen = false }) { Text("取消") }
-                },
-            )
+                onConfirm = ::submitSupport)
         }
-        if (createFolderOpen) {
-            app.ailiaili.core.designsystem.CreateFavoriteFolderDialog(onDismiss = { createFolderOpen = false }) { created ->
-                createFolderOpen = false
-                if (created != null) {
-                    favDraft = favDraft + created.copy(favored = true)
-                } else {
-                    val aid = detail?.aid ?: 0L
-                    scope.launch {
-                        AppGraph.repo.videoFavFolders(aid).onSuccess { loaded ->
-                            if (detail?.aid != aid) return@onSuccess
-                            val existing = favDraft.associateBy { it.id }
-                            val added = loaded.filterNot { it.id in existing }
-                            favDraft = loaded.map { existing[it.id] ?: it.copy(favored = added.size == 1) }
-                        }
-                    }
+        if (favOpen) key(laterAid, personal) {
+            val pins by personal.pinnedFolders.collectAsState()
+            VideoFavoriteDialog(laterAid, title, pins, { favOpen = false }, onSaved = { changes ->
+                val now = changes.after.isNotEmpty()
+                favored = now
+                if (changes.before.isNotEmpty() != now) detail = detail?.let {
+                    it.copy(favoriteCount = (it.favoriteCount + if (now) 1 else -1).coerceAtLeast(0))
                 }
-            }
-        } else if (favOpen) {
-            AliStageDialog(
-                onDismissRequest = { favOpen = false },
-                title = { Text("选择收藏夹") },
-                text = {
-                    val favScroll = rememberScrollState()
-                    Column(Modifier.verticalScroll(favScroll).smoothWheelScroll(favScroll, LocalWheelSpeed.current)) {
-                        TextButton(onClick = { createFolderOpen = true }) { Text("新建收藏夹") }
-                        if (favDraft.isEmpty()) {
-                            Text("没有可用的收藏夹")
-                        }
-                        favDraft.forEach { folder ->
-                            Row(
-                                Modifier
-                                    .fillMaxWidth()
-                                    .clip(MaterialTheme.shapes.medium)
-                                    .clickable {
-                                        val on = !folder.favored
-                                        favDraft = favDraft.map { item ->
-                                            if (item.id == folder.id) item.copy(favored = on) else item
-                                        }
-                                    }
-                                    .padding(vertical = 2.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Checkbox(
-                                    checked = folder.favored,
-                                    onCheckedChange = { on ->
-                                        favDraft = favDraft.map { item ->
-                                            if (item.id == folder.id) item.copy(favored = on) else item
-                                        }
-                                    },
-                                )
-                                Text(
-                                    folder.title.ifBlank { "收藏夹" },
-                                    modifier = Modifier.weight(1f).padding(start = 4.dp),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                                if (folder.privateFolder) {
-                                    BiliBadge(
-                                        text = "私密",
-                                        tone = BiliBadgeTone.Warning,
-                                        style = BiliBadgeStyle.Soft,
-                                    )
-                                }
-                            }
-                        }
-                    }
-                },
-                confirmButton = {
-                    TextButton(onClick = {
-                        val aid = detail?.aid ?: 0L
-                        val after = favDraft.filter { it.favored }.map { it.id }.toSet()
-                        val add = after - favSaved
-                        val remove = favSaved - after
-                        if (aid <= 0 || (add.isEmpty() && remove.isEmpty())) {
-                            favOpen = false
-                            return@TextButton
-                        }
-                        scope.launch {
-                            AppGraph.repo.dealFavorite(aid, add, remove).onSuccess {
-                                val was = favSaved.isNotEmpty()
-                                val now = after.isNotEmpty()
-                                favored = now
-                                favSaved = after
-                                if (was != now) {
-                                    detail = detail?.copy(
-                                        favoriteCount = ((detail?.favoriteCount ?: 0) + if (now) 1 else -1).coerceAtLeast(0),
-                                    )
-                                }
-                                toast = if (now) "已更新收藏" else "已取消收藏"
-                                favOpen = false
-                                haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                            }.onFailure { toast = it.message ?: "收藏失败" }
-                        }
-                    }) { Text("确定") }
-                },
-                dismissButton = {
-                    TextButton(onClick = { favOpen = false }) { Text("取消") }
-                },
-            )
+                toast = if (now) "已保存到 ${changes.after.size} 个收藏夹" else "已取消收藏"
+                favOpen = false
+                haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+            })
         }
     }
 }
-
-private enum class FlashKind { Play, Pause }
 
 private enum class PlayerSurfaceDrag { Seek, Brightness, Volume }
 
@@ -4157,18 +3754,11 @@ private fun fallbackDetail(
     coinCount = coinCount,
     favoriteCount = favoriteCount,
     shareCount = 0,
+    hasFullStats = false,
     durationSec = durationSec,
     pages = pages.ifEmpty { listOf(VideoPage(cid, 1, title.ifBlank { "P1" }, durationSec)) },
     pubdate = pubdate,
 )
-
-private fun coinAmount(value: Double): String {
-    val whole = value.toLong().toDouble()
-    return if (kotlin.math.abs(value - whole) < 0.05) value.toLong().toString() else {
-        val rounded = kotlin.math.round(value * 10.0) / 10.0
-        rounded.toString()
-    }
-}
 
 private fun clock(ms: Long): String {
     val sec = (ms / 1000).coerceAtLeast(0)
@@ -4248,101 +3838,13 @@ internal fun LiveChatList(messages: List<LiveDanmaku>, onSpace: (Long) -> Unit) 
 
 private fun holdSpeedHint(speed: Float): String = "${speedLabel(speed)} 快进中，松开恢复"
 
-private fun speedLabel(value: Float): String {
+internal fun speedLabel(value: Float): String {
     val hundredths = (value * 100).roundToInt()
     val whole = hundredths / 100
     val frac = hundredths % 100
     return when {
-        frac == 0 -> "${whole}x"
-        frac % 10 == 0 -> "$whole.${frac / 10}x"
-        else -> "$whole.${frac.toString().padStart(2, '0')}x"
-    }
-}
-
-@Composable
-private fun VideoHeader(
-    title: String,
-    detail: VideoDetail?,
-    onlineText: String?,
-    onCopyTitle: () -> Unit,
-) {
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = title,
-                modifier = Modifier.weight(1f),
-                color = MaterialTheme.colorScheme.onSurface,
-                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-            )
-            AliStageIconButton(Icons.Filled.ContentCopy, "复制标题", onCopyTitle)
-        }
-        if (detail != null) {
-            val d = detail
-            val watching = onlineText?.takeIf { it.isNotBlank() }?.let { raw ->
-                raw.trim()
-                    .removeSuffix("人在看")
-                    .removeSuffix("人")
-                    .trim()
-                    .ifBlank { raw.trim() }
-            }
-            val metrics = remember(d, onlineText) {
-                buildList {
-                    add(
-                        MetricSpec(
-                            Icons.Filled.PlayArrow,
-                            formatCount(d.viewCount).ifBlank { "0" },
-                            "播放",
-                            MetricTone.Play,
-                        ),
-                    )
-                    add(
-                        MetricSpec(
-                            Icons.AutoMirrored.Filled.Comment,
-                            formatCount(d.danmakuCount).ifBlank { "0" },
-                            "弹幕",
-                            MetricTone.Danmaku,
-                        ),
-                    )
-                    if (!watching.isNullOrBlank()) {
-                        add(
-                            MetricSpec(
-                                Icons.Filled.Visibility,
-                                watching,
-                                "人在看",
-                                MetricTone.Online,
-                            ),
-                        )
-                    }
-                    val day = formatDay(d.pubdate)
-                    if (day.isNotBlank()) {
-                        add(
-                            MetricSpec(
-                                Icons.Filled.CalendarMonth,
-                                day,
-                                "发布",
-                                MetricTone.Date,
-                            ),
-                        )
-                    }
-                }
-            }
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                metrics.forEach { MetaRow(listOf(MetaSpec(it.icon, "${it.value} ${it.label}", it.tone))) }
-            }
-        }
-    }
-}
-
-@Composable
-internal fun VideoShareAction(initialBvid: String, currentBvid: String?, modifier: Modifier, share: (String) -> Unit) {
-    Act(Icons.Filled.Share, "分享", modifier) {
-        val bvid = currentBvid ?: initialBvid
-        share("https://www.bilibili.com/video/$bvid")
+        frac == 0 -> "${whole}×"
+        frac % 10 == 0 -> "$whole.${frac / 10}×"
+        else -> "$whole.${frac.toString().padStart(2, '0')}×"
     }
 }

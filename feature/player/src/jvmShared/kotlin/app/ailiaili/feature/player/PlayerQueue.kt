@@ -5,24 +5,33 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.ailiaili.core.designsystem.AliStageIconButton
+import app.ailiaili.core.designsystem.BiliSectionTitle
 import app.ailiaili.core.designsystem.LocalWheelSpeed
 import app.ailiaili.core.designsystem.VideoListRow
 import app.ailiaili.core.designsystem.smoothWheelScroll
+import app.ailiaili.core.model.Episode
 import app.ailiaili.core.model.QueueItem
 import app.ailiaili.core.model.formatSeconds
+import kotlinx.coroutines.launch
 
 @Composable
 internal fun PlayerQueue(
@@ -62,6 +71,63 @@ internal fun PlayerQueue(
                             style = MaterialTheme.typography.labelMedium,
                             color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
                     },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+internal fun CollectionEpisodes(
+    title: String,
+    episodes: List<Episode>,
+    current: Int,
+    state: LazyListState,
+    onSelect: (Episode) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val scope = rememberCoroutineScope()
+    val colors = MaterialTheme.colorScheme
+    Column(modifier) {
+        Row(
+            Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                title.ifBlank { "合集" }, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium,
+                color = colors.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            )
+            if (current >= 0) {
+                TextButton(onClick = { scope.launch { state.scrollToItem(current) } }) {
+                    Text("定位当前  ${current + 1}/${episodes.size}", style = MaterialTheme.typography.labelMedium)
+                }
+            } else {
+                Text("共 ${episodes.size} 集", style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
+            }
+        }
+        LazyColumn(Modifier.weight(1f).smoothWheelScroll(state, LocalWheelSpeed.current), state = state) {
+            itemsIndexed(episodes, key = { index, episode -> "${episode.bvid}:${episode.cid}:$index" }) { index, episode ->
+                val playing = index == current
+                if (episode.section.isNotBlank() && episode.section != episodes.getOrNull(index - 1)?.section) {
+                    BiliSectionTitle(episode.section, Modifier.padding(horizontal = 16.dp))
+                }
+                VideoListRow(
+                    title = episode.title,
+                    cover = episode.cover,
+                    selected = playing,
+                    onClick = { if (!playing) onSelect(episode) },
+                    coverWidth = 88.dp,
+                    coverPlaceholder = false,
+                    leading = {
+                        Text(
+                            (episode.index.takeIf { it > 0 } ?: (index + 1)).toString(),
+                            Modifier.width(32.dp), style = MaterialTheme.typography.bodySmall,
+                            color = if (playing) colors.primary else colors.onSurfaceVariant,
+                        )
+                    },
+                    meta = if (playing) {
+                        { Text("正在播放", style = MaterialTheme.typography.labelMedium, color = colors.primary, fontWeight = FontWeight.Bold) }
+                    } else null,
                 )
             }
         }

@@ -1,80 +1,106 @@
 package app.ailiaili.feature.player
 
 import coil3.compose.AsyncImage
+import androidx.compose.ui.layout.layout
+import androidx.compose.material.icons.filled.CropLandscape
+import androidx.compose.material.icons.automirrored.filled.ViewSidebar
+import app.ailiaili.core.data.TimeNote
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.background
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.foundation.layout.BoxWithConstraints
+import kotlin.math.abs
 import kotlin.math.sin
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.PathParser
+import androidx.compose.ui.graphics.vector.VectorPath
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.material.icons.filled.HourglassEmpty
 import androidx.compose.material.icons.filled.Headphones
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.Animatable
 import app.ailiaili.core.designsystem.AliColors
 import app.ailiaili.core.designsystem.AliMaterial
+import app.ailiaili.core.designsystem.AliSpring
+import app.ailiaili.core.designsystem.aliAmbient
+import app.ailiaili.core.designsystem.aliSpring
+import app.ailiaili.core.designsystem.aliSpringTo
 import app.ailiaili.core.model.DesktopShortcut
 import app.ailiaili.core.designsystem.AliStageIconButton
 import app.ailiaili.core.designsystem.AliStageSeekBar
 import app.ailiaili.core.designsystem.aliMaterial
 import app.ailiaili.core.designsystem.aliPlaybackAccent
+import app.ailiaili.core.designsystem.AliVideoText
 import app.ailiaili.core.designsystem.decodeImageBytes
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.EnterExitState
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.width
+import app.ailiaili.core.designsystem.secondaryClick
+import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
-import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ViewList
-import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.filled.Fullscreen
 import androidx.compose.material.icons.filled.FullscreenExit
-import androidx.compose.material.icons.filled.PlayArrow
-import app.ailiaili.core.designsystem.AliStageMenu
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Replay
 import app.ailiaili.core.designsystem.aliControlFeedback
 import app.ailiaili.core.designsystem.biliPressScale
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.isPrimaryPressed
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.input.pointer.pointerInput
@@ -84,21 +110,25 @@ import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupProperties
 import app.ailiaili.core.data.AppGraph
 import app.ailiaili.core.model.ShotFrame
 import app.ailiaili.core.model.SponsorSegment
@@ -110,35 +140,158 @@ import app.ailiaili.core.player.PlayerEngine
 import app.ailiaili.core.model.ioDispatcher
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import app.ailiaili.core.network.get
 import kotlin.math.roundToInt
 
 @Composable
-internal fun ListeningPanel(cover: String, title: String, clock: String, playing: Boolean, waiting: Boolean, reducedMotion: Boolean) {
+internal fun PlayerGlassMenu(
+    expanded: Boolean,
+    onDismissRequest: () -> Unit,
+    modifier: Modifier = Modifier,
+    above: Boolean = false,
+    gap: Dp = 46.dp,
+    alignStart: Boolean = false,
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val progress = remember { Animatable(0f) }
+    val scroll = rememberScrollState()
+    var present by remember { mutableStateOf(false) }
+    LaunchedEffect(expanded) {
+        if (expanded) {
+            scroll.scrollTo(0)
+            present = true
+            progress.aliSpringTo(1f, kind = AliSpring.Bouncy)
+        } else if (present) {
+            progress.aliSpringTo(0f, kind = AliSpring.Snappy)
+            present = false
+        }
+    }
+    if (!present) return
+    val gapPx = with(LocalDensity.current) { gap.roundToPx() }
+    Popup(
+        alignment = when {
+            above && alignStart -> Alignment.BottomStart
+            above -> Alignment.BottomEnd
+            alignStart -> Alignment.TopStart
+            else -> Alignment.TopEnd
+        },
+        offset = if (above) IntOffset(0, -gapPx) else IntOffset(0, gapPx),
+        onDismissRequest = onDismissRequest,
+        properties = PopupProperties(focusable = true),
+    ) {
+        CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
+            Column(
+                modifier
+                    .graphicsLayer {
+                        val value = progress.value
+                        alpha = value.coerceIn(0f, 1f)
+                        val scale = .9f + .1f * value
+                        scaleX = scale
+                        scaleY = scale
+                        transformOrigin = TransformOrigin(if (alignStart) 0f else 1f, if (above) 1f else 0f)
+                    }
+                    .widthIn(min = 176.dp, max = 340.dp)
+                    .heightIn(max = 460.dp)
+                    .aliMaterial(AliMaterial.Panel, MaterialTheme.shapes.medium)
+                    .border(1.dp, MaterialTheme.colorScheme.outlineVariant, MaterialTheme.shapes.medium)
+                    .verticalScroll(scroll)
+                    .padding(vertical = 6.dp),
+                content = content,
+            )
+        }
+    }
+}
+
+@Composable
+internal fun PlayerGlassMenuItem(
+    label: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    selected: Boolean = false,
+    leading: (@Composable () -> Unit)? = null,
+    trailing: (@Composable () -> Unit)? = null,
+) {
+    val interaction = remember { MutableInteractionSource() }
+    val colors = MaterialTheme.colorScheme
+    Row(
+        modifier
+            .fillMaxWidth()
+            .heightIn(min = 44.dp)
+            .padding(horizontal = 6.dp)
+            .clip(MaterialTheme.shapes.small)
+            .aliControlFeedback(interaction, leadingMark = true, focusColor = colors.primary)
+            .clickable(interactionSource = interaction, indication = null, enabled = enabled, role = Role.Button, onClick = onClick)
+            .semantics { this.selected = selected }
+            .padding(horizontal = 10.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        if (leading != null) leading()
+        Text(
+            label,
+            modifier = Modifier.weight(1f),
+            color = when {
+                !enabled -> colors.onSurfaceVariant.copy(alpha = .5f)
+                selected -> colors.primary
+                else -> colors.onSurface
+            },
+            style = MaterialTheme.typography.bodyMedium,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
+        if (trailing != null) trailing()
+    }
+}
+
+@Composable
+internal fun PlayerGlassDivider(modifier: Modifier = Modifier) {
+    val line = MaterialTheme.colorScheme.outlineVariant
+    Spacer(
+        modifier
+            .fillMaxWidth()
+            .padding(horizontal = 14.dp, vertical = 5.dp)
+            .height(1.dp)
+            .drawWithCache {
+                onDrawBehind { drawRect(line) }
+            },
+    )
+}
+
+@Composable
+internal fun ListeningPanel(cover: String, title: String, clock: String, playing: Boolean, waiting: Boolean) {
     val status = when {
         waiting -> "正在缓冲"
         playing -> "正在聆听"
         else -> "已暂停"
     }
     BoxWithConstraints(
-        Modifier.fillMaxSize().background(Color(0xF0141414)).padding(horizontal = 20.dp),
+        Modifier.fillMaxSize().aliAmbient(onMedia = true).padding(horizontal = 20.dp),
         contentAlignment = Alignment.Center,
     ) {
         val compact = maxHeight < 300.dp
         val artwork: @Composable () -> Unit = {
             if (cover.isNotBlank()) AsyncImage(
                 model = cover, contentDescription = null,
-                modifier = Modifier.size(if (compact) 64.dp else 148.dp).clip(MaterialTheme.shapes.medium),
+                modifier = Modifier.size(if (compact) 64.dp else 148.dp).clip(MaterialTheme.shapes.large),
                 contentScale = ContentScale.Crop,
             )
         }
         val details: @Composable () -> Unit = {
             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(title, color = Color.White, maxLines = if (compact) 1 else 2, overflow = TextOverflow.Ellipsis)
+                Text(
+                    title,
+                    color = AliColors.StageInk,
+                    style = MaterialTheme.typography.titleMedium,
+                    maxLines = if (compact) 1 else 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    ListeningIndicator(playing, waiting, reducedMotion)
-                    Text("$status $clock", color = Color.White)
+                    ListeningIndicator(playing, waiting)
+                    Text("$status $clock", color = AliColors.StageMuted, style = MaterialTheme.typography.bodyMedium)
                 }
             }
         }
@@ -161,26 +314,33 @@ internal fun ListeningPanel(cover: String, title: String, clock: String, playing
 }
 
 @Composable
-internal fun ListeningIndicator(playing: Boolean, waiting: Boolean, reducedMotion: Boolean, modifier: Modifier = Modifier) {
+internal fun ListeningIndicator(playing: Boolean, waiting: Boolean, modifier: Modifier = Modifier) {
     val tint = aliPlaybackAccent()
-    if (waiting || !playing || reducedMotion) {
+    val bars = remember { List(5) { Animatable(.55f) } }
+    LaunchedEffect(playing, waiting) {
+        if (!playing || waiting) return@LaunchedEffect
+        var step = 0
+        while (isActive) {
+            step++
+            bars.forEachIndexed { index, bar ->
+                launch { bar.aliSpringTo(.3f + .62f * abs(sin(step * .9f + index * 1.4f)), kind = AliSpring.Bouncy) }
+            }
+            delay(300)
+        }
+    }
+    if (waiting || !playing) {
         val icon = when {
             waiting -> Icons.Filled.HourglassEmpty
             playing -> Icons.Filled.Headphones
-            else -> Icons.Filled.Pause
+            else -> Icons.Rounded.Pause
         }
         Icon(icon, null, modifier.size(36.dp, 28.dp), tint = tint)
         return
     }
-    val wave = rememberInfiniteTransition(label = "listening")
-    val phase by wave.animateFloat(
-        0f, 1f, infiniteRepeatable(tween(960, easing = LinearEasing)), label = "wave",
-    )
     Canvas(modifier.size(36.dp, 28.dp)) {
         val stroke = 4.dp.toPx()
-        val cycle = phase * 2 * Math.PI
         repeat(5) { index ->
-            val fraction = .55f + .38f * sin(cycle + index * 1.4).toFloat()
+            val fraction = bars[index].value.coerceIn(.05f, 1f)
             val x = stroke / 2 + index * (size.width - stroke) / 4
             drawLine(tint, Offset(x, size.height - stroke / 2), Offset(x, size.height * (1 - fraction)), stroke, StrokeCap.Round)
         }
@@ -191,73 +351,149 @@ internal fun ListeningIndicator(playing: Boolean, waiting: Boolean, reducedMotio
 internal fun PlayerChromeEdge(
     visible: Boolean,
     top: Boolean,
-    shadeHeight: Dp,
-    reducedMotion: Boolean,
+    shadeHeight: Dp = 0.dp,
     hideImmediately: Boolean,
     modifier: Modifier = Modifier,
+    onHidden: (() -> Unit)? = null,
     content: @Composable BoxScope.() -> Unit,
 ) {
-    val direction = if (top) -1 else 1
     AnimatedVisibility(
         visible = visible,
         modifier = modifier,
-        enter = if (reducedMotion) EnterTransition.None else
-            fadeIn(tween(150)) + slideInVertically(tween(180)) { direction * it / 10 },
-        exit = if (reducedMotion || hideImmediately) ExitTransition.None else
-            fadeOut(tween(160)) + slideOutVertically(tween(160)) { direction * it / 10 },
+        enter = EnterTransition.None,
+        exit = ExitTransition.None,
     ) {
-        Box(contentAlignment = if (top) Alignment.TopCenter else Alignment.BottomCenter) {
-            Spacer(Modifier.fillMaxWidth().height(shadeHeight).drawWithCache {
-                onDrawBehind { drawRect(AliColors.StageMedia.copy(alpha = .42f)) }
-            })
-            content()
+        val opacity by transition.animateFloat(
+            transitionSpec = {
+                when {
+                    targetState == EnterExitState.Visible -> tween(140)
+                    hideImmediately -> snap()
+                    else -> tween(110)
+                }
+            },
+            label = "player-controls",
+        ) { if (it == EnterExitState.Visible) 1f else 0f }
+        val hidden by rememberUpdatedState(onHidden)
+        DisposableEffect(Unit) { onDispose { hidden?.invoke() } }
+        val alignment = if (top) Alignment.TopCenter else Alignment.BottomCenter
+        Box(contentAlignment = alignment) {
+            if (!top && shadeHeight > 0.dp) {
+                Spacer(Modifier.fillMaxWidth().height(shadeHeight).drawWithCache {
+                    onDrawBehind { drawRect(AliColors.StageMedia, alpha = .56f * opacity) }
+                })
+            }
+            Box(
+                Modifier.graphicsLayer {
+                    compositingStrategy = CompositingStrategy.ModulateAlpha
+                    alpha = opacity
+                },
+                contentAlignment = alignment,
+                content = content,
+            )
         }
     }
 }
 
-internal val PlayerCaptionShadow = Shadow(Color.Black.copy(alpha = .85f), Offset(0f, 1f), 3f)
+internal fun Modifier.playerTopContrast(icon: ImageVector, iconSize: Dp = 20.dp, enabled: Boolean = true) = drawWithCache {
+    val paths = icon.root.filterIsInstance<VectorPath>().map { PathParser().addPathNodes(it.pathData).toPath() }
+    val side = iconSize.roundToPx().toFloat()
+    val scale = side / icon.viewportWidth
+    val mirror = icon.autoMirror && layoutDirection == LayoutDirection.Rtl
+    val left = (size.width - side) / 2 + if (mirror) side else 0f
+    val top = (size.height - side) / 2
+    val edge = Stroke(1.6.dp.toPx() / scale, join = StrokeJoin.Round)
+    val soft = Stroke(3.6.dp.toPx() / scale, join = StrokeJoin.Round)
+    val opacity = if (enabled) 1f else .5f
+    onDrawBehind {
+        withTransform({
+            translate(left, top)
+            scale(if (mirror) -scale else scale, scale, Offset.Zero)
+        }) {
+            paths.forEach { path ->
+                drawPath(path, Color.Black, alpha = .16f * opacity, style = soft)
+                drawPath(path, Color.Black, alpha = .52f * opacity, style = edge)
+            }
+        }
+    }
+}
 
 @Composable
 internal fun PlayerTopControls(
-    title: String?,
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
     playbackHistory: PlayerHistoryControls? = null,
     trailing: @Composable RowScope.() -> Unit,
-    content: @Composable RowScope.() -> Unit,
 ) {
     Row(
-        modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 7.dp),
+        modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            AliStageIconButton(Icons.AutoMirrored.Filled.ArrowBack, "返回", onBack, overVideo = true)
-            if (playbackHistory != null) {
-                PlayerHistoryButtons(playbackHistory, overVideo = true)
-            }
-            if (title != null) {
-                Text(
-                    title,
-                    modifier = Modifier.widthIn(max = 200.dp).padding(end = 12.dp),
-                    style = MaterialTheme.typography.labelLarge.copy(shadow = PlayerCaptionShadow),
-                    color = AliColors.StageInk,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
+        val back = Icons.AutoMirrored.Filled.ArrowBack
+        AliStageIconButton(back, "返回", onBack, Modifier.playerTopContrast(back), overVideo = true)
+        if (playbackHistory != null && (playbackHistory.canGoBack || playbackHistory.canGoForward)) {
+            PlayerHistoryButtons(playbackHistory, overVideo = true)
         }
-        Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
+        Spacer(Modifier.weight(1f))
+        trailing()
+    }
+}
+
+internal class PlayerBarLayout(
+    width: Dp,
+    canSend: Boolean,
+    canSelect: Boolean,
+    canAdvance: Boolean,
+    hasSpeed: Boolean,
+    hasQuality: Boolean,
+    hasSubtitles: Boolean,
+    hasQueue: Boolean,
+) {
+    private var space = width - 44.dp
+    private fun take(amount: Int): Boolean {
+        if (space < amount.dp) return false
+        space -= amount.dp
+        return true
+    }
+    val danmaku = space >= 0.dp
+    val send = canSend && take(44)
+    val speed = hasSpeed && take(66)
+    val selection = canSelect && take(50)
+    val quality = hasQuality && take(88)
+    val subtitles = hasSubtitles && take(50)
+    val queue = hasQueue && take(50)
+    val sendText = send && take(22)
+    val advance = selection && canAdvance && take(44)
+    val selectionCount = selection && take(62)
+    val queueCount = queue && take(62)
+}
+
+@Composable
+internal fun DanmakuButton(enabled: Boolean, onSettings: (() -> Unit)? = null, onToggle: () -> Unit) {
+    val label = if (enabled) "关闭弹幕" else "打开弹幕"
+    val interaction = remember { MutableInteractionSource() }
+    val ink = if (enabled) aliPlaybackAccent() else AliColors.StageMuted
+    PlayerControlHint(if (onSettings != null) "$label · 右键设置" else label, DesktopShortcut.Danmaku) {
+        Box(
+            Modifier.size(44.dp).clip(CircleShape)
+                .aliControlFeedback(interaction, focusColor = ink, surfaceFeedback = false)
+                .semantics { contentDescription = label; selected = enabled }
+                .then(if (onSettings == null) Modifier else Modifier.secondaryClick(onSettings))
+                .combinedClickable(
+                    interactionSource = interaction, indication = null, role = Role.Button,
+                    onLongClickLabel = "弹幕设置", onLongClick = onSettings, onClick = onToggle,
+                ),
+            contentAlignment = Alignment.Center,
+        ) {
+            Box(
+                Modifier.size(24.dp, 20.dp).biliPressScale(interaction, .95f)
+                    .border(1.5.dp, ink, RoundedCornerShape(5.dp)),
+                contentAlignment = Alignment.Center,
             ) {
-                Row(
-                    Modifier.weight(1f, fill = false).horizontalScroll(rememberScrollState()),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(2.dp),
-                    content = content,
-                )
-                trailing()
+                Text("弹", Modifier.clearAndSetSemantics {}, color = ink, fontSize = 12.sp,
+                    lineHeight = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+                if (!enabled) Canvas(Modifier.fillMaxSize()) {
+                    drawLine(ink, Offset(0f, size.height), Offset(size.width, 0f), 1.6.dp.toPx(), StrokeCap.Round)
+                }
             }
         }
     }
@@ -269,30 +505,43 @@ internal fun PlayerControlLabel(
     onClick: () -> Unit,
     active: Boolean = false,
     enabled: Boolean = true,
+    maxWidth: Dp,
+    hint: String = label,
+    compact: Boolean = false,
+    draft: Boolean = false,
 ) {
     val interaction = remember { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
     val accent = aliPlaybackAccent()
-    Box(
-        Modifier.sizeIn(minWidth = 44.dp, minHeight = 44.dp).clip(MaterialTheme.shapes.small)
-            .aliControlFeedback(interaction, focusColor = accent, surfaceFeedback = false)
-            .clickable(interaction, indication = null, enabled = enabled, role = Role.Button, onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 4.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            label,
-            modifier = Modifier.biliPressScale(interaction, .95f),
-            color = when {
-                !enabled -> AliColors.StageMuted.copy(alpha = .5f)
-                active -> accent
-                hovered -> Color.White
-                else -> AliColors.StageInk
-            },
-            style = MaterialTheme.typography.labelLarge.copy(shadow = PlayerCaptionShadow),
-            fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
-            maxLines = 1,
-        )
+    PlayerControlHint(hint) {
+        Box(
+            Modifier.width(maxWidth).height(44.dp).clip(MaterialTheme.shapes.small)
+                .aliControlFeedback(interaction, focusColor = accent, surfaceFeedback = false)
+                .semantics { contentDescription = hint }
+                .clickable(interaction, indication = null, enabled = enabled, role = Role.Button, onClick = onClick),
+            contentAlignment = Alignment.Center,
+        ) {
+            val style = if (compact) MaterialTheme.typography.labelMedium else MaterialTheme.typography.labelLarge
+            Text(
+                label,
+                modifier = Modifier.biliPressScale(interaction, .95f),
+                color = when {
+                    !enabled -> AliColors.StageMuted.copy(alpha = .5f)
+                    active -> accent
+                    hovered -> Color.White
+                    else -> AliColors.StageInk
+                },
+                style = style.copy(fontFeatureSettings = "tnum"),
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (active || hovered) Canvas(Modifier.align(Alignment.BottomCenter).width(16.dp).height(10.dp)) {
+                drawLine(if (active) accent else Color.White, Offset(0f, center.y), Offset(size.width, center.y),
+                    2.dp.toPx(), StrokeCap.Round)
+            }
+            if (draft) Canvas(Modifier.align(Alignment.TopEnd).size(14.dp)) { drawCircle(accent, 2.5.dp.toPx()) }
+        }
     }
 }
 
@@ -305,8 +554,11 @@ internal fun PlayerTransport(
     engine: PlayerEngine,
     live: Boolean,
     playing: Boolean,
+    ended: Boolean,
     onScrubbing: (Boolean) -> Unit,
     onSeek: (Long) -> Unit,
+    returnOrigin: JumpOrigin?,
+    onReturn: (Long) -> Unit,
     onTogglePlay: () -> Unit,
     volumeControl: @Composable () -> Unit,
     marks: List<SponsorSegment> = emptyList(),
@@ -315,8 +567,14 @@ internal fun PlayerTransport(
     onChaptersOpen: (Boolean) -> Unit = {},
     shot: VideoShot? = null,
     fullscreen: Boolean,
-    inlineTimeline: Boolean,
-    playbackOptions: @Composable () -> Unit,
+    compact: Boolean,
+    mediaKey: String,
+    speed: Float,
+    notes: List<TimeNote>,
+    onJump: () -> Unit,
+    theater: Boolean,
+    onTheater: (() -> Unit)?,
+    actions: @Composable RowScope.(Dp) -> Unit,
     onToggleFullscreen: () -> Unit,
     /** A-B 循环区间（毫秒）；null 不画。 */
     abRange: Pair<Long, Long>? = null,
@@ -331,7 +589,7 @@ internal fun PlayerTransport(
     val playbackActive by rememberUpdatedState(playing)
     var buffered by remember(engine) { mutableLongStateOf(-1L) }
     val reportScrubbing by rememberUpdatedState(onScrubbing)
-    DisposableEffect(inlineTimeline) {
+    DisposableEffect(compact, mediaKey) {
         hover = -1f
         onDispose {
             if (draggingState.value) {
@@ -340,7 +598,7 @@ internal fun PlayerTransport(
             }
         }
     }
-    LaunchedEffect(engine) {
+    LaunchedEffect(engine, mediaKey) {
         while (isActive) {
             val pos = runCatching { engine.currentPosition }.getOrNull()
             val dur = runCatching { engine.duration }.getOrNull()
@@ -351,29 +609,35 @@ internal fun PlayerTransport(
         }
     }
 
+    val submitSeek by rememberUpdatedState(onSeek)
+    fun scrub(fraction: Float) {
+        if (!dragging) reportScrubbing(true)
+        hover = -1f
+        dragging = true
+        drag = fraction
+    }
+    fun finishScrub() {
+        if (!dragging) return
+        if (duration > 0) {
+            position = (drag * duration).toLong().coerceIn(0L, duration)
+            submitSeek(position)
+        }
+        dragging = false
+        reportScrubbing(false)
+    }
     val playhead = if (dragging && duration > 0) (drag * duration).toLong() else position
     val timeline: @Composable (Modifier) -> Unit = { lane ->
         Column(lane) {
-            if (duration > 0 && (chapters.isNotEmpty() || marks.isNotEmpty() || abRange != null)) {
-                TimelineMarks(chapters, marks, abRange, duration)
+            if (returnOrigin != null && !dragging && duration > 0) {
+                SeekReturnPin(returnOrigin, remember(returnOrigin) { MutableInteractionSource() }, onReturn)
+            }
+            if (duration > 0 && (notes.isNotEmpty() || chapters.isNotEmpty() || marks.isNotEmpty() || abRange != null)) {
+                TimelineMarks(chapters, marks, abRange, duration, notes)
             }
             AliStageSeekBar(
                 value = if (duration > 0) (playhead.toFloat() / duration).coerceIn(0f, 1f) else 0f,
-                onValueChange = {
-                    if (!dragging) reportScrubbing(true)
-                    hover = -1f
-                    dragging = true
-                    drag = it
-                },
-                onValueChangeFinished = {
-                    if (duration > 0 && dragging) {
-                        val target = (drag * duration).toLong().coerceIn(0L, duration)
-                        position = target
-                        onSeek(target)
-                    }
-                    dragging = false
-                    reportScrubbing(false)
-                },
+                onValueChange = ::scrub,
+                onValueChangeFinished = ::finishScrub,
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(28.dp)
@@ -381,92 +645,105 @@ internal fun PlayerTransport(
                         contentDescription = "播放进度"
                         stateDescription = "${formatClock(playhead)} / ${formatClock(duration)}"
                     }
-                    .pointerInput(duration) {
-                        awaitPointerEventScope {
-                            while (true) {
-                                val event = awaitPointerEvent()
-                                when (event.type) {
-                                    PointerEventType.Move -> if (duration > 0) {
-                                        val pointer = event.changes.firstOrNull()
-                                        if (pointer?.type == PointerType.Mouse && !pointer.pressed) {
-                                            val inset = TimelineInset.toPx()
-                                            hover = ((pointer.position.x - inset) / (size.width - 2 * inset).coerceAtLeast(1f)).coerceIn(0f, 1f)
-                                        }
-                                    }
-                                    PointerEventType.Exit -> hover = -1f
-                                }
-                            }
-                        }
-                    },
+                    .timelineMouse(mediaKey, duration > 0, { hover = it }, ::scrub, ::finishScrub),
                 enabled = duration > 0,
                 buffered = if (duration > 0 && buffered >= 0) (buffered.toDouble() / duration).toFloat() else null,
             )
         }
     }
     Column(
-        modifier.widthIn(max = 960.dp).fillMaxWidth().padding(horizontal = 10.dp, vertical = 7.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier.fillMaxWidth().padding(horizontal = if (compact) 8.dp else 14.dp, vertical = 6.dp),
     ) {
         val preview = if (dragging) drag else hover
-        if (!live && preview >= 0f && duration > 0) {
-            val seconds = (preview * duration / 1000f).toInt()
-            val chapter = chapters.lastOrNull { seconds >= it.fromSec && (it.toSec <= it.fromSec || seconds < it.toSec) }
-            SeekPreview(shot?.frameAt(seconds), formatClock(seconds * 1000L), chapter?.title)
-        }
-        Column(
-            Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 3.dp),
+        var lastPreview by remember(mediaKey) { mutableFloatStateOf(0f) }
+        LaunchedEffect(preview) { if (preview >= 0f) lastPreview = preview }
+        val fraction = if (preview >= 0f) preview else lastPreview
+        AnimatedVisibility(
+            visible = !live && preview >= 0f && duration > 0,
+            enter = fadeIn(aliSpring(AliSpring.Gentle)),
+            exit = fadeOut(aliSpring(AliSpring.Snappy)),
+            modifier = Modifier.layout { measurable, constraints ->
+                val child = measurable.measure(constraints.copy(minWidth = 0))
+                val inset = TimelineInset.roundToPx()
+                val center = inset + fraction * (constraints.maxWidth - inset * 2)
+                layout(constraints.maxWidth, child.height) {
+                    child.place((center - child.width / 2).roundToInt().coerceIn(0, constraints.maxWidth - child.width), 0)
+                }
+            },
         ) {
-            val clockStyle = MaterialTheme.typography.labelMedium.copy(shadow = PlayerCaptionShadow, fontFeatureSettings = "tnum")
-            if (!live && !inlineTimeline) {
-                Row(
-                    Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    Text(formatClock(playhead), color = AliColors.StageInk, style = clockStyle, maxLines = 1)
-                    timeline(Modifier.weight(1f))
-                    Text(formatClock(duration), color = AliColors.StageInk, style = clockStyle, maxLines = 1)
-                }
-            }
-            Row(
-                Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(2.dp),
-            ) {
-                PlayerShortcutButton(
-                    if (playing) Icons.Filled.Pause else Icons.Filled.PlayArrow,
-                    if (playing) "暂停" else "播放",
-                    DesktopShortcut.PlayPause,
-                    onTogglePlay,
-                    overVideo = true,
-                )
-                if (!inlineTimeline) volumeControl()
-                if (live || inlineTimeline) {
-                    Text(
-                        if (live) "直播" else "${formatClock(playhead)} / ${formatClock(duration)}",
-                        modifier = (if (inlineTimeline) Modifier else Modifier.weight(1f)).padding(horizontal = 4.dp),
-                        color = AliColors.StageInk,
-                        style = clockStyle,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                } else Spacer(Modifier.weight(1f))
-                if (inlineTimeline) {
-                    volumeControl()
-                    timeline(Modifier.weight(1f))
-                }
-                if (!live && duration > 0 && chapters.isNotEmpty()) {
-                    PlayerChapterMenu(chapters, playhead, chaptersOpen, onChaptersOpen, onSeek)
-                }
-                playbackOptions()
-                PlayerShortcutButton(
-                    if (fullscreen) Icons.Filled.FullscreenExit else Icons.Filled.Fullscreen,
-                    if (fullscreen) "退出全屏" else "全屏",
-                    DesktopShortcut.Fullscreen,
-                    onToggleFullscreen,
-                    overVideo = true,
+            val ms = (fraction * duration).toLong()
+            val seconds = (ms / 1000).toInt()
+            val chapter = chapters.lastOrNull { seconds >= it.fromSec && (it.toSec <= it.fromSec || seconds < it.toSec) }
+            val note = notes.minByOrNull { abs(it.playback.positionMs - ms) }?.takeIf { abs(it.playback.positionMs - ms) <= 1500 }
+            val label = note?.text?.ifBlank { "我的笔记" } ?: chapter?.title
+            SeekPreview(shot?.frameAt(seconds), formatClock(ms), label)
+        }
+        val clockStyle = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum")
+        @Composable
+        fun TimeButton() {
+            val source = remember { MutableInteractionSource() }
+            val hint = if (duration > 0) "还剩 ${formatClock(remainingTime(playhead, duration, speed))} · 跳转到时间" else "正在读取时长"
+            PlayerControlHint(hint, DesktopShortcut.JumpToTime) {
+                Text(
+                    if (compact) formatClock(playhead) else "${formatClock(playhead)} / ${formatClock(duration)}",
+                    modifier = Modifier.clip(MaterialTheme.shapes.small)
+                        .aliControlFeedback(source, focusColor = aliPlaybackAccent())
+                        .clickable(source, null, enabled = duration > 0, role = Role.Button, onClickLabel = "跳转到时间", onClick = onJump)
+                        .padding(horizontal = 6.dp, vertical = if (compact) 6.dp else 12.dp),
+                    color = AliColors.StageInk, style = clockStyle, maxLines = 1,
                 )
             }
+        }
+        if (!live) {
+            if (compact) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
+                    TimeButton()
+                    timeline(Modifier.weight(1f))
+                    Text(formatClock(duration), Modifier.padding(6.dp), color = AliColors.StageInk,
+                        style = clockStyle, maxLines = 1)
+                }
+            } else timeline(Modifier.fillMaxWidth())
+        }
+        Row(
+            Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            PlayerShortcutButton(
+                when {
+                    ended -> Icons.Rounded.Replay
+                    playing -> Icons.Rounded.Pause
+                    else -> Icons.Rounded.PlayArrow
+                },
+                if (ended) "从头重播" else if (playing) "暂停" else "播放",
+                DesktopShortcut.PlayPause,
+                onTogglePlay,
+            )
+            volumeControl()
+            if (live) Text("直播", color = AliColors.StageInk, style = clockStyle)
+            else if (!compact) TimeButton()
+            BoxWithConstraints(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
+                val hasChapters = !live && duration > 0 && chapters.isNotEmpty()
+                val actionWidth = maxWidth - if (hasChapters) 88.dp else 44.dp
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    actions(actionWidth)
+                    if (hasChapters) {
+                        PlayerChapterMenu(chapters, playhead, chaptersOpen, onChaptersOpen, onSeek)
+                    }
+                }
+            }
+            if (onTheater != null) {
+                PlayerShortcutButton(
+                    if (theater) Icons.AutoMirrored.Filled.ViewSidebar else Icons.Filled.CropLandscape,
+                    if (theater) "退出影院模式" else "影院模式",
+                    DesktopShortcut.Theater, onTheater, selected = theater,
+                )
+            }
+            PlayerShortcutButton(
+                if (fullscreen) Icons.Filled.FullscreenExit else Icons.Filled.Fullscreen,
+                if (fullscreen && theater) "返回影院模式" else if (fullscreen) "退出全屏" else "全屏",
+                DesktopShortcut.Fullscreen,
+                onToggleFullscreen, selected = fullscreen,
+            )
         }
     }
 }
@@ -483,21 +760,21 @@ private fun PlayerChapterMenu(
     val current = chapters.lastOrNull { seconds >= it.fromSec && (it.toSec <= it.fromSec || seconds < it.toSec) }
     Box {
         AliStageIconButton(Icons.AutoMirrored.Filled.ViewList, "章节", { onExpanded(true) }, selected = expanded, overVideo = true)
-        AliStageMenu(expanded = expanded, onDismissRequest = { onExpanded(false) }) {
+        PlayerGlassMenu(expanded = expanded, onDismissRequest = { onExpanded(false) }, above = true) {
             chapters.forEach { chapter ->
-                DropdownMenuItem(
-                    text = {
-                        Text(
-                            chapter.title,
-                            color = if (chapter == current) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    },
-                    trailingIcon = { Text(formatClock(chapter.fromSec * 1000L)) },
+                PlayerGlassMenuItem(
+                    label = chapter.title,
+                    selected = chapter == current,
                     onClick = {
                         onExpanded(false)
                         onSeek(chapter.fromSec * 1000L)
+                    },
+                    trailing = {
+                        Text(
+                            formatClock(chapter.fromSec * 1000L),
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            style = MaterialTheme.typography.labelMedium,
+                        )
                     },
                 )
             }
@@ -505,7 +782,77 @@ private fun PlayerChapterMenu(
     }
 }
 
-private val TimelineInset = 10.dp
+@Composable
+internal fun Modifier.playerSliderMouse(
+    interaction: MutableInteractionSource,
+    change: (Float) -> Unit,
+    finish: () -> Unit = {},
+): Modifier {
+    val update by rememberUpdatedState(change)
+    val commit by rememberUpdatedState(finish)
+    val drag = remember(interaction) { mutableStateOf<DragInteraction.Start?>(null) }
+    DisposableEffect(interaction) {
+        onDispose { drag.value?.let { interaction.tryEmit(DragInteraction.Cancel(it)) } }
+    }
+    return timelineMouse("slider", true, {}, { fraction ->
+        if (drag.value == null) {
+            val start = DragInteraction.Start()
+            drag.value = start
+            interaction.tryEmit(start)
+        }
+        update(fraction)
+    }, {
+        drag.value?.let { interaction.tryEmit(DragInteraction.Stop(it)) }
+        drag.value = null
+        commit()
+    })
+}
+
+internal fun Modifier.timelineMouse(
+    mediaKey: String,
+    enabled: Boolean,
+    onHover: (Float) -> Unit,
+    onDrag: (Float) -> Unit,
+    onRelease: () -> Unit,
+): Modifier = pointerInput(mediaKey, enabled) {
+    if (!enabled) return@pointerInput
+    awaitPointerEventScope {
+        val inset = TimelineInset.toPx()
+        var tracking = false
+        var releasePending = false
+        while (true) {
+            val event = if (releasePending) {
+                withTimeoutOrNull(600L) { awaitPointerEvent(PointerEventPass.Initial) }
+            } else awaitPointerEvent(PointerEventPass.Initial)
+            if (event == null) {
+                tracking = false
+                releasePending = false
+                onRelease()
+                continue
+            }
+            val mouse = event.changes.firstOrNull { it.type == PointerType.Mouse } ?: continue
+            val fraction = ((mouse.position.x - inset) / (size.width - 2 * inset).coerceAtLeast(1f)).coerceIn(0f, 1f)
+            if (event.type == PointerEventType.Press && event.buttons.isPrimaryPressed && !mouse.isConsumed) {
+                tracking = true
+            }
+            when {
+                tracking -> {
+                    mouse.consume()
+                    releasePending = !mouse.pressed && event.buttons.isPrimaryPressed
+                    onDrag(fraction)
+                    if (!mouse.pressed && !releasePending) {
+                        tracking = false
+                        onRelease()
+                    }
+                }
+                event.type == PointerEventType.Exit -> onHover(-1f)
+                event.type == PointerEventType.Move && !mouse.pressed -> onHover(fraction)
+            }
+        }
+    }
+}
+
+internal val TimelineInset = 10.dp
 internal val StackedTransportClearance = 100.dp
 internal val InlineTransportClearance = 68.dp
 
@@ -515,7 +862,9 @@ private fun TimelineMarks(
     marks: List<SponsorSegment>,
     abRange: Pair<Long, Long>?,
     duration: Long,
+    notes: List<TimeNote>,
 ) {
+    val tick = AliColors.StageInk
     Box(
         Modifier.fillMaxWidth()
             .padding(horizontal = TimelineInset)
@@ -524,6 +873,7 @@ private fun TimelineMarks(
                 fun x(ms: Double): Float = ((ms / duration).coerceIn(0.0, 1.0) * size.width).toFloat()
                 val sponsorBands = marks.map { Triple(x(it.startSec * 1000), x(it.endSec * 1000), sponsorMarkColor(it.category)) }
                 val chapterPositions = chapters.map { x(it.fromSec * 1000.0).coerceAtMost((size.width - 1.dp.toPx()).coerceAtLeast(0f)) }
+                val notePositions = notes.map { x(it.playback.positionMs.toDouble()) }
                 val loop = abRange?.let { x(it.first.toDouble()) to x(it.second.toDouble()) }
                 val laneHeight = 2.dp.toPx()
                 val corner = CornerRadius(laneHeight / 2f)
@@ -538,8 +888,11 @@ private fun TimelineMarks(
                             drawRoundRect(Color(0xFFF4CA8D), Offset(start, size.height - laneHeight), Size(end - start, laneHeight), corner)
                         }
                     }
+                    notePositions.forEach { position ->
+                        drawCircle(Color(0xFFFFD787), 2.5.dp.toPx(), Offset(position, center.y))
+                    }
                     chapterPositions.forEach { position ->
-                        drawRect(AliColors.StageInk, Offset(position, 0f), Size(1.dp.toPx(), size.height))
+                        drawRect(tick, Offset(position, 0f), Size(1.dp.toPx(), size.height))
                     }
                 }
             },
@@ -549,22 +902,13 @@ private fun TimelineMarks(
 @Composable
 private fun SeekPreview(frame: ShotFrame?, clock: String, chapter: String?) {
     Column(
-        Modifier
-            .padding(bottom = 4.dp)
-            .aliMaterial(AliMaterial.Panel, MaterialTheme.shapes.small)
-            .padding(4.dp),
+        Modifier.widthIn(max = 196.dp).padding(bottom = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(3.dp),
     ) {
         if (frame != null) ShotStill(frame)
-        Text(clock, color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.labelMedium)
-        if (!chapter.isNullOrBlank()) {
-            Text(
-                chapter,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                style = MaterialTheme.typography.labelSmall,
-                maxLines = 1,
-            )
-        }
+        AliVideoText(clock, style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"))
+        if (!chapter.isNullOrBlank()) AliVideoText(chapter, style = MaterialTheme.typography.labelSmall)
     }
 }
 
@@ -595,7 +939,7 @@ private fun ShotStill(frame: ShotFrame) {
     Canvas(
         Modifier
             .size(width = 160.dp, height = 90.dp)
-            .clip(RoundedCornerShape(6.dp)),
+            .clip(MaterialTheme.shapes.small),
     ) {
         drawImage(
             src,
