@@ -1,0 +1,196 @@
+package app.ailiaili.feature.player
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.PictureInPictureAlt
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.v2.runComposeUiTest
+import androidx.compose.ui.unit.dp
+import app.ailiaili.core.designsystem.AliStageIconButton
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+
+@OptIn(ExperimentalTestApi::class)
+class PlayerChromeTest {
+    @Test
+    fun desktopHidesAfterLastMotionAndKeepsControlsDuringInteraction() = runComposeUiTest {
+        mainClock.autoAdvance = false
+        var active by mutableStateOf(true)
+        var lastMotion = mainClock.currentTime
+        var hides = 0
+        setContent {
+            PlayerChromeAutoHide(active, true, { mainClock.currentTime - lastMotion }) { hides++ }
+        }
+        mainClock.advanceTimeBy(900)
+        lastMotion = mainClock.currentTime
+        mainClock.advanceTimeBy(1050)
+        assertEquals(0, hides)
+        mainClock.advanceTimeBy(200)
+        assertEquals(1, hides)
+        active = false
+        mainClock.advanceTimeBy(1800)
+        assertEquals(1, hides)
+        active = true
+        mainClock.advanceTimeBy(700)
+        active = false
+        mainClock.advanceTimeBy(1300)
+        assertEquals(1, hides)
+        active = true
+        mainClock.advanceTimeBy(1300)
+        assertEquals(2, hides)
+    }
+
+    @Test
+    fun touchKeepsLongerTimeout() = runComposeUiTest {
+        mainClock.autoAdvance = false
+        var hidden = false
+        setContent { PlayerChromeAutoHide(true, false, { mainClock.currentTime }) { hidden = true } }
+        mainClock.advanceTimeBy(3300)
+        assertFalse(hidden)
+        mainClock.advanceTimeBy(300)
+        assertTrue(hidden)
+    }
+
+    @Test
+    fun narrowBarKeepsDanmakuBeforeOtherActions() {
+        fun plan(width: Int) = PlayerBarLayout(width.dp, true, true, true, true, true, true, true)
+        assertFalse(plan(70).send)
+        val compact = plan(96)
+        assertTrue(compact.send)
+        assertFalse(compact.sendText)
+        assertFalse(compact.quality)
+        assertFalse(compact.selection)
+        val wide = plan(660)
+        assertTrue(wide.sendText && wide.speed && wide.quality && wide.subtitles)
+        assertTrue(wide.queue && wide.selection && wide.advance)
+    }
+
+    @Test
+    fun danmakuToggleReflectsStateAndEmptyHistoryLeavesOnlyBack() = runComposeUiTest {
+        var enabled by mutableStateOf(true)
+        setContent {
+            MaterialTheme {
+                Box(Modifier.size(320.dp, 100.dp)) {
+                    PlayerTopControls(onBack = {}, playbackHistory = PlayerHistoryControls(false, false) { false }) {
+                        DanmakuButton(enabled) { enabled = !enabled }
+                    }
+                }
+            }
+        }
+        onNodeWithContentDescription("返回").assertIsDisplayed()
+        onNodeWithContentDescription("上一个视频").assertDoesNotExist()
+        onNodeWithContentDescription("下一个视频").assertDoesNotExist()
+        onNodeWithContentDescription("关闭弹幕").assertIsSelected().performClick()
+        onNodeWithContentDescription("打开弹幕").assertIsDisplayed().performClick()
+        onNodeWithContentDescription("关闭弹幕").assertIsSelected()
+    }
+
+    @Test
+    fun topControlsKeepContrastOnWhiteWithoutShadingTheCorners() = runComposeUiTest {
+        setContent {
+            MaterialTheme {
+                Box(Modifier.size(320.dp, 96.dp).background(Color.White).testTag("video")) {
+                    PlayerTopControls(onBack = {}, playbackHistory = PlayerHistoryControls(true, false) { true }) {
+                        val icon = Icons.Filled.PictureInPictureAlt
+                        AliStageIconButton(icon, "小窗", {}, Modifier.playerTopContrast(icon), overVideo = true)
+                    }
+                }
+            }
+        }
+        val pixels = onNodeWithTag("video").captureToImage().toPixelMap()
+        for (x in listOf(pixels.width / 10, pixels.width * 9 / 10)) {
+            assertEquals(Color.White, pixels[x, pixels.height / 10])
+            assertEquals(Color.White, pixels[x, pixels.height * 3 / 4])
+            val area = (20..36).flatMap { y ->
+                (-8..8).map { dx -> pixels[x + dx * pixels.width / 320, y * pixels.height / 96].red }
+            }
+            assertTrue(area.min() < .7f)
+            assertEquals(Color.White, pixels[x, pixels.height * 14 / 96])
+            assertTrue(area.max() > .85f)
+        }
+        assertEquals(Color.White, pixels[pixels.width / 2, pixels.height / 3])
+    }
+
+    @Test
+    fun bottomShadeIsUniformFromFirstFrameThroughRepeatedFades() = runComposeUiTest {
+        mainClock.autoAdvance = false
+        var visible by mutableStateOf(false)
+        setContent {
+            Box(Modifier.size(240.dp, 160.dp).background(Color.White).testTag("video")) {
+                PlayerChromeEdge(visible, top = false, shadeHeight = 100.dp, hideImmediately = false,
+                    modifier = Modifier.align(Alignment.BottomCenter)) {
+                    Box(Modifier.size(24.dp).background(Color.White))
+                }
+            }
+        }
+        val video = onNodeWithTag("video")
+        repeat(2) {
+            visible = true
+            var last = 0f
+            var intermediate = false
+            repeat(13) {
+                mainClock.advanceTimeByFrame()
+                val pixels = video.captureToImage().toPixelMap()
+                fun shade(x: Int, y: Int) = 1f - pixels[pixels.width * x / 240, pixels.height * y / 160].red
+                val bottom = shade(12, 158)
+                assertTrue(bottom + .01f >= last)
+                assertTrue(shade(12, 58) < .02f)
+                assertEquals(bottom, shade(12, 62), .01f)
+                assertEquals(bottom, shade(228, 158), .01f)
+                assertEquals(bottom, shade(12, 110), .01f)
+                if (bottom in 0.04f..0.54f) intermediate = true
+                last = bottom
+            }
+            assertTrue(intermediate)
+            assertTrue(last in 0.52f..0.57f)
+            visible = false
+            mainClock.advanceTimeBy(240)
+            val hidden = video.captureToImage().toPixelMap()
+            assertEquals(Color.White, hidden[10, hidden.height - 2])
+        }
+    }
+
+    @Test
+    fun returnPinLivesUntilTheBottomBarLeavesAndDoesNotReturnOnHover() = runComposeUiTest {
+        mainClock.autoAdvance = false
+        var visible by mutableStateOf(true)
+        var origin by mutableStateOf<JumpOrigin?>(JumpOrigin(211000, 300000, "clip"))
+        val interaction = MutableInteractionSource()
+        setContent {
+            MaterialTheme {
+                PlayerChromeEdge(visible, top = false, hideImmediately = false, onHidden = { origin = null }) {
+                    origin?.let { SeekReturnPin(it, interaction) {} }
+                }
+            }
+        }
+        val pin = onNodeWithContentDescription("回到 3:31")
+        mainClock.advanceTimeBy(8000)
+        pin.assertIsDisplayed()
+        visible = false
+        mainClock.advanceTimeBy(1000)
+        pin.assertDoesNotExist()
+        visible = true
+        mainClock.advanceTimeBy(1000)
+        pin.assertDoesNotExist()
+    }
+}

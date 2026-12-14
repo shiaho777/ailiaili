@@ -1,5 +1,6 @@
 package app.ailiaili.feature.player
 
+import app.ailiaili.core.designsystem.CommentBlock
 import app.ailiaili.core.designsystem.CommentComposer
 import app.ailiaili.core.designsystem.rememberCommentComposerFocus
 import androidx.compose.foundation.background
@@ -13,6 +14,8 @@ import app.ailiaili.core.designsystem.AliStageIconButton
 import app.ailiaili.core.designsystem.AliStagePageHeader
 import app.ailiaili.core.designsystem.AliStagePanel
 import app.ailiaili.core.designsystem.AliStageTabs
+import app.ailiaili.core.designsystem.AliMaterial
+import app.ailiaili.core.designsystem.aliMaterial
 import app.ailiaili.core.designsystem.BiliEmptyState
 import app.ailiaili.core.designsystem.BiliAutoPaginationFooter
 import app.ailiaili.core.designsystem.QuickActions
@@ -28,7 +31,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -36,6 +38,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -46,7 +49,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.ailiaili.core.data.AppGraph
-import app.ailiaili.core.data.openUrl
+import app.ailiaili.core.designsystem.rememberExternalLinkOpener
 import app.ailiaili.core.designsystem.AvatarPreviewDialog
 import app.ailiaili.core.designsystem.smoothWheelScroll
 import app.ailiaili.core.designsystem.RegisterPageRefresh
@@ -80,7 +83,13 @@ class CommentDetailViewModel(
     private var retryReset = false
     private var loadGen = 0
 
-    var draft by mutableStateOf("")
+    private val drafts = mutableStateMapOf<Long, String>()
+    var draft: String
+        get() = drafts[replyTarget?.rpid ?: rootRpid].orEmpty()
+        set(value) {
+            val key = replyTarget?.rpid ?: rootRpid
+            if (value.isEmpty()) drafts.remove(key) else drafts[key] = value
+        }
     var sending by mutableStateOf(false)
     var replyTarget by mutableStateOf<Comment?>(null)
     var toast by mutableStateOf<String?>(null)
@@ -192,9 +201,9 @@ class CommentDetailViewModel(
             AppGraph.repo.postComment(
                 aid, sentDraft.trim(), root = rootRpid, parent = parent,
             ).onSuccess {
-                if (draft == sentDraft && (replyTarget?.rpid ?: rootRpid) == parent) {
-                    draft = ""
-                    replyTarget = null
+                if (drafts[parent] == sentDraft) {
+                    drafts.remove(parent)
+                    if ((replyTarget?.rpid ?: rootRpid) == parent) replyTarget = null
                 }
                 toast = "已回复"
                 loadPage(reset = true)
@@ -247,8 +256,9 @@ fun CommentDetailRoute(
             urls = urls,
         )
     }
+    val openExternal = rememberExternalLinkOpener("评论回复", aid)
     val openLink: (String, String?) -> Unit = { url, bvid ->
-        if (bvid != null) onVideo(VideoItem(bvid = bvid)) else openUrl(url)
+        if (bvid != null) onVideo(VideoItem(bvid = bvid)) else openExternal(url)
     }
     Scaffold(topBar = {
         AliStagePageHeader("评论详情", onBack = onBack) {
@@ -288,38 +298,41 @@ fun CommentDetailRoute(
                     }
                 }
                 stickyHeader(key = "sort") {
-                    Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background)) {
-                        Row(
-                            Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            AliStageTabs(
-                                labels = listOf("热门", "最新"),
-                                selected = if (vm.sortMode == 3) 0 else 1,
-                                onSelect = { index ->
-                                    val mode = if (index == 0) 3 else 2
-                                    if (mode != vm.sortMode) {
-                                        val headerIndex = if (vm.root == null) 0 else 1
-                                        if (detailState.firstVisibleItemIndex > headerIndex) detailState.requestScrollToItem(headerIndex)
-                                        vm.switchSort(mode)
-                                    }
-                                },
-                                modifier = Modifier.widthIn(max = 220.dp).weight(1f, fill = false),
-                            )
-                            Text(
-                                if (vm.nextReplyPage != null || vm.loading || vm.error != null) "已加载 ${visibleReplies.size} 条"
-                                else "${visibleReplies.size} 条回复",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(horizontal = 8.dp),
-                            )
-                        }
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                    Row(
+                        Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background)
+                            .padding(vertical = 4.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        AliStageTabs(
+                            labels = listOf("热门", "最新"),
+                            selected = if (vm.sortMode == 3) 0 else 1,
+                            onSelect = { index ->
+                                val mode = if (index == 0) 3 else 2
+                                if (mode != vm.sortMode) {
+                                    val headerIndex = if (vm.root == null) 0 else 1
+                                    if (detailState.firstVisibleItemIndex > headerIndex) detailState.requestScrollToItem(headerIndex)
+                                    vm.switchSort(mode)
+                                }
+                            },
+                            modifier = Modifier.widthIn(max = 220.dp).weight(1f, fill = false),
+                            floating = true,
+                        )
+                        Text(
+                            if (vm.nextReplyPage != null || vm.loading || vm.error != null) "已加载 ${visibleReplies.size} 条"
+                            else "${visibleReplies.size} 条回复",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 8.dp),
+                        )
                     }
                 }
-                itemsIndexed(visibleReplies, key = { _, reply -> reply.rpid }) { index, reply ->
-                    Column(Modifier.fillMaxWidth().animateItem()) {
+                itemsIndexed(visibleReplies, key = { _, reply -> reply.rpid }) { _, reply ->
+                    Column(
+                        Modifier.fillMaxWidth().animateItem()
+                            .aliMaterial(AliMaterial.Panel, MaterialTheme.shapes.medium)
+                            .padding(horizontal = 12.dp, vertical = 6.dp),
+                    ) {
                         CommentBlock(
                             comment = reply,
                             replies = emptyList(),
@@ -334,9 +347,6 @@ fun CommentDetailRoute(
                             onOpenLink = openLink,
                             deletion = deletion,
                         )
-                        if (index < visibleReplies.lastIndex) {
-                            HorizontalDivider(Modifier.padding(start = 38.dp), color = MaterialTheme.colorScheme.outlineVariant)
-                        }
                     }
                 }
                 when {
@@ -360,6 +370,7 @@ fun CommentDetailRoute(
                 draft = vm.draft,
                 onDraft = { vm.draft = it },
                 replyingTo = vm.replyTarget?.name?.ifBlank { "用户" },
+                quote = vm.replyTarget?.message?.ifBlank { "图片" },
                 sending = vm.sending,
                 focus = commentFocus,
                 onCancelReply = { vm.replyTarget = null },

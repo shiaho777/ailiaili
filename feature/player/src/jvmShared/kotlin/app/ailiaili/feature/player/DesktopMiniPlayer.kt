@@ -10,6 +10,7 @@ internal expect fun revealDesktopPlayer()
 internal expect fun DesktopMiniPlayer(
     title: String,
     playingState: State<Boolean>,
+    endedState: State<Boolean>,
     onTogglePlay: () -> Unit,
     onRestore: () -> Unit,
     onClose: () -> Unit,

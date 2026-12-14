@@ -54,12 +54,14 @@ kotlin {
         val androidMain by getting {
             dependsOn(jvmShared)
             dependencies {
+                implementation(libs.zxing)
                 implementation(libs.coroutines.android)
             }
         }
         val jvmMain by getting {
             dependsOn(jvmShared)
             dependencies {
+                implementation(libs.zxing)
                 implementation(libs.coroutines.swing)
             }
         }

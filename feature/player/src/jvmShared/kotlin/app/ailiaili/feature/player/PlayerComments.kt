@@ -1,278 +1,141 @@
 package app.ailiaili.feature.player
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import app.ailiaili.core.designsystem.CommentActions
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.filled.LocationOn
-import androidx.compose.material.icons.filled.PushPin
-import androidx.compose.material.icons.filled.Schedule
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
-import androidx.compose.runtime.key
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.LayoutBoundsHolder
+import androidx.compose.ui.layout.layoutBounds
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import app.ailiaili.core.designsystem.BiliActionItem
-import app.ailiaili.core.designsystem.BiliBadge
-import app.ailiaili.core.designsystem.BiliBadgeStyle
-import app.ailiaili.core.designsystem.BiliBadgeTone
-import app.ailiaili.core.designsystem.CommentDeletion
-import app.ailiaili.core.designsystem.MetaRow
-import app.ailiaili.core.designsystem.MetaSpec
-import app.ailiaili.core.designsystem.MetricTone
+import app.ailiaili.core.designsystem.*
 import app.ailiaili.core.model.Comment
-import app.ailiaili.core.model.formatCount
-import coil3.compose.AsyncImage
+import app.ailiaili.core.model.formatClock
 
-/**
- * 播放页评论区组件：单条评论（含楼中楼）、评论操作按钮、输入框。
- * 从 Player.kt 按职责拆出，逻辑零改动。
- */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun CommentBlock(
-    comment: Comment,
-    replies: List<Comment>,
-    rootRpid: Long,
+internal fun PlayerComments(
+    state: PlayerDiscussion,
+    owner: Long,
+    duration: Long,
+    deletion: CommentDeletion?,
     onSpace: (Long) -> Unit,
-    onLike: (Comment) -> Unit,
-    onDislike: (Comment) -> Unit,
+    onReaction: (Comment, Boolean) -> Unit,
     onReply: (Long, Comment) -> Unit,
-    onExpand: (() -> Unit)?,
-    onPreviewImage: (List<String>, Int, String) -> Unit,
-    nested: Boolean = false,
-    onOpenLink: ((String, String?) -> Unit)? = null,
-    /** 提供后，「查看 N 条回复」进入独立楼中楼详情页。 */
-    onOpenDetail: ((Comment) -> Unit)? = null,
-    deletion: CommentDeletion? = null,
+    onPreview: (List<String>, Int, String) -> Unit,
+    onLink: (String, String?) -> Unit,
+    onDetail: (Comment) -> Unit,
+    onSeek: (Long) -> Unit,
+    onSearchFocus: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
-    val ink = MaterialTheme.colorScheme.onSurface
-    val accent = MaterialTheme.colorScheme.primary
-    Row(Modifier.padding(vertical = if (nested) 4.dp else 8.dp)) {
-        if (comment.face.isNotBlank()) {
-            AsyncImage(
-                model = app.ailiaili.core.model.cdnThumb(comment.face, 80),
-                contentDescription = comment.name,
-                modifier = Modifier
-                    .padding(top = 2.dp)
-                    .size(if (nested) 28.dp else 36.dp)
-                    .clip(CircleShape)
-                    .clickable(enabled = comment.mid > 0) { onSpace(comment.mid) },
-                contentScale = ContentScale.Crop,
-            )
-        } else {
-            Box(
-                Modifier
-                    .padding(top = 2.dp)
-                    .size(if (nested) 28.dp else 36.dp)
-                    .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                    .clickable(enabled = comment.mid > 0) { onSpace(comment.mid) },
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(comment.name.take(1).ifBlank { "用" }, color = ink, fontSize = 12.sp)
+    val deleted = deletion?.deletedIds.orEmpty()
+    val stream = state.stream
+    val thread = state.root
+    val filter = state.filter
+    val filtered = thread == null && filter.active
+    val scroll = if (filtered) stream.filteredPosition else stream.position
+    val colors = MaterialTheme.colorScheme
+    val rows by remember(state, deleted, owner, duration) {
+        derivedStateOf { state.rows(deleted, owner, duration) }
+    }
+    LaunchedEffect(stream) { stream.start() }
+    val scrolled by remember(scroll) { derivedStateOf { scroll.firstVisibleItemIndex > 0 } }
+    Column(modifier) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 4.dp)) {
+            if (thread != null) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    AliStageIconButton(Icons.AutoMirrored.Filled.ArrowBack, "返回评论列表", { state.back() })
+                    Column(Modifier.weight(1f)) {
+                        Text("${maxOf(thread.replyCount, stream.total, stream.items.size)} 条回复",
+                            style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                        Text(thread.name + " · " + thread.message.ifBlank { "图片" },
+                            maxLines = 1, overflow = TextOverflow.Ellipsis, color = colors.onSurfaceVariant,
+                            style = MaterialTheme.typography.bodySmall)
+                    }
+                    AliStageIconButton(Icons.Filled.OpenInFull, "全屏查看回复", { onDetail(thread) })
+                    CommentPosition(stream, scrolled, { scroll.requestScrollToItem(0) })
+                }
+            } else if (state.searching) {
+                SideSearch("评论", "查找已加载的评论、回复或用户", filter.query, {
+                    state.changeFilter(filter.copy(query = it))
+                }, onSearchFocus, { state.back() })
+                FlowRow(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    itemVerticalAlignment = Alignment.CenterVertically) {
+                    BiliFilterChip(filter.up, { state.changeFilter(filter.copy(up = !filter.up)) }, { Text("只看 UP") })
+                    BiliFilterChip(filter.images, { state.changeFilter(filter.copy(images = !filter.images)) }, { Text("有图") })
+                    BiliFilterChip(filter.moments, { state.changeFilter(filter.copy(moments = !filter.moments)) }, { Text("时间点") })
+                    if (filtered) Text("${rows.size} 条", style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
+                }
+            } else {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+                    AliStageTabs(listOf("热门", "最新"), state.sort, {
+                        if (state.sort == it) scroll.requestScrollToItem(0) else state.sort = it
+                    }, Modifier.weight(1f))
+                    BiliFilterChip(filter.up, { state.changeFilter(filter.copy(up = !filter.up)) }, { Text("只看 UP") })
+                    AliStageIconButton(Icons.Filled.Search, "搜索和筛选评论", { state.searching = true })
+                    CommentPosition(stream, scrolled, { scroll.requestScrollToItem(0) })
+                }
             }
         }
-        Column(Modifier.padding(start = 10.dp).weight(1f)) {
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.CenterVertically,
+        stream.refreshFailure?.let { BiliPaginationFooter(false, it, stream::retry, retryLabel = "重新加载") }
+        key(stream, filtered) {
+            val viewport = remember { LayoutBoundsHolder() }
+            LazyColumn(
+                Modifier.fillMaxSize().layoutBounds(viewport).smoothWheelScroll(scroll, LocalWheelSpeed.current),
+                state = scroll, contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 8.dp),
             ) {
-                if (comment.pinned) {
-                    Row(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(50))
-                            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                            .padding(horizontal = 7.dp, vertical = 2.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(2.dp),
-                    ) {
-                        Icon(
-                            Icons.Filled.PushPin,
-                            contentDescription = null,
-                            tint = ink,
-                            modifier = Modifier.size(10.dp),
-                        )
-                        Text("置顶", color = ink, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
-                    }
-                }
-                Text(
-                    comment.name.ifBlank { "用户" },
-                    modifier = Modifier
-                        .weight(1f, fill = false)
-                        .clickable(enabled = comment.mid > 0) { onSpace(comment.mid) },
-                    color = if (comment.up) ink else MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontSize = if (nested) 13.sp else 14.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                if (comment.level > 0) {
-                    BiliBadge(
-                        text = "LV${comment.level}",
-                        tone = BiliBadgeTone.Neutral,
-                        style = BiliBadgeStyle.Soft,
-                    )
-                }
-                if (comment.up) {
-                    BiliBadge(
-                        text = "UP",
-                        style = BiliBadgeStyle.Solid,
-                    )
-                }
-            }
-            MetaRow(
-                items = listOfNotNull(
-                    comment.timeText.takeIf { it.isNotBlank() }?.let {
-                        MetaSpec(Icons.Filled.Schedule, it, MetricTone.Neutral)
-                    },
-                    comment.location.takeIf { it.isNotBlank() }?.let {
-                        MetaSpec(Icons.Filled.LocationOn, it, MetricTone.Neutral)
-                    },
-                ),
-                maxItems = 2,
-            )
-            if (comment.message.isNotBlank()) {
-                SelectionContainer {
-                    CommentRichText(
-                        comment = comment,
-                        modifier = Modifier.padding(top = 6.dp),
-                        color = ink,
-                        accent = accent,
-                        onOpenLink = onOpenLink,
-                    )
-                }
-            }
-            if (comment.pictures.isNotEmpty()) {
-                FlowRow(
-                    modifier = Modifier.padding(top = 6.dp).fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    val allUrls = comment.pictures.map { it.url }
-                    comment.pictures.forEachIndexed { picIndex, picture ->
-                        val height = 140.dp
-                        val width = if (picture.width > 0 && picture.height > 0) {
-                            (height * (picture.width.toFloat() / picture.height))
-                                .coerceIn(60.dp, 240.dp)
-                        } else {
-                            height
-                        }
-                        AsyncImage(
-                            // 缩略图按显示尺寸 2x 取 CDN 缩图；点开预览仍加载原图。
-                            model = app.ailiaili.core.model.cdnThumb(
-                                picture.url,
-                                (width.value * 2).toInt(),
-                                (height.value * 2).toInt(),
-                            ),
-                            contentDescription = "评论图片",
-                            modifier = Modifier
-                                .size(width, height)
-                                .clip(RoundedCornerShape(8.dp))
-                                .clickable {
-                                    onPreviewImage(
-                                        allUrls,
-                                        picIndex,
-                                        comment.name.ifBlank { "评论图片" },
-                                    )
-                                },
-                            contentScale = ContentScale.Crop,
-                        )
-                    }
-                }
-            }
-            CommentActions(
-                comment,
-                onLike = { onLike(comment) },
-                onDislike = { onDislike(comment) },
-                onReply = { onReply(rootRpid, comment) },
-                trailing = { deletion?.Button(comment) },
-            )
-            if (!nested && (replies.isNotEmpty() || onExpand != null || (onOpenDetail != null && comment.replyCount > 0))) {
-                Column(
-                    Modifier
-                        .padding(top = 6.dp)
-                        .fillMaxWidth()
-                        .clip(MaterialTheme.shapes.medium)
-                        .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                        .padding(horizontal = 10.dp, vertical = 6.dp),
-                ) {
-                    replies.forEachIndexed { index, reply ->
-                        if (index > 0) {
-                            HorizontalDivider(
-                                modifier = Modifier.padding(vertical = 4.dp),
-                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
-                            )
-                        }
-                        key(reply.rpid) {
-                            CommentBlock(
-                                reply,
-                                emptyList(),
-                                rootRpid,
-                                onSpace,
-                                onLike,
-                                onDislike,
-                                onReply,
-                                onExpand = null,
-                                onPreviewImage = onPreviewImage,
-                                nested = true,
-                                onOpenLink = onOpenLink,
-                                deletion = deletion,
-                            )
-                        }
-                    }
-                    if (onExpand != null || onOpenDetail != null) {
-                        Row(
-                            modifier = Modifier
-                                .clip(MaterialTheme.shapes.small)
-                                .clickable {
-                                    if (onOpenDetail != null) onOpenDetail(comment) else onExpand?.invoke()
+                itemsIndexed(rows, key = { _, row -> row.comment.rpid }) { index, row ->
+                    val comment = row.comment
+                    if (index > 0) HorizontalDivider(Modifier.padding(vertical = 6.dp),
+                        color = colors.outlineVariant.copy(alpha = .42f))
+                    CommentBlock(
+                        comment, emptyList(), row.root.rpid, onSpace,
+                        onLike = { onReaction(it, true) },
+                        onDislike = { onReaction(it, false) },
+                        onReply = onReply, onExpand = null, onPreviewImage = onPreview,
+                        onOpenLink = onLink, deletion = deletion, compact = true,
+                        messageActions = {
+                            val marks = remember(comment.message, duration) { commentMoments(comment.message, duration) }
+                            if (marks.isNotEmpty()) FlowRow(Modifier.padding(top = 5.dp),
+                                horizontalArrangement = Arrangement.spacedBy(5.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                marks.forEach { time ->
+                                    BiliAssistChip(formatClock(time), { onSeek(time) },
+                                        leadingIcon = { Icon(Icons.Filled.PlayArrow, null, Modifier.size(16.dp)) })
                                 }
-                                .padding(vertical = 6.dp, horizontal = 2.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(
-                                "查看 ${comment.replyCount} 条回复",
-                                color = accent,
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.SemiBold,
-                            )
-                            Icon(
-                                Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                                contentDescription = null,
-                                tint = accent,
-                                modifier = Modifier.size(18.dp),
-                            )
+                            }
+                        },
+                    )
+                    if (thread == null && (row.root.replyCount > 0 || row.root.rpid != comment.rpid)) {
+                        ThreadPreview(row) { state.open(row.root) }
+                    }
+                }
+                if (rows.isEmpty() && stream.failure == null && !stream.busy && !stream.initializing) item {
+                    BiliEmptyState(
+                        if (filtered) "已加载的讨论中没有匹配项" else "还没有评论",
+                        modifier = Modifier.fillMaxWidth(),
+                        action = if (filtered) ({ TextButton({ state.changeFilter(CommentFilter()) }) { Text("清除筛选") } }) else null,
+                    )
+                }
+                if (stream.refreshFailure == null) item {
+                    when {
+                        stream.initializing -> BiliLoadingState(Modifier.fillMaxWidth().padding(16.dp), "加载评论中…")
+                        filtered && !stream.busy && stream.failure == null -> stream.next?.let { page ->
+                            BiliPaginationFooter(false, null, { stream.more(page) })
                         }
+                        else -> BiliAutoPaginationFooter(viewport, stream.next, stream.busy, stream.failure, stream::more, stream::retry)
                     }
                 }
             }
@@ -281,27 +144,37 @@ internal fun CommentBlock(
 }
 
 @Composable
-internal fun Act(
-    icon: ImageVector,
-    label: String,
-    modifier: Modifier = Modifier,
-    on: Boolean = false,
-    active: Color = MaterialTheme.colorScheme.primary,
-    count: Long? = null,
-    onLongClick: (() -> Unit)? = null,
-    onClick: () -> Unit,
-) {
-    val number = count?.let(::formatCount).orEmpty()
-    BiliActionItem(
-        icon = icon,
-        label = number.ifBlank { label },
-        modifier = if (count == null) modifier else modifier.semantics {
-            contentDescription = if (number.isEmpty()) label else "$label，$number"
-            stateDescription = if (on) "已$label" else "未$label"
-        },
-        active = on,
-        accent = active,
-        onClick = onClick,
-        onLongClick = onLongClick,
-    )
+private fun CommentPosition(stream: CommentStream, scrolled: Boolean, toTop: () -> Unit) {
+    if (scrolled) AliStageIconButton(Icons.Filled.KeyboardArrowUp, "回到顶部", toTop)
+    else if (stream.busy) Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) {
+        BiliBusyIndicator(Modifier.size(18.dp))
+    } else AliStageIconButton(Icons.Filled.Refresh, "刷新讨论", {
+        toTop()
+        stream.refresh()
+    })
+}
+
+@Composable
+private fun ThreadPreview(row: DiscussionRow, open: () -> Unit) {
+    val interaction = remember { MutableInteractionSource() }
+    val colors = MaterialTheme.colorScheme
+    val replyHit = row.root.rpid != row.comment.rpid
+    val sample = if (replyHit) row.root else row.preview
+    Row(Modifier.fillMaxWidth().padding(start = 42.dp, bottom = 5.dp)
+        .aliMaterial(AliMaterial.Inset, MaterialTheme.shapes.small)
+        .clip(MaterialTheme.shapes.small).aliControlFeedback(interaction)
+        .clickable(interaction, null, role = Role.Button, onClick = open)
+        .padding(horizontal = 10.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            if (sample != null) {
+                val author = if (sample.up) "UP 主" else sample.name
+                Text("${author}：${sample.message.ifBlank { "图片" }}", style = MaterialTheme.typography.bodySmall,
+                    color = colors.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
+            Text(if (replyHit) "查看上下文" else "查看 ${row.root.replyCount} 条回复",
+                style = MaterialTheme.typography.labelLarge, color = colors.primary, fontWeight = FontWeight.SemiBold)
+        }
+        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, Modifier.size(18.dp), tint = colors.onSurfaceVariant)
+    }
 }

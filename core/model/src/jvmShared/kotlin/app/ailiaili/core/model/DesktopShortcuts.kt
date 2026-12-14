@@ -10,6 +10,8 @@ enum class DesktopShortcut(val title: String, val defaultBinding: String) {
     VolumeDown("降低音量", "Down"),
     Mute("静音或恢复音量", "M"),
     Fullscreen("切换全屏", "F"),
+    Theater("切换影院模式", "T"),
+    JumpToTime("跳转到时间", "J"),
     MiniPlayer("切换置顶小窗", "P"),
     ClearScreen("临时清屏", "G"),
     Danmaku("开关弹幕", "D"),
@@ -47,7 +49,7 @@ fun Map<DesktopShortcut, String>.shortcutConflict(action: DesktopShortcut, bindi
 
 fun normalizeDesktopShortcuts(overrides: Map<DesktopShortcut, String>): Map<DesktopShortcut, String> {
     val valid = overrides.filter { (action, binding) -> binding != action.defaultBinding && isDesktopShortcutBinding(binding) }.toMutableMap()
-    for (action in listOf(DesktopShortcut.PreviousVideo, DesktopShortcut.NextVideo)) {
+    for (action in listOf(DesktopShortcut.PreviousVideo, DesktopShortcut.NextVideo, DesktopShortcut.Theater, DesktopShortcut.JumpToTime)) {
         if (action !in overrides && action.defaultBinding in valid.values) valid[action] = ""
     }
     while (true) {
