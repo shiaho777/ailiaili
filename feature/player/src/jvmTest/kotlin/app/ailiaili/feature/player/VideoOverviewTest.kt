@@ -97,8 +97,8 @@ class VideoOverviewTest {
         var copied = ""
         setContent {
             MaterialTheme {
-                VideoShareAction("BVfirst", "BVnext", Modifier, 3, position = { time },
-                    onCopy = { value, _ -> copied = value }, share = {})
+                VideoShareButton(Modifier, true, rememberVideoShareAction("BVfirst", "BVnext", 3, position = { time },
+                    onCopy = { value, _ -> copied = value }, share = {}))
             }
         }
         onNodeWithText("分享").performClick()

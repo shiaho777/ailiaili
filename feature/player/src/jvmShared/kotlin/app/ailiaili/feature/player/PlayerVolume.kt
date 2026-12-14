@@ -105,7 +105,7 @@ internal fun PlayerVolumeControl(
                 VolumePercent(percent)
             } else {
                 PlayerControlLabel(
-                    "$percent%", { onMenuOpen(!menuOpen) }, active = menuOpen, maxWidth = 44.dp,
+                    "$percent%", { onMenuOpen(!menuOpen) }, active = menuOpen, minWidth = 44.dp,
                     hint = "调节音量", compact = true,
                 )
             }

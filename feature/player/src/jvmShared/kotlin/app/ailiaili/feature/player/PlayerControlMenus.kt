@@ -1,5 +1,9 @@
 package app.ailiaili.feature.player
 
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -145,7 +149,10 @@ internal fun PlayerQualityMenu(
 
 @Composable
 internal fun PlayerToolGrid(content: @Composable RowScope.() -> Unit) {
-    Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp), content = content)
+    BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 6.dp)) {
+        val width = maxOf(maxWidth, 258.dp * LocalDensity.current.fontScale)
+        Row(Modifier.horizontalScroll(rememberScrollState()).width(width), content = content)
+    }
 }
 
 @Composable
@@ -183,7 +190,7 @@ internal fun PlayerOption(
     val colors = MaterialTheme.colorScheme
     val ink = if (enabled) colors.onSurface else colors.onSurface.copy(alpha = .38f)
     Row(
-        Modifier.fillMaxWidth(.5f).heightIn(min = 48.dp)
+        Modifier.fillMaxWidth(if (LocalDensity.current.fontScale > 1.25f) 1f else .5f).heightIn(min = 48.dp)
             .clip(MaterialTheme.shapes.small)
             .aliControlFeedback(source, leadingMark = true)
             .clickable(source, null, enabled = enabled, role = Role.Button, onClick = onClick)
@@ -193,9 +200,9 @@ internal fun PlayerOption(
     ) {
         Icon(icon, null, Modifier.size(19.dp), tint = ink)
         Column(Modifier.weight(1f)) {
-            Text(label, color = ink, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(label, color = ink, style = MaterialTheme.typography.bodyMedium)
             if (value != null) Text(value, style = MaterialTheme.typography.labelMedium,
-                color = colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                color = colors.onSurfaceVariant)
         }
         if (shortcut != null) Text(
             shortcut,

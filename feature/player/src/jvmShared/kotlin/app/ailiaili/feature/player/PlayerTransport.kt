@@ -5,11 +5,18 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.material.icons.filled.CropLandscape
 import androidx.compose.material.icons.automirrored.filled.ViewSidebar
 import app.ailiaili.core.data.TimeNote
+import app.ailiaili.core.data.isDesktopHost
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.foundation.layout.BoxWithConstraints
 import kotlin.math.abs
 import kotlin.math.sin
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.ui.draw.dropShadow
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.shadow.Shadow as DropShadow
+import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -70,6 +77,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -352,6 +360,7 @@ internal fun PlayerChromeEdge(
     visible: Boolean,
     top: Boolean,
     shadeHeight: Dp = 0.dp,
+    feathered: Boolean = false,
     hideImmediately: Boolean,
     modifier: Modifier = Modifier,
     onHidden: (() -> Unit)? = null,
@@ -377,10 +386,15 @@ internal fun PlayerChromeEdge(
         DisposableEffect(Unit) { onDispose { hidden?.invoke() } }
         val alignment = if (top) Alignment.TopCenter else Alignment.BottomCenter
         Box(contentAlignment = alignment) {
-            if (!top && shadeHeight > 0.dp) {
-                Spacer(Modifier.fillMaxWidth().height(shadeHeight).drawWithCache {
-                    onDrawBehind { drawRect(AliColors.StageMedia, alpha = .56f * opacity) }
-                })
+            if (shadeHeight > 0.dp) {
+                val shade = Modifier.fillMaxWidth().height(shadeHeight)
+                if (feathered) {
+                    PlayerEdgeShadow(top, shade) { opacity }
+                } else {
+                    Spacer(shade.drawWithCache {
+                        onDrawBehind { drawRect(AliColors.StageMedia, alpha = .56f * opacity) }
+                    })
+                }
             }
             Box(
                 Modifier.graphicsLayer {
@@ -391,6 +405,29 @@ internal fun PlayerChromeEdge(
                 content = content,
             )
         }
+    }
+}
+
+@Composable
+private fun PlayerEdgeShadow(top: Boolean, modifier: Modifier, opacity: () -> Float) {
+    BoxWithConstraints(modifier, contentAlignment = Alignment.Center) {
+        val tile = 64.dp
+        val horizontal = maxWidth / tile
+        val vertical = maxHeight / tile
+        val shadow = DropShadow(
+            radius = 29.dp,
+            spread = 32.dp,
+            offset = DpOffset(0.dp, if (top) (-69).dp else 69.dp),
+            color = AliColors.StageMedia.copy(alpha = if (top) .55f else .65f),
+        )
+        Spacer(
+            Modifier.requiredSize(tile).graphicsLayer {
+                clip = true
+                alpha = opacity()
+                scaleX = horizontal
+                scaleY = vertical
+            }.dropShadow(RectangleShape, shadow)
+        )
     }
 }
 
@@ -422,6 +459,7 @@ internal fun PlayerTopControls(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
     playbackHistory: PlayerHistoryControls? = null,
+    landscape: (@Composable RowScope.() -> Unit)? = null,
     trailing: @Composable RowScope.() -> Unit,
 ) {
     Row(
@@ -433,7 +471,7 @@ internal fun PlayerTopControls(
         if (playbackHistory != null && (playbackHistory.canGoBack || playbackHistory.canGoForward)) {
             PlayerHistoryButtons(playbackHistory, overVideo = true)
         }
-        Spacer(Modifier.weight(1f))
+        if (landscape != null) landscape() else Spacer(Modifier.weight(1f))
         trailing()
     }
 }
@@ -505,7 +543,7 @@ internal fun PlayerControlLabel(
     onClick: () -> Unit,
     active: Boolean = false,
     enabled: Boolean = true,
-    maxWidth: Dp,
+    minWidth: Dp,
     hint: String = label,
     compact: Boolean = false,
     draft: Boolean = false,
@@ -515,7 +553,7 @@ internal fun PlayerControlLabel(
     val accent = aliPlaybackAccent()
     PlayerControlHint(hint) {
         Box(
-            Modifier.width(maxWidth).height(44.dp).clip(MaterialTheme.shapes.small)
+            Modifier.widthIn(min = minWidth).height(44.dp).clip(MaterialTheme.shapes.small)
                 .aliControlFeedback(interaction, focusColor = accent, surfaceFeedback = false)
                 .semantics { contentDescription = hint }
                 .clickable(interaction, indication = null, enabled = enabled, role = Role.Button, onClick = onClick),
@@ -524,7 +562,7 @@ internal fun PlayerControlLabel(
             val style = if (compact) MaterialTheme.typography.labelMedium else MaterialTheme.typography.labelLarge
             Text(
                 label,
-                modifier = Modifier.biliPressScale(interaction, .95f),
+                modifier = Modifier.padding(horizontal = 4.dp).biliPressScale(interaction, .95f),
                 color = when {
                     !enabled -> AliColors.StageMuted.copy(alpha = .5f)
                     active -> accent
@@ -678,7 +716,10 @@ internal fun PlayerTransport(
             val label = note?.text?.ifBlank { "我的笔记" } ?: chapter?.title
             SeekPreview(shot?.frameAt(seconds), formatClock(ms), label)
         }
-        val clockStyle = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum")
+        val clockStyle = MaterialTheme.typography.labelMedium.copy(
+            fontFeatureSettings = "tnum",
+            shadow = if (!isDesktopHost()) Shadow(Color.Black, Offset(0f, 1f), 4f) else null,
+        )
         @Composable
         fun TimeButton() {
             val source = remember { MutableInteractionSource() }
@@ -724,7 +765,7 @@ internal fun PlayerTransport(
             BoxWithConstraints(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
                 val hasChapters = !live && duration > 0 && chapters.isNotEmpty()
                 val actionWidth = maxWidth - if (hasChapters) 88.dp else 44.dp
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
                     actions(actionWidth)
                     if (hasChapters) {
                         PlayerChapterMenu(chapters, playhead, chaptersOpen, onChaptersOpen, onSeek)

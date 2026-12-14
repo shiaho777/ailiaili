@@ -78,6 +78,11 @@ import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.automirrored.filled.Reply
 import androidx.compose.material.icons.filled.ThumbDown
 import androidx.compose.material.icons.filled.ThumbUp
+import androidx.compose.foundation.layout.displayCutoutPadding
+import androidx.compose.material.icons.rounded.ChatBubble
+import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.ThumbUp
 import androidx.compose.material.icons.filled.Visibility
 import app.ailiaili.core.designsystem.AliStageDialog
 import app.ailiaili.core.designsystem.AliStageSheet
@@ -411,6 +416,7 @@ fun PlayerRoute(
     var pointerAtTop by remember { mutableStateOf(false) }
     val pointerClock = remember { TimeSource.Monotonic.markNow() }
     var lastPointerMotion by remember { mutableLongStateOf(0L) }
+    var touchingStage by remember { mutableStateOf(false) }
     var hint by remember { mutableStateOf<String?>(null) }
     val endedState = remember { mutableStateOf(false) }
     var ended by endedState
@@ -717,6 +723,7 @@ fun PlayerRoute(
     var composing by remember { mutableStateOf(false) }
     fun closeComposer() {
         dmBarOpen = false
+        composing = false
         focus.requestFocus()
     }
     LaunchedEffect(miniPlayer, expandedStage, fullscreen) {
@@ -1777,7 +1784,7 @@ fun PlayerRoute(
     val menusOpen = qualityOpen || speedOpen || audioOpen || volumeMenuOpen ||
         dmBarOpen || subtitleOpen || sleepOpen || abOpen || chaptersOpen || playbackOptionsOpen ||
         jumpOrigin != null || transcriptOpen || editingNote != null || playbackInfoOpen || scaleOpen || danmakuSettingsOpen || cacheOpen || (queuePanelOpen && !form.splitPlayer)
-    val usingControls = scrubbing || volumeDragging || holdingNotice || menusOpen ||
+    val usingControls = touchingStage || scrubbing || volumeDragging || holdingNotice || menusOpen ||
         (keyboardMode && (topControlFocused || bottomControlFocused))
     PlayerChromeAutoHide(
         active = chrome && playing && !controlsLocked && !usingControls,
@@ -1923,7 +1930,9 @@ fun PlayerRoute(
     }
     // 小窗里只留画面：控制栏/浮层全部收起，点按小窗由系统接管。
     val inPip = app.ailiaili.core.data.inPip()
-    val showChrome = !controlsLocked && (chrome || !playing) && !inPip
+    val dockComposer = !desktop && dmBarOpen && !inPip && !controlsLocked && liveRoom == null && local == null
+    val overlayPanel = !desktop && expandedStage && !form.splitPlayer && stagePanel != null
+    val showChrome = !overlayPanel && !dockComposer && !controlsLocked && (chrome || !playing) && !inPip
     val showCorners = showChrome && (!playing || topControlFocused && keyboardMode ||
         !menusOpen && !scrubbing && (!desktop || pointerAtTop || keyboardMode))
     LaunchedEffect(listening) {
@@ -2186,8 +2195,50 @@ fun PlayerRoute(
             ),
     ) {
         @Composable
+        fun Composer(modifier: Modifier) {
+            PlayerDanmakuComposer(
+                draft = dmDraft, onDraft = { dmDraft = it },
+                mode = dmMode, onMode = { dmMode = it },
+                color = dmColor, onColor = { dmColor = it },
+                sending = dmSending, onSubmit = ::sendDanmakuNow,
+                onDismiss = ::closeComposer, onFocus = { composing = it },
+                modifier = modifier, docked = !desktop, notice = if (desktop) null else toast,
+            )
+        }
+
+        fun copyInfo(value: String, label: String) {
+            clipboard.setText(AnnotatedString(value))
+            toast = "${label}已复制"
+        }
+
+        val showShare = rememberVideoShareAction(bvid.orEmpty(), detail?.bvid,
+            page?.page ?: 1, title,
+            if (canSeekCurrent()) engine.duration else 0L,
+            position = { if (canSeekCurrent() && !engine.isSeekPending) engine.currentPosition.coerceAtLeast(0) else null },
+            onCopy = ::copyInfo) { url ->
+            if (isDesktopHost()) openVideoPage(url)
+            else shareText("分享", url).takeIf { it.isNotEmpty() }?.let { toast = it }
+        }
+
+        fun openFavorite() {
+            val aid = detail?.aid ?: 0L
+            if (!AppGraph.repo.session.value.loggedIn) toast = "收藏需要先登录"
+            else if (aid <= 0) toast = "还没有稿件号，暂时不能收藏"
+            else if (!favBusy && !supportBusy) favOpen = true
+        }
+
+        fun openComments() {
+            if (expandedStage) stagePanel = if (stagePanel == "comments") null else "comments"
+            else panel = "comments"
+            queuePanelOpen = false
+            chrome = true
+        }
+
+        @Composable
         fun Stage(modifier: Modifier) {
-        val windowHeight = LocalWindowSize.current.height
+        val window = LocalWindowSize.current
+        val windowHeight = window.height
+        val landscape = !desktop && window.width > windowHeight
         BoxWithConstraints(modifier) {
             val fillStage = expandedStage || splitPlayer
             val compactChrome = maxWidth < 760.dp
@@ -2198,11 +2249,11 @@ fun PlayerRoute(
             }
             val inlineVolume = desktop && maxWidth >= 650.dp
             val transportClearance = if (liveRoom != null) InlineTransportClearance else StackedTransportClearance
-            val editorSpace = if (dmBarOpen) minOf(DanmakuEditorHeight, (stageHeight - transportClearance).coerceAtLeast(0.dp)) else 0.dp
+            val editorSpace = if (desktop && dmBarOpen) minOf(DanmakuEditorHeight, (stageHeight - transportClearance).coerceAtLeast(0.dp)) else 0.dp
             val chromeInset = minOf(transportClearance + editorSpace, (stageHeight - 44.dp).coerceAtLeast(0.dp))
-            val transportInsets = if (fullscreen) Modifier.navigationBarsPadding() else Modifier
+            val transportInsets = if (fullscreen) Modifier.displayCutoutPadding().navigationBarsPadding() else Modifier
             val bottomShade = minOf(
-                transportClearance, stageHeight * .57f,
+                if (desktop) transportClearance else transportClearance * 1.32f, stageHeight * .57f,
             )
             LaunchedEffect(inlineVolume, showChrome) {
                 if (inlineVolume || !showChrome) volumeMenuOpen = false
@@ -2227,7 +2278,19 @@ fun PlayerRoute(
                     .clipToBounds()
                     .background(AliColors.StageMedia)
                     .then(
-                        if (!desktop) Modifier else Modifier.pointerInput(Unit) {
+                        if (!desktop) Modifier.pointerInput(Unit) {
+                            awaitEachGesture {
+                                awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                                touchingStage = true
+                                try {
+                                    do {
+                                        val event = awaitPointerEvent(PointerEventPass.Initial)
+                                    } while (event.changes.any { it.pressed })
+                                } finally {
+                                    touchingStage = false
+                                }
+                            }
+                        } else Modifier.pointerInput(Unit) {
                             awaitPointerEventScope {
                                 while (true) {
                                     val event = awaitPointerEvent(PointerEventPass.Initial)
@@ -2309,7 +2372,7 @@ fun PlayerRoute(
                         .fillMaxSize()
                         .then(
                             if (!gesturesReady) Modifier
-                            else Modifier.pointerInput(baseSpeed, liveRoom, desktop, brightnessOk, startedTag, gestureSeekSeconds) {
+                            else Modifier.pointerInput(baseSpeed, liveRoom, desktop, brightnessOk, startedTag, gestureSeekSeconds, overlayPanel) {
                                 var lastTap = -1L
                                 var lastPosition = androidx.compose.ui.geometry.Offset.Zero
                                 var tapJob: kotlinx.coroutines.Job? = null
@@ -2470,6 +2533,9 @@ fun PlayerRoute(
                                                     if (desktop) {
                                                         togglePlayback()
                                                         chrome = true
+                                                    } else if (overlayPanel) {
+                                                        stagePanel = null
+                                                        chrome = true
                                                     } else {
                                                         chrome = !chrome
                                                     }
@@ -2514,9 +2580,9 @@ fun PlayerRoute(
                 val message = hint ?: toast ?: notice?.message
                 val noticeLane = Modifier.align(Alignment.BottomCenter).then(transportInsets)
                     .padding(bottom = if (showChrome) chromeInset else 24.dp)
-                if (volumeFeedbackTick != 0 && !showOutcome) {
+                if (volumeFeedbackTick != 0 && !showOutcome && !dockComposer) {
                     PlayerVolumeFeedback(volumePercent, noticeLane)
-                } else if (message != null && (!showOutcome || hint == null)) {
+                } else if (!dockComposer && message != null && (!showOutcome || hint == null)) {
                     PlayerNotice(
                         message = message,
                         action = notice?.action,
@@ -2529,6 +2595,8 @@ fun PlayerRoute(
             PlayerChromeEdge(
                 visible = showCorners,
                 top = true,
+                feathered = landscape,
+                shadeHeight = if (landscape) minOf(88.dp, stageHeight * .42f) else 0.dp,
                 hideImmediately = controlsLocked || inPip,
                 modifier = Modifier.align(Alignment.TopStart)
                     .onFocusChanged { topControlFocused = it.hasFocus }.focusGroup(),
@@ -2543,8 +2611,24 @@ fun PlayerRoute(
                             else -> leavePlayer()
                         }
                     },
-                    modifier = if (fullscreen) Modifier.statusBarsPadding() else Modifier,
+                    modifier = if (fullscreen) Modifier.displayCutoutPadding().navigationBarsPadding().statusBarsPadding() else Modifier,
                     playbackHistory = playbackHistory,
+                    landscape = if (!landscape) null else ({
+                        PlayerLandscapeHeader(title, rememberPlayerBattery(), Modifier.weight(1f)) {
+                            val video = detail
+                            if (video != null && liveRoom == null && local == null) {
+                                fun count(value: Long) = value.takeIf { it > 0 || it == 0L && video.hasFullStats }
+                                PlayerCountAction(Icons.Rounded.ThumbUp,
+                                    if (liked) "取消点赞" else "点赞", count(video.likeCount), liked, !supportBusy, ::toggleLike)
+                                PlayerCountAction(Icons.Rounded.ChatBubble, if (fullscreen) "全屏评论" else "评论",
+                                    count(remainingCommentTotal), (if (expandedStage) stagePanel else panel) == "comments",
+                                    onClick = ::openComments)
+                                PlayerCountAction(Icons.Rounded.Star,
+                                    if (favored) "管理收藏" else "收藏", count(video.favoriteCount), favored, !favBusy && !supportBusy, ::openFavorite)
+                                PlayerCountAction(Icons.Rounded.Share, "转发", count(video.shareCount), onClick = showShare)
+                            }
+                        }
+                    }),
                     trailing = {
                         if (desktop && !fullscreen && !listening) {
                             PlayerShortcutButton(
@@ -2555,17 +2639,13 @@ fun PlayerRoute(
                                 overVideo = true,
                             )
                         }
-                        if (expandedStage && detail != null && liveRoom == null && local == null) {
+                        if (!landscape && expandedStage && detail != null && liveRoom == null && local == null) {
                             val commentIcon = Icons.AutoMirrored.Filled.Comment
                             AliStageIconButton(
                                 commentIcon,
                                 if (fullscreen) "全屏评论" else "影院评论",
                                 modifier = Modifier.playerTopContrast(commentIcon),
-                                onClick = {
-                                    stagePanel = if (stagePanel == "comments") null else "comments"
-                                    queuePanelOpen = false
-                                    chrome = true
-                                },
+                                onClick = ::openComments,
                                 selected = stagePanel == "comments",
                                 overVideo = true,
                             )
@@ -2578,6 +2658,7 @@ fun PlayerRoute(
                 top = false,
                 onHidden = { seekReturn = null },
                 shadeHeight = bottomShade,
+                feathered = !desktop,
                 hideImmediately = controlsLocked || inPip,
                 modifier = Modifier.align(Alignment.BottomCenter)
                     .onFocusChanged { bottomControlFocused = it.hasFocus }.focusGroup(),
@@ -2640,6 +2721,10 @@ fun PlayerRoute(
                         }
                         fun toggleComposer() {
                             if (dmBarOpen) closeComposer() else {
+                                if (!desktop) {
+                                    stagePanel = null
+                                    queuePanelOpen = false
+                                }
                                 dmBarOpen = true
                                 volumeMenuOpen = false
                                 chrome = true
@@ -2673,7 +2758,7 @@ fun PlayerRoute(
                             )
                         }
                         if (bar.sendText) {
-                            PlayerControlLabel("发弹幕", ::toggleComposer, active = dmBarOpen, maxWidth = 66.dp,
+                            PlayerControlLabel("发弹幕", ::toggleComposer, active = dmBarOpen, minWidth = 66.dp,
                                 hint = sendHint, draft = !dmBarOpen && dmDraft.isNotEmpty())
                         } else if (bar.send) {
                             PlayerControlHint(sendHint) {
@@ -2687,7 +2772,7 @@ fun PlayerRoute(
                         if (canChooseQuality) {
                             Box {
                                 if (bar.quality) PlayerControlLabel(qualityLabel, { qualityOpen = true },
-                                    active = qualityOpen, maxWidth = 88.dp, hint = "切换画质 · $qualityLabel")
+                                    active = qualityOpen, minWidth = 88.dp, hint = "切换画质 · $qualityLabel")
                                 val choices = if (room == null) inf?.qualities.orEmpty() else
                                     liveInfo?.qualities.orEmpty().map { Quality(it.qn, it.label) }
                                 PlayerQualityMenu(
@@ -2722,7 +2807,7 @@ fun PlayerRoute(
                         if (liveRoom == null) {
                             Box {
                                 if (bar.speed) PlayerControlLabel(speedLabel(speed), ::showSpeed,
-                                    active = speedOpen || speed != 1f, maxWidth = 66.dp, hint = "播放速度 · ${speedLabel(speed)}")
+                                    active = speedOpen || speed != 1f, minWidth = 66.dp, hint = "播放速度 · ${speedLabel(speed)}")
                                 PlayerSpeedMenu(
                                     expanded = speedOpen, speed = speed,
                                     remainingMs = { (engine.duration - engine.currentPosition).coerceAtLeast(0L) },
@@ -2739,7 +2824,7 @@ fun PlayerRoute(
                         }
                         if (liveRoom == null && subtitleChoices.isNotEmpty()) {
                             Box {
-                                if (bar.subtitles) PlayerControlLabel("字幕", { subtitleOpen = true }, active = settings.subtitleEnabled || subtitleOpen, maxWidth = 50.dp)
+                                if (bar.subtitles) PlayerControlLabel("字幕", { subtitleOpen = true }, active = settings.subtitleEnabled || subtitleOpen, minWidth = 50.dp)
                                 PlayerGlassMenu(expanded = subtitleOpen, onDismissRequest = { subtitleOpen = false }, above = true) {
                                     PlayerGlassMenuItem(
                                         label = (if (settings.subtitleEnabled) "关闭字幕" else "开启字幕") + shortcutHint(DesktopShortcut.Subtitle),
@@ -2808,7 +2893,7 @@ fun PlayerRoute(
                         }
                         if (bar.selection) {
                             val label = if (bar.selectionCount && index >= 0) "$selectionLabel ${index + 1}/$count" else selectionLabel
-                            PlayerControlLabel(label, ::toggleSelection, active = selected, maxWidth = if (bar.selectionCount) 112.dp else 50.dp)
+                            PlayerControlLabel(label, ::toggleSelection, active = selected, minWidth = if (bar.selectionCount) 112.dp else 50.dp)
                             if (bar.advance) {
                                 AliStageIconButton(Icons.Filled.SkipNext, if (hasParts) "下一分集" else "合集下一集", {
                                     if (hasParts) openPart(parts[index + 1])
@@ -2818,7 +2903,7 @@ fun PlayerRoute(
                         }
                         if (bar.queue) {
                             val label = if (bar.queueCount) "$queueLabel ${curQueueIndex + 1}/${playQueue.size}" else queueLabel
-                            PlayerControlLabel(label, ::toggleQueue, active = queuePanelOpen, maxWidth = if (bar.queueCount) 112.dp else 50.dp)
+                            PlayerControlLabel(label, ::toggleQueue, active = queuePanelOpen, minWidth = if (bar.queueCount) 112.dp else 50.dp)
                         }
                         Box {
                             PlayerControlHint("更多播放选项") {
@@ -3030,15 +3115,9 @@ fun PlayerRoute(
                     modifier = transportInsets,
                 )
             }
-            if (showChrome && dmBarOpen && liveRoom == null && local == null) {
-                PlayerDanmakuComposer(
-                    draft = dmDraft, onDraft = { dmDraft = it },
-                    mode = dmMode, onMode = { dmMode = it },
-                    color = dmColor, onColor = { dmColor = it },
-                    sending = dmSending, onSubmit = ::sendDanmakuNow,
-                    onDismiss = ::closeComposer, onFocus = { composing = it },
-                    modifier = Modifier.align(Alignment.BottomCenter)
-                        .then(transportInsets).imePadding()
+            if (desktop && showChrome && dmBarOpen && liveRoom == null && local == null) {
+                Composer(
+                    Modifier.align(Alignment.BottomCenter)
                         .padding(start = 10.dp, end = 10.dp, bottom = transportClearance)
                         .widthIn(max = 532.dp).fillMaxWidth(),
                 )
@@ -3048,11 +3127,6 @@ fun PlayerRoute(
         }
 
         val underVideo = splitPlayer && liveRoom == null && local == null && stageRatio >= 1.2f
-
-        fun copyInfo(value: String, label: String) {
-            clipboard.setText(AnnotatedString(value))
-            toast = "${label}已复制"
-        }
 
         @Composable
         fun Summary() {
@@ -3177,10 +3251,7 @@ fun PlayerRoute(
                     VideoReaction(Icons.Filled.MonetizationOn, "投币", detail?.coinCount ?: seedCoinCount, coined,
                         supportBusy) { openSupport(SupportMode.Coin) }
                     VideoReaction(Icons.Filled.Star, "收藏", detail?.favoriteCount ?: seedFavoriteCount, favored, favBusy || supportBusy) {
-                        val aid = detail?.aid ?: 0L
-                        if (!AppGraph.repo.session.value.loggedIn) toast = "收藏需要先登录"
-                        else if (aid <= 0) toast = "还没有稿件号，暂时不能收藏"
-                        else if (!favBusy) favOpen = true
+                        openFavorite()
                     }
                 },
                 tools = { labeled ->
@@ -3210,14 +3281,7 @@ fun PlayerRoute(
                             }
                         }
                     }
-                    VideoShareAction(bvid, detail?.bvid, if (labeled) Modifier.weight(1f) else Modifier,
-                        page?.page ?: 1, labeled, title,
-                        if (canSeekCurrent()) engine.duration else 0L,
-                        position = { if (canSeekCurrent() && !engine.isSeekPending) engine.currentPosition.coerceAtLeast(0) else null },
-                        onCopy = ::copyInfo) { url ->
-                        if (isDesktopHost()) openVideoPage(url)
-                        else shareText("分享", url).takeIf { it.isNotEmpty() }?.let { toast = it }
-                    }
+                    VideoShareButton(if (labeled) Modifier.weight(1f) else Modifier, labeled, showShare)
                     VideoDownloadAction(videoKey ?: bvid, playingCid(), labeled, {
                         if (detail != null) cacheOpen = true else toast = "视频信息尚未就绪，请稍后再试"
                     })
@@ -3580,6 +3644,10 @@ fun PlayerRoute(
                 }
             }
             SnackbarHost(downloadFeedback, Modifier.align(Alignment.BottomCenter).widthIn(max = 560.dp))
+            if (dockComposer) {
+                Box(Modifier.matchParentSize().pointerInput(Unit) { detectTapGestures { closeComposer() } })
+                Composer(Modifier.align(Alignment.BottomCenter).fillMaxWidth().imePadding())
+            }
         }
         if (queuePanelOpen && !form.splitPlayer && !inPip) {
             AliStageSheet(onDismissRequest = { queuePanelOpen = false }) {

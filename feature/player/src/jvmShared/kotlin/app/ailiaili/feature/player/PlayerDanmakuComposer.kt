@@ -1,6 +1,19 @@
 package app.ailiaili.feature.player
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -87,9 +100,12 @@ internal fun PlayerDanmakuComposer(
     onDismiss: () -> Unit,
     onFocus: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
+    docked: Boolean = false,
+    notice: String? = null,
 ) {
     val focus = remember { FocusRequester() }
     val colors = MaterialTheme.colorScheme
+    var styling by remember { mutableStateOf(false) }
     val canSend = !sending && draft.isNotBlank()
     val selectMode = { next: Int ->
         onMode(next)
@@ -104,21 +120,57 @@ internal fun PlayerDanmakuComposer(
     BoxWithConstraints(
         modifier.onPreviewKeyEvent {
             if (it.type == KeyEventType.KeyDown && it.key == Key.Escape) {
-                onDismiss()
+                if (styling) styling = false else onDismiss()
                 true
             } else false
-        }.aliMaterial(AliMaterial.Floating, MaterialTheme.shapes.large, elevated = true),
+        }.then(
+            if (docked) Modifier.background(colors.surface).windowInsetsPadding(
+                WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)
+            )
+            else Modifier.aliMaterial(AliMaterial.Panel, MaterialTheme.shapes.large)
+        ),
     ) {
         LaunchedEffect(focus) { focus.requestFocus() }
-        val short = maxHeight < DanmakuEditorHeight
+        val short = docked || maxHeight < DanmakuEditorHeight
+        val inlineStyle = docked && styling && maxHeight < 124.dp
+        val compact = maxWidth < 380.dp || LocalDensity.current.fontScale > 1.35f
         val narrow = maxWidth < 496.dp
         val tiny = maxWidth < 342.dp
-        Column(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                if (short) StyleSelector(mode, selectMode, color, selectColor, includeMode = true)
+        val showCount = !short || draft.isNotEmpty() && (!compact || draft.length >= 90 && maxWidth >= 320.dp)
+        val showNotice = docked && notice != null && maxHeight >= 104.dp
+        Column(Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 4.dp)
+            .then(if (inlineStyle) Modifier.clearAndSetSemantics { } else Modifier)) {
+            if (showNotice && notice != null && !styling) {
+                Text(notice, Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(6.dp),
+                    style = MaterialTheme.typography.labelMedium, color = colors.onSurface)
+            } else if (docked && styling && !inlineStyle) {
+                DockedStyles(mode, selectMode, color, selectColor, Modifier.fillMaxWidth())
+            }
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                if (docked) {
+                    Row(Modifier.height(48.dp).widthIn(min = 48.dp).clip(MaterialTheme.shapes.medium)
+                        .semantics {
+                            contentDescription = "弹幕样式"
+                            selected = styling
+                            stateDescription = modes.first { it.first == mode }.second + " · " +
+                                palette.firstOrNull { it.first == color }?.second.orEmpty() + "色"
+                        }
+                        .clickable(role = Role.Button) { styling = !styling; focus.requestFocus() }
+                        .padding(horizontal = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
+                        ColorDot(color, false)
+                        if (!compact) Text(modes.first { it.first == mode }.second,
+                            style = MaterialTheme.typography.labelLarge, color = colors.onSurface)
+                        Icon(if (styling) Icons.Filled.KeyboardArrowDown else Icons.Filled.KeyboardArrowUp,
+                            null, Modifier.size(16.dp), tint = colors.onSurfaceVariant)
+                    }
+                } else if (short) StyleSelector(mode, selectMode, color, selectColor, includeMode = true)
                 BasicTextField(
                     value = draft,
-                    onValueChange = { if (it.length <= 100) onDraft(it) },
+                    onValueChange = {
+                        if (inlineStyle) styling = false
+                        if (it.length <= 100) onDraft(it)
+                    },
                     modifier = Modifier.weight(1f).focusRequester(focus)
                         .onFocusChanged { onFocus(it.isFocused) }
                         .semantics { contentDescription = "弹幕内容" },
@@ -127,10 +179,14 @@ internal fun PlayerDanmakuComposer(
                     singleLine = true,
                     cursorBrush = SolidColor(colors.primary),
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-                    keyboardActions = KeyboardActions(onSend = { if (canSend) onSubmit() }),
+                    keyboardActions = KeyboardActions(onSend = {
+                        if (inlineStyle) styling = false else if (canSend) onSubmit()
+                    }),
                     decorationBox = { field ->
                         Box(
-                            Modifier.heightIn(min = 46.dp).padding(horizontal = 10.dp),
+                            Modifier.heightIn(min = 46.dp)
+                                .then(if (docked) Modifier.fillMaxWidth().background(colors.surfaceContainerHigh, MaterialTheme.shapes.medium) else Modifier)
+                                .padding(horizontal = 12.dp),
                             contentAlignment = Alignment.CenterStart,
                         ) {
                             if (draft.isEmpty()) Text(
@@ -143,13 +199,13 @@ internal fun PlayerDanmakuComposer(
                         }
                     },
                 )
-                if (!short || draft.isNotEmpty()) Text(
+                if (showCount) Text(
                     "${draft.length}/100",
                     color = if (draft.length == 100) colors.error else colors.onSurfaceVariant,
                     style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
                 )
                 if (short) SendAction(sending, canSend, true, onSubmit)
-                AliStageIconButton(Icons.Filled.Close, "收起弹幕输入", onDismiss)
+                AliStageIconButton(Icons.Filled.Close, "收起弹幕输入", onDismiss, Modifier.size(48.dp))
             }
             if (!short) {
                 HorizontalDivider(Modifier.padding(horizontal = 8.dp), color = colors.outlineVariant)
@@ -168,6 +224,24 @@ internal fun PlayerDanmakuComposer(
                 }
             }
         }
+        if (inlineStyle) {
+            Row(Modifier.matchParentSize().background(colors.surface)
+                .pointerInput(Unit) { detectTapGestures { } }.padding(horizontal = 6.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                DockedStyles(mode, selectMode, color, selectColor, Modifier.weight(1f))
+                AliStageIconButton(Icons.Rounded.Check, "完成弹幕样式", { styling = false; focus.requestFocus() },
+                    Modifier.size(48.dp), emphasized = true)
+            }
+        }
+    }
+}
+
+@Composable
+private fun DockedStyles(mode: Int, onMode: (Int) -> Unit, color: Int, onColor: (Int) -> Unit, modifier: Modifier) {
+    Row(modifier.horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        ModeSelector(mode, onMode, Modifier)
+        ColorSelector(color, onColor, Modifier.width(336.dp))
     }
 }
 
@@ -179,7 +253,7 @@ private fun SendAction(sending: Boolean, canSend: Boolean, compact: Boolean, onS
             CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
         }
     } else if (compact) {
-        AliStageIconButton(Icons.AutoMirrored.Filled.Send, "发送弹幕", onSubmit, enabled = canSend, emphasized = canSend)
+        AliStageIconButton(Icons.AutoMirrored.Filled.Send, "发送弹幕", onSubmit, Modifier.size(48.dp), enabled = canSend, emphasized = canSend)
     } else {
         BiliPrimaryButton(onSubmit, Modifier.semantics { contentDescription = "发送弹幕" }, enabled = canSend) {
             Icon(Icons.AutoMirrored.Filled.Send, null, Modifier.size(18.dp))
@@ -215,7 +289,7 @@ private fun StyleSelector(
     Box {
         PlayerControlHint(label) {
             Row(
-                Modifier.height(44.dp).widthIn(min = 44.dp)
+                Modifier.height(48.dp).widthIn(min = 48.dp)
                     .clip(MaterialTheme.shapes.small).aliControlFeedback(source)
                     .semantics {
                         contentDescription = label
@@ -244,7 +318,7 @@ private fun ColorSelector(color: Int, onColor: (Int) -> Unit, modifier: Modifier
             val source = remember { MutableInteractionSource() }
             val active = color == rgb
             Box(
-                Modifier.weight(1f).height(44.dp).clip(MaterialTheme.shapes.small)
+                Modifier.weight(1f).height(48.dp).clip(MaterialTheme.shapes.small)
                     .aliControlFeedback(source)
                     .semantics { contentDescription = "${name}色弹幕"; selected = active }
                     .clickable(source, null, role = Role.RadioButton) { onColor(rgb) },
