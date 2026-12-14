@@ -139,7 +139,9 @@ import app.ailiaili.feature.dynamic.DynamicRoute
 import app.ailiaili.core.designsystem.PlatformThemeEffects
 import app.ailiaili.feature.home.HomeRoute
 import app.ailiaili.feature.home.HoverVideoPreview
+import app.ailiaili.feature.home.FeedCommand
 import app.ailiaili.feature.home.LocalFeedPaging
+import app.ailiaili.feature.search.SearchEntry
 import app.ailiaili.feature.library.CacheRoute
 import app.ailiaili.feature.library.FavVideosRoute
 import app.ailiaili.feature.library.FavoritesRoute
@@ -153,7 +155,6 @@ import app.ailiaili.feature.player.PlayedVideo
 import app.ailiaili.feature.player.PlayerHistoryButtons
 import app.ailiaili.feature.player.PlayerHistoryControls
 import app.ailiaili.feature.player.PlayerRoute
-import app.ailiaili.feature.region.RegionPickerRoute
 import app.ailiaili.feature.region.RegionRoute
 import app.ailiaili.feature.search.SearchRoute
 import app.ailiaili.feature.search.SeasonRoute
@@ -727,8 +728,8 @@ private fun AppShell(openDownloads: Boolean, onDownloadsOpened: () -> Unit) {
     }
     // F5 刷新当前列表页：焦点挂在壳上，页面输入框/播放器先消费按键，不会抢。
     val shellFocus = remember { FocusRequester() }
-    var feedPaging by remember { mutableStateOf<((Int) -> Boolean)?>(null) }
-    val registerFeedPaging: (((Int) -> Boolean)?) -> Unit = remember { { feedPaging = it } }
+    var feedPaging by remember { mutableStateOf<((FeedCommand) -> Boolean)?>(null) }
+    val registerFeedPaging: (((FeedCommand) -> Boolean)?) -> Unit = remember { { feedPaging = it } }
     LaunchedEffect(stageVisible, playerAlive) {
         if (!playerAlive) runCatching { shellFocus.requestFocus() }
     }
@@ -769,6 +770,7 @@ private fun AppShell(openDownloads: Boolean, onDownloadsOpened: () -> Unit) {
                         (event.isCtrlPressed xor event.isMetaPressed) && !event.isAltPressed && !event.isShiftPressed &&
                         isDesktopHost()
                     ) {
+                        SearchEntry.fresh = true
                         vm.push(Dest.Search(""))
                         return@onPreviewKeyEvent true
                     }
@@ -778,11 +780,11 @@ private fun AppShell(openDownloads: Boolean, onDownloadsOpened: () -> Unit) {
                     if (!stageVisible || playerAlive || disclaimerOpen) return@onPreviewKeyEvent false
                     when (event.key) {
                         Key.Escape -> {
-                            immersiveHome = false
+                            if (feedPaging?.invoke(FeedCommand.Back) != true) immersiveHome = false
                             true
                         }
-                        Key.DirectionUp, Key.PageUp -> feedPaging?.invoke(-1) == true
-                        Key.DirectionDown, Key.PageDown -> feedPaging?.invoke(1) == true
+                        Key.DirectionUp, Key.PageUp -> feedPaging?.invoke(FeedCommand.Previous) == true
+                        Key.DirectionDown, Key.PageDown -> feedPaging?.invoke(FeedCommand.Next) == true
                         else -> false
                     }
                 }
@@ -822,6 +824,7 @@ private fun AppShell(openDownloads: Boolean, onDownloadsOpened: () -> Unit) {
                 selected = axisIndex,
                 onSelect = openChannel,
                 onSearch = {
+                    SearchEntry.fresh = true
                     vm.push(Dest.Search(""))
                 },
                 reserveRail = base.showsShellChrome() && !stageVisible,
@@ -1023,18 +1026,23 @@ private fun Route(
     }
     when (dest) {
         Dest.Home -> HomeRoute(
+            unread = counts?.total ?: 0,
+            onMessages = { onPush(Dest.Messages) },
+            onPlayQueue = { openPlayAll(it, stopAfterQueue = true) },
             onVideo = ::openVideo,
             onAuthor = ::openAuthor,
-            onSearch = { onPush(Dest.Search("")) },
-            onMessages = { onPush(Dest.Messages) },
-            onOpenLink = ::openLink,
-            onHistory = { onPush(Dest.History) },
-            onOffline = { onPush(Dest.Cache) },
+            onSearch = {
+                SearchEntry.fresh = true
+                onPush(Dest.Search(""))
+            },
+            onHistory = { onChannel(Dest.History) },
+            onOffline = { onChannel(Dest.Cache) },
             immersive = homeImmersive,
             onImmersive = onHomeImmersive,
             active = homeActive,
             onCommentDetail = { aid, rpid -> onPush(Dest.CommentDetail(aid, rpid)) },
-            onFeedVideo = { item, position -> openVideoAt(item, position) },
+            onSpace = { mid -> onPush(Dest.Space(mid)) },
+            onFeedVideo = { item, position -> openVideoAt(item, position.takeIf { it > 0 }) },
             onResume = { openVideoAt(it.video, it.positionMs, it.episodeId) },
         )
         Dest.Dynamic -> DynamicRoute(
@@ -1102,11 +1110,14 @@ private fun Route(
                 )
             },
         )
-        Dest.Regions -> RegionPickerRoute(
-            onPick = { onPush(Dest.RegionRank(it.tid, it.name)) },
-            onSearch = { onPush(Dest.Search("")) },
+        Dest.Regions, is Dest.RegionRank -> RegionRoute(
+            initialTid = (dest as? Dest.RegionRank)?.tid,
+            onBack = if (dest is Dest.RegionRank) onPop else null,
+            onVideo = ::openVideo,
+            onAuthor = ::openAuthor,
+            onPlayAll = ::openPlayAll,
+            onSearch = { onPush(Dest.Search(it)) },
         )
-        is Dest.RegionRank -> RegionRoute(dest.tid, dest.name, onPop, ::openVideo, ::openAuthor)
         is Dest.Space -> SpaceRoute(
             dest.mid,
             onPop,

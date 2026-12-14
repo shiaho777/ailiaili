@@ -26,6 +26,8 @@ internal fun togglePreviewMute() {
 
 internal class FeedPlayback {
     val engine = PlayerEngine(preview = true)
+    var cid = 0L
+        private set
     var ready by mutableStateOf(false)
         private set
     var hasFrame by mutableStateOf(false)
@@ -72,7 +74,7 @@ internal class FeedPlayback {
                 if (failed) return
                 engine.playLive(stream.url)
             } else {
-                val cid = item.cid.takeIf { it > 0 } ?: repository.video(item.bvid).getOrThrow().cid
+                cid = item.cid.takeIf { it > 0 } ?: repository.video(item.bvid).getOrThrow().cid
                 check(cid > 0)
                 val stream = repository.playAt(item.bvid, cid, qn = 64, forceDash = false).getOrThrow()
                 check(stream.videoUrl.isNotBlank())
@@ -88,16 +90,19 @@ internal class FeedPlayback {
         }
     }
 
-    fun toggle() {
-        if (failed) return
+    fun seek(time: Long) {
+        if (released || failed || !hasFrame) return
+        engine.seekTo(time)
         if (ended) {
             ended = false
             paused = false
-            engine.seekTo(0)
             engine.play()
-        } else {
-            paused = !paused
         }
+    }
+
+    fun toggle() {
+        if (failed) return
+        if (ended) seek(0) else paused = !paused
     }
 
     fun updatePlaying(allowed: Boolean) {

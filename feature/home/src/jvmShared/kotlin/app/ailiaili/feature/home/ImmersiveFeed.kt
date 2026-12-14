@@ -1,92 +1,104 @@
 package app.ailiaili.feature.home
 
-import androidx.compose.foundation.Image
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.pager.PagerDefaults
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.VerticalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Message
+import androidx.compose.material.icons.automirrored.filled.PlaylistPlay
+import androidx.compose.material.icons.automirrored.filled.ViewList
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.History
-import androidx.compose.material.icons.filled.Link
 import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.CircularProgressIndicator
-import app.ailiaili.core.designsystem.LocalShellDockClearance
-import app.ailiaili.core.designsystem.aliAmbient
-import app.ailiaili.core.designsystem.AliStageMenu
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.compositionLocalOf
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.backhandler.BackHandler
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.input.pointer.PointerEventPass
-import androidx.compose.ui.input.pointer.PointerEventType
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.currentStateAsState
 import app.ailiaili.core.data.isDesktopHost
-import app.ailiaili.core.designsystem.BiliHeaderAction
+import app.ailiaili.core.designsystem.AliColors
+import app.ailiaili.core.designsystem.AliSpring
+import app.ailiaili.core.designsystem.AliStageHeader
 import app.ailiaili.core.designsystem.AliStageIconButton
-import app.ailiaili.core.designsystem.BiliSearchEntry
-import app.ailiaili.core.designsystem.QuickActions
-import app.ailiaili.core.designsystem.appIconPainter
+import app.ailiaili.core.designsystem.AliStageMenu
+import app.ailiaili.core.designsystem.AliStagePanel
+import app.ailiaili.core.designsystem.BiliHeaderAction
+import app.ailiaili.core.designsystem.BiliPrimaryButton
 import app.ailiaili.core.designsystem.ContentFilter
 import app.ailiaili.core.designsystem.FilterAutoLoad
+import app.ailiaili.core.designsystem.aliAmbient
+import app.ailiaili.core.designsystem.aliPlaybackAccent
+import app.ailiaili.core.designsystem.aliSpring
 import app.ailiaili.core.designsystem.rememberContentFilterEditor
 import app.ailiaili.core.designsystem.rememberFilteredVideos
-import app.ailiaili.core.model.UrlHit
-import app.ailiaili.core.model.UrlParser
+import app.ailiaili.core.designsystem.shellBottomClearance
 import app.ailiaili.core.model.VideoItem
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlin.math.abs
-import kotlin.time.TimeSource
-import kotlin.time.Duration.Companion.milliseconds
 
-val LocalFeedPaging = compositionLocalOf<(((Int) -> Boolean)?) -> Unit> { {} }
+enum class FeedCommand { Previous, Next, Back }
+
+private enum class FeedPanel { Directory, Comments }
+
+val LocalFeedPaging = compositionLocalOf<(((FeedCommand) -> Boolean)?) -> Unit> { {} }
 
 @Composable
+@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 internal fun ImmersiveFeed(
     vm: HomeViewModel,
     active: Boolean,
@@ -95,26 +107,56 @@ internal fun ImmersiveFeed(
     onBrowse: () -> Unit,
     onSearch: () -> Unit,
     onMessages: () -> Unit,
-    onOpenLink: (UrlHit) -> Unit,
     onHistory: () -> Unit,
     onOffline: () -> Unit,
     onVideo: (VideoItem, Long) -> Unit,
     onAuthor: (VideoItem) -> Unit,
     onCommentDetail: (Long, Long) -> Unit,
+    onSpace: (Long) -> Unit,
+    onPlayQueue: (List<VideoItem>) -> Unit,
 ) {
     val feed = vm.feed
     val playable = remember(feed.items) { feed.items.filter { it.bvid.isNotBlank() || it.isLive } }
-    val items = rememberFilteredVideos(playable)
+    val allowed = rememberFilteredVideos(playable)
+    val items = remember(allowed, feed.query, feed.duration, feed.findScope) { feed.matching(allowed) }
     val manageFilters = rememberContentFilterEditor()
     val lifecycle by LocalLifecycleOwner.current.lifecycle.currentStateAsState()
-    val canPlay = active && lifecycle.isAtLeast(Lifecycle.State.RESUMED)
+    val queue = vm.queue
+    val drafts = remember(vm) { FeedDrafts() }
+    val canPlay = active && !queue.editing && lifecycle.isAtLeast(Lifecycle.State.RESUMED)
+    val manualStart = isDesktopHost() && active && lifecycle == Lifecycle.State.STARTED
+    if (queue.editing) QueueDialog(queue, onPlayQueue) {
+        if (vm.tab == HomeTab.Live) vm.select(HomeTab.Recommend)
+        queue.selecting = true
+        onBrowse()
+    }
 
     val colors = MaterialTheme.colorScheme
     BoxWithConstraints(Modifier.fillMaxSize().aliAmbient()) {
         val overlay = !isDesktopHost() && maxWidth < 600.dp && maxHeight >= 440.dp &&
             maxHeight > maxWidth && LocalDensity.current.fontScale <= 1.35f
+        val scale = LocalDensity.current.fontScale.coerceAtLeast(1f)
+        val sheet = overlay || maxWidth < 840.dp * scale
+        val autoDock = maxWidth >= 960.dp * scale && maxHeight >= 460.dp && maxWidth > maxHeight * 1.12f
+        var temporary by remember(feed, feed.revision, sheet, items.isEmpty()) { mutableStateOf<FeedPanel?>(null) }
+        val docked = !sheet && (vm.directoryPinned ?: autoDock)
+        val panel = if (items.isEmpty()) null else temporary ?: FeedPanel.Directory.takeIf { docked }
+        fun selectPanel(next: FeedPanel?) {
+            when {
+                sheet || next == FeedPanel.Comments -> temporary = next
+                next == null && temporary == FeedPanel.Comments -> temporary = null
+                else -> {
+                    temporary = null
+                    vm.directoryPinned = next == FeedPanel.Directory
+                }
+            }
+        }
+        BackHandler(enabled = active && !queue.editing && panel != null) { selectPanel(null) }
         val header: @Composable (Modifier) -> Unit = { modifier ->
-            FeedHeader(vm, unread, onBrowse, onSearch, onMessages, onOpenLink, onHistory, onOffline, overlay, modifier)
+            FeedHeader(vm, unread, onBrowse, onSearch, onMessages, onHistory, onOffline, overlay, modifier,
+                items.size, panel == FeedPanel.Directory) {
+                selectPanel(if (panel == FeedPanel.Directory) null else FeedPanel.Directory)
+            }
         }
         val content: @Composable (Modifier) -> Unit = { modifier ->
             if (items.isEmpty()) {
@@ -123,16 +165,18 @@ internal fun ImmersiveFeed(
                         feed.loading -> CircularProgressIndicator(Modifier.size(30.dp))
                         feed.error != null -> FeedNotice("内容加载失败", feed.error, "重新加载", vm::refresh)
                         feed.paginationError != null -> FeedNotice("下一页加载失败", null, "重试", vm::loadMore)
+                        feed.narrowed -> FeedNotice("当前查找没有匹配项", feed.query.ifBlank { feed.duration.label },
+                            "清除条件", feed::clearFind)
                         playable.isNotEmpty() -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             FeedNotice("当前没有符合筛选条件的视频", ContentFilter.summary(), "调整内容筛选", manageFilters)
-                            if (feed.hasMore) TextButton(onClick = vm::loadMore) { Text("加载下一页") }
+                            if (feed.hasMore) BiliPrimaryButton(onClick = vm::loadMore) { Text("加载下一页") }
                         }
                         feed.hasMore -> FeedNotice("本页暂无可播放的视频", null, "加载下一页", vm::loadMore)
                         else -> FeedNotice("暂时没有视频", null, "刷新", vm::refresh)
                     }
                 }
                 FilterAutoLoad(
-                    shownEmpty = canPlay && feed.items.isNotEmpty(),
+                    shownEmpty = canPlay && feed.items.isNotEmpty() && !feed.narrowed,
                     hasMore = feed.hasMore && feed.error == null && feed.paginationError == null,
                     loading = feed.loading,
                     onLoadMore = vm::loadMore,
@@ -140,7 +184,8 @@ internal fun ImmersiveFeed(
             } else {
                 key(feed.key, feed.revision) {
                     FeedPager(
-                        items, modifier, vm, active, canPlay, overlay, volume, onVideo, onAuthor, onCommentDetail,
+                        items, modifier, vm, active, canPlay, manualStart, overlay, volume, onVideo, onAuthor, onCommentDetail, onSpace,
+                        panel, ::selectPanel, drafts, sheet,
                     )
                 }
             }
@@ -151,7 +196,7 @@ internal fun ImmersiveFeed(
             val navigationInset = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
             if (navigationInset > 0.dp) {
                 Box(
-                    Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(navigationInset + 8.dp)
+                    Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(navigationInset)
                         .background(colors.background),
                 )
             }
@@ -171,28 +216,26 @@ private fun FeedHeader(
     onBrowse: () -> Unit,
     onSearch: () -> Unit,
     onMessages: () -> Unit,
-    onOpenLink: (UrlHit) -> Unit,
     onHistory: () -> Unit,
     onOffline: () -> Unit,
     overlay: Boolean,
     modifier: Modifier,
+    count: Int,
+    directory: Boolean,
+    onDirectory: () -> Unit,
 ) {
-    val clipboard = LocalClipboardManager.current
     val colors = MaterialTheme.colorScheme
     var menu by remember { mutableStateOf(false) }
-    val menuButton: @Composable () -> Unit = {
+    val menuButton: @Composable (Boolean) -> Unit = { medium ->
         Box {
             AliStageIconButton(Icons.Filled.MoreHoriz, "首页菜单", { menu = true })
             AliStageMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                if (overlay) HomeMenuEntry("搜索", Icons.Filled.Search) { menu = false; onSearch() }
-                HomeMenuEntry("刷新片流", Icons.Filled.Refresh) { menu = false; vm.refresh() }
-                HomeMenuEntry("粘贴链接", Icons.Filled.Link) {
+                if (!medium) HomeMenuEntry("搜索", Icons.Filled.Search) { menu = false; onSearch() }
+                if (!medium && vm.queue.items.isNotEmpty()) HomeMenuEntry("队列 ${vm.queue.items.size}", Icons.AutoMirrored.Filled.PlaylistPlay) {
                     menu = false
-                    when (val hit = UrlParser.parse(clipboard.getText()?.text.orEmpty().trim())) {
-                        is UrlHit.Keyword -> QuickActions.showToast("请先复制 B 站链接或分享文案")
-                        else -> onOpenLink(hit)
-                    }
+                    vm.queue.editing = true
                 }
+                if (!medium) HomeMenuEntry("刷新片流", Icons.Filled.Refresh, !vm.feed.loading) { menu = false; vm.refresh() }
                 HomeMenuEntry("历史", Icons.Filled.History) { menu = false; onHistory() }
                 HomeMenuEntry("离线", Icons.Filled.Download) { menu = false; onOffline() }
                 val label = if (unread > 0) "消息（${unread.coerceAtMost(99)}${if (unread > 99) "+" else ""}）" else "消息"
@@ -200,67 +243,42 @@ private fun FeedHeader(
             }
         }
     }
-    val scrim = if (overlay) Modifier.drawWithCache {
-        onDrawBehind { drawRect(colors.background.copy(alpha = .9f)) }
-    } else Modifier
-    BoxWithConstraints(modifier.fillMaxWidth().then(scrim).statusBarsPadding()) {
-        val expandedSearch = !overlay && maxWidth >= 860.dp
-        if (overlay || maxWidth >= 680.dp) {
+    val scrim = if (overlay) Modifier.background(colors.background) else Modifier
+    AliStageHeader(modifier.fillMaxWidth().then(scrim)) {
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val scale = LocalDensity.current.fontScale.coerceAtLeast(1f)
+            val roomy = maxWidth >= 860.dp * scale
+            val medium = maxWidth >= 640.dp * scale
             Row(
-                Modifier.fillMaxWidth().padding(horizontal = if (overlay) 10.dp else 12.dp, vertical = 4.dp),
-                horizontalArrangement = Arrangement.spacedBy(if (overlay) 5.dp else 7.dp),
+                Modifier.fillMaxWidth().padding(horizontal = if (overlay) 8.dp else 12.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(if (medium) 4.dp else 2.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                if (overlay) {
-                    BiliHeaderAction(Icons.Filled.GridView, "网格", onBrowse, showLabel = true)
-                } else {
-                    FeedBrand(Modifier.padding(start = 11.dp, end = 22.dp))
+                BiliHeaderAction(Icons.Filled.GridView, "网格", onBrowse, showLabel = roomy, tonal = false)
+                if (medium) VerticalDivider(Modifier.height(18.dp), color = colors.outlineVariant)
+                Box(Modifier.weight(1f)) {
+                    HomeChannelTabs(vm, Modifier.widthIn(max = 304.dp * scale).fillMaxWidth(), underline = true)
                 }
-                HomeChannelTabs(
-                    vm,
-                    if (overlay) Modifier.weight(1f) else Modifier.widthIn(max = 380.dp).weight(1f, fill = false),
-                    floating = overlay,
-                )
-                if (!overlay) {
-                    Box(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
-                        if (expandedSearch) {
-                            BiliSearchEntry("搜索视频、直播、番剧或 UP 主", onSearch, Modifier.widthIn(max = 300.dp).fillMaxWidth())
-                        }
-                    }
-                    BiliHeaderAction(Icons.Filled.GridView, "网格", onBrowse, showLabel = true)
+                if (medium && vm.queue.items.isNotEmpty()) {
+                    BiliHeaderAction(Icons.AutoMirrored.Filled.PlaylistPlay, "队列 ${vm.queue.items.size}",
+                        { vm.queue.editing = true }, showLabel = roomy, tonal = false)
                 }
-                if (!overlay && !expandedSearch) AliStageIconButton(Icons.Filled.Search, "搜索", onSearch)
-                menuButton()
-            }
-        } else {
-            Column {
-                Row(
-                    Modifier.fillMaxWidth().padding(horizontal = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    FeedBrand(Modifier.weight(1f))
-                    BiliHeaderAction(Icons.Filled.GridView, "网格", onBrowse, showLabel = true)
+                if (count > 0) {
+                    val position = vm.feed.previewPage.coerceIn(0, count - 1) + 1
+                    if (medium) BiliHeaderAction(Icons.AutoMirrored.Filled.ViewList,
+                        if (directory) "收起目录" else "目录  $position / $count", onDirectory,
+                        showLabel = true, tonal = directory)
+                    else AliStageIconButton(Icons.AutoMirrored.Filled.ViewList, "片流目录", onDirectory, selected = directory)
+                }
+                if (medium) {
                     AliStageIconButton(Icons.Filled.Search, "搜索", onSearch)
-                    menuButton()
+                    if (vm.feed.refreshing) Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) {
+                        CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                    } else AliStageIconButton(Icons.Filled.Refresh, "刷新片流", vm::refresh, enabled = !vm.feed.loading)
                 }
-                HomeChannelTabs(vm, Modifier.widthIn(max = 460.dp).fillMaxWidth().padding(horizontal = 10.dp))
+                menuButton(medium)
             }
         }
-        if (!overlay) {
-            HorizontalDivider(Modifier.align(Alignment.BottomCenter), color = colors.outlineVariant)
-        }
-    }
-}
-
-@Composable
-private fun FeedBrand(modifier: Modifier) {
-    Row(
-        modifier,
-        horizontalArrangement = Arrangement.spacedBy(9.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        if (LocalShellDockClearance.current != null) Image(appIconPainter(), null, Modifier.size(30.dp))
-        Text("片流", color = MaterialTheme.colorScheme.onBackground, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
     }
 }
 
@@ -271,34 +289,55 @@ private fun FeedPager(
     vm: HomeViewModel,
     active: Boolean,
     canPlay: Boolean,
+    manualStart: Boolean,
     overlay: Boolean,
     volume: Float,
     onVideo: (VideoItem, Long) -> Unit,
     onAuthor: (VideoItem) -> Unit,
     onCommentDetail: (Long, Long) -> Unit,
+    onSpace: (Long) -> Unit,
+    panel: FeedPanel?,
+    onPanel: (FeedPanel?) -> Unit,
+    drafts: FeedDrafts,
+    sheet: Boolean,
 ) {
     val feed = vm.feed
     val pager = rememberPagerState(initialPage = feed.previewPage.coerceIn(items.indices)) { items.size }
     val scope = rememberCoroutineScope()
     val desktop = isDesktopHost()
-    var commentItem by remember { mutableStateOf<VideoItem?>(null) }
     val page = pager.settledPage.coerceIn(items.indices)
+    val directory = remember { FeedDirectoryState() }
     val next = page < items.lastIndex
     val previous = page > 0
+    val replies = remember { mutableStateMapOf<String, Long>() }
+    val current = items[page]
+    LaunchedEffect(active, current.stableKey, current.replyCount) {
+        if (!active || current.isLive || current.replyCount != null || current.bvid in replies) return@LaunchedEffect
+        delay(300)
+        if (current.bvid in replies) return@LaunchedEffect
+        vm.repo.video(current.bvid).onSuccess { detail ->
+            if (current.bvid !in replies && (detail.hasFullStats || detail.replyCount > 0)) {
+                replies[current.bvid] = detail.replyCount
+            }
+        }
+    }
 
     fun step(delta: Int): Boolean {
-        if (pager.isScrollInProgress || commentItem != null) return false
+        if (pager.isScrollInProgress || panel == FeedPanel.Comments || vm.queue.editing) return false
         val destination = (page + delta).coerceIn(items.indices)
         if (page == destination) return false
         scope.launch {
-            pager.animateScrollToPage(destination)
+            pager.animateScrollToPage(destination, animationSpec = aliSpring(AliSpring.Spatial))
         }
         return true
     }
 
-    LaunchedEffect(page) { feed.previewPage = page }
+    LaunchedEffect(page) {
+        feed.previewPage = page
+        feed.followPreview = true
+    }
     LaunchedEffect(canPlay, page, items.size, feed.loading, feed.hasMore, feed.paginationError, feed.error) {
-        if (canPlay && page >= items.lastIndex - 2 && feed.hasMore &&
+        if (canPlay && !feed.narrowed && page >= items.lastIndex - 2 && feed.hasMore &&
             !feed.loading && feed.paginationError == null && feed.error == null
         ) vm.loadMore()
     }
@@ -307,81 +346,146 @@ private fun FeedPager(
         feed.error != null -> vm::refresh
         else -> null
     }
-    val stepLatest by rememberUpdatedState(::step)
+    val handleCommand by rememberUpdatedState<(FeedCommand) -> Boolean> { command ->
+        when {
+            vm.queue.editing -> false
+            command == FeedCommand.Back && panel != null -> { onPanel(null); true }
+            command == FeedCommand.Back || panel == FeedPanel.Comments -> false
+            panel == FeedPanel.Directory && (sheet || directory.typing) -> false
+            else -> step(if (command == FeedCommand.Previous) -1 else 1)
+        }
+    }
     val registerPaging = LocalFeedPaging.current
     if (desktop && active) {
         DisposableEffect(registerPaging) {
-            registerPaging { stepLatest(it) }
+            registerPaging { handleCommand(it) }
             onDispose { registerPaging(null) }
         }
     }
-    val desktopControls = if (desktop && active) Modifier.feedWheel(pager) { stepLatest(it) } else Modifier
-
-    Box(modifier.fillMaxWidth().then(desktopControls)) {
-        VerticalPager(
-            state = pager,
-            modifier = Modifier.fillMaxSize(),
-            key = { items[it].stableKey },
-            flingBehavior = if (overlay) PagerDefaults.flingBehavior(pager, snapPositionalThreshold = .28f)
-            else PagerDefaults.flingBehavior(pager),
-            userScrollEnabled = commentItem == null,
-        ) { index ->
-            val item = items[index]
-            FeedCard(
-                item = item,
-                overlay = overlay,
-                active = active && index == page,
-                autoplay = canPlay && !pager.isScrollInProgress && commentItem == null,
-                muted = volume == 0f,
-                volume = volume,
-                onMute = ::togglePreviewMute,
-                onVideo = { position -> onVideo(item, position) },
-                onAuthor = { onAuthor(it) },
-                onComments = { commentItem = item },
-                onDismiss = if (vm.tab == HomeTab.Recommend) ({ vm.dismiss(item) }) else null,
-                onPrevious = if (previous) ({ step(-1) }) else null,
-                onNext = if (next) ({ step(1) }) else null,
-                onRetryPage = paginationRetry,
-            )
+    BoxWithConstraints(modifier.fillMaxWidth()) {
+        val width = (maxWidth * .32f).coerceIn(316.dp, 404.dp)
+        val blocked = sheet && panel != null
+        val locked = blocked || panel == FeedPanel.Comments
+        val stage: @Composable (Modifier) -> Unit = { stageModifier ->
+            Box(stageModifier) {
+                VerticalPager(
+                    state = pager,
+                    modifier = Modifier.fillMaxSize(),
+                    key = { items[it].stableKey },
+                    flingBehavior = if (overlay) PagerDefaults.flingBehavior(pager, snapPositionalThreshold = .28f)
+                    else PagerDefaults.flingBehavior(pager),
+                    userScrollEnabled = !locked,
+                ) { index ->
+                    val video = items[index]
+                    val item = replies[video.bvid]?.let { video.copy(replyCount = it) } ?: video
+                    FeedCard(
+                        item = item,
+                        modifier = if (index == page) Modifier else Modifier.clearAndSetSemantics {},
+                        overlay = overlay,
+                        active = active && index == page,
+                        autoplay = canPlay,
+                        manualStart = manualStart,
+                        suspended = pager.isScrollInProgress || blocked || vm.queue.editing,
+                        muted = volume == 0f,
+                        volume = volume,
+                        onMute = ::togglePreviewMute,
+                        onVideo = { position -> onVideo(item, position) },
+                        onAuthor = { onAuthor(it) },
+                        onComments = { onPanel(if (panel == FeedPanel.Comments) null else FeedPanel.Comments) },
+                        commentsOpen = panel == FeedPanel.Comments,
+                        vm = vm,
+                        onDismiss = if (vm.tab == HomeTab.Recommend) ({ if (panel == FeedPanel.Comments) onPanel(null); vm.dismiss(item) }) else null,
+                        onPrevious = if (!locked && previous) ({ step(-1) }) else null,
+                        onNext = if (!locked && next) ({ step(1) }) else null,
+                        onRetryPage = paginationRetry,
+                    )
+                }
+                if (overlay && panel == null) {
+                    FeedPageRail(pager, items.size, Modifier.align(Alignment.CenterEnd).padding(end = 3.dp))
+                }
+            }
         }
-        commentItem?.let { item ->
-            FeedComments(item, onClose = { commentItem = null }, onCommentDetail = { aid, rpid ->
-                commentItem = null
-                onCommentDetail(aid, rpid)
-            })
+        val detail: @Composable (Modifier) -> Unit = { target ->
+            when (panel) {
+                FeedPanel.Directory -> FeedDirectory(items, page, vm.queue, target, { onPanel(null) }, directory, sheet) { index ->
+                    if (sheet) onPanel(null)
+                    if (page != index) pager.requestScrollToPage(index)
+                }
+                FeedPanel.Comments -> key(items[page].stableKey) {
+                    FeedComments(current, { onPanel(null) }, onCommentDetail, onSpace, onVideo, target, drafts) {
+                        replies[current.bvid] = it
+                    }
+                }
+                null -> Unit
+            }
         }
-    }
-}
-
-private fun Modifier.feedWheel(
-    pager: PagerState,
-    step: (Int) -> Boolean,
-): Modifier = pointerInput(pager) {
-    awaitPointerEventScope {
-        var lastStep = TimeSource.Monotonic.markNow() - 380.milliseconds
-        while (true) {
-            val event = awaitPointerEvent(PointerEventPass.Initial)
-            if (event.type != PointerEventType.Scroll) continue
-            val movement = event.changes.firstOrNull() ?: continue
-            val delta = movement.scrollDelta
-            if (delta.y == 0f || abs(delta.x) > abs(delta.y)) continue
-            val direction = if (delta.y > 0) 1 else -1
-            if (lastStep.elapsedNow() >= 380.milliseconds && step(direction)) lastStep = TimeSource.Monotonic.markNow()
-            event.changes.forEach { it.consume() }
+        Row(Modifier.fillMaxSize()) {
+            stage(Modifier.weight(1f).fillMaxHeight())
+            if (!sheet && panel != null) {
+                detail(Modifier.padding(end = 12.dp, bottom = 12.dp + shellBottomClearance()).width(width).fillMaxHeight())
+            }
+        }
+        if (blocked) {
+            Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = .48f)).clickable(
+                interactionSource = remember { MutableInteractionSource() }, indication = null,
+                onClickLabel = "关闭侧栏",
+            ) { onPanel(null) })
+            detail(Modifier.align(Alignment.BottomCenter).fillMaxWidth().fillMaxHeight(if (maxHeight < 510.dp) .95f else .78f)
+                .navigationBarsPadding().imePadding().clip(RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)))
         }
     }
 }
 
 @Composable
+private fun FeedPageRail(pager: PagerState, count: Int, modifier: Modifier = Modifier) {
+    if (count < 2) return
+    val last = (count - 1).toFloat()
+    val target = (pager.currentPage + pager.currentPageOffsetFraction).coerceIn(0f, last) / last
+    val position by animateFloatAsState(
+        targetValue = target,
+        animationSpec = aliSpring(AliSpring.Spatial),
+        label = "feed-rail",
+    )
+    val accent = aliPlaybackAccent()
+    val track = AliColors.StageInk.copy(alpha = .20f)
+    Box(
+        modifier.width(4.dp).height(132.dp).drawWithCache {
+            val radius = CornerRadius(size.width / 2f)
+            val thumb = maxOf(16.dp.toPx(), size.height / count.toFloat())
+            onDrawBehind {
+                drawRoundRect(track, Offset.Zero, size, radius)
+                drawRoundRect(accent, Offset(0f, position * (size.height - thumb)), Size(size.width, thumb), radius)
+            }
+        },
+    )
+}
+
+@Composable
 internal fun FeedNotice(title: String, detail: String?, action: String, onAction: () -> Unit) {
-    Column(
-        Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
+    AliStagePanel(
+        Modifier.fillMaxWidth().widthIn(max = 460.dp).padding(horizontal = 16.dp, vertical = 10.dp),
+        contentPadding = PaddingValues(horizontal = 18.dp, vertical = 16.dp),
     ) {
-        Text(title, color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
-        if (!detail.isNullOrBlank()) {
-            Text(detail, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center)
+        Column(
+            Modifier.fillMaxWidth(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(
+                title,
+                color = MaterialTheme.colorScheme.onSurface,
+                style = MaterialTheme.typography.titleMedium,
+                textAlign = TextAlign.Center,
+            )
+            if (!detail.isNullOrBlank()) {
+                Text(
+                    detail,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodySmall,
+                    textAlign = TextAlign.Center,
+                )
+            }
+            BiliPrimaryButton(onClick = onAction) { Text(action) }
         }
-        TextButton(onClick = onAction) { Text(action) }
     }
 }

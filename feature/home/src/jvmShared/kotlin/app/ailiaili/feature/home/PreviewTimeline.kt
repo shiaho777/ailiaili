@@ -46,7 +46,7 @@ internal fun PreviewTimeline(
             onValueChangeFinished = {
                 if (draft >= 0 && playback != null) {
                     position = (draft * duration).toLong()
-                    playback.engine.seekTo(position)
+                    playback.seek(position)
                 }
                 draft = -1f
             },
