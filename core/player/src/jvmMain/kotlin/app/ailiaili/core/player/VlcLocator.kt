@@ -1,5 +1,8 @@
 package app.ailiaili.core.player
 
+import com.sun.jna.NativeLibrary
+import uk.co.caprica.vlcj.binding.lib.LibC
+import uk.co.caprica.vlcj.factory.discovery.NativeDiscovery
 import java.io.File
 
 internal object VlcLocator {
@@ -57,8 +60,37 @@ internal object VlcLocator {
         }
     }
 
-    fun friendlyError(raw: String?): String {
+    private var macCore: NativeLibrary? = null
+
+    @Synchronized
+    fun prepareDiscovery(): NativeDiscovery? {
+        if (macCore != null) return null
+        val dir = locate() ?: return NativeDiscovery()
+        NativeLibrary.addSearchPath("vlc", dir)
+        NativeLibrary.addSearchPath("vlccore", dir)
+        val paths = System.getProperty("jna.library.path").orEmpty().split(File.pathSeparator)
+        if (dir !in paths) {
+            System.setProperty("jna.library.path", (listOf(dir) + paths.filter(String::isNotBlank)).joinToString(File.pathSeparator))
+        }
+        if (!System.getProperty("os.name").orEmpty().contains("mac", ignoreCase = true)) return NativeDiscovery()
+        val core = NativeLibrary.getInstance("vlccore")
+        val plugins = File(dir, "../plugins")
+        if (plugins.isDirectory) {
+            check(LibC.INSTANCE.setenv("VLC_PLUGIN_PATH", plugins.canonicalPath, 1) == 0) { "无法配置 VLC 插件目录" }
+        }
+        NativeLibrary.getInstance("vlc")
+        macCore = core
+        return null
+    }
+
+    fun friendlyError(raw: String?, installed: Boolean = false): String {
         val blob = raw.orEmpty().lowercase()
+        if ("wrong architecture" in blob || "incompatible architecture" in blob) {
+            return "VLC 与应用架构不匹配，请安装相同架构的 VLC 后重新打开应用。"
+        }
+        if ("failed to properly initialise" in blob || "could not initialize class" in blob ||
+            "libvlccore" in blob || "vlc" in blob && installed
+        ) return "VLC 初始化失败，请检查 VLC 安装是否完整，再重新打开应用。"
         if (raw.isNullOrBlank() ||
             "unable to load library" in blob ||
             "libvlc" in blob ||

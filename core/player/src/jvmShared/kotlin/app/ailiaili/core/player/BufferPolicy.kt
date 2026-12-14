@@ -22,6 +22,8 @@ object BufferPolicy {
     private const val LIVE_MANUAL_FLOOR_MS = 1_000
     private const val SHORT_VIDEO_CAP_MS = 1_000
 
+    internal fun desktopPresentationMs(softwareDecoding: Boolean): Int = if (softwareDecoding) 400 else 10
+
     fun resolve(
         kind: BufferMediaKind,
         shortVideo: Boolean,
