@@ -4,7 +4,7 @@
 
 ## [v0.1.0](https://github.com/shiaho777/ailiaili/releases/tag/v0.1.0) · 2026-12-14
 
-首次提供 Android 正式签名 APK 和 Apple 芯片 Mac 的 DMG。桌面播放需安装相同架构的 VLC。
+首次提供 Android 正式签名 APK、Apple 芯片 Mac 的 DMG，以及 Windows x64 的 MSI 和 ZIP。Windows 包内置 Java 和 LibVLC，Mac 播放需安装相同架构的 VLC。
 
 - 首次启动时显示简短的欢迎页，完整使用声明可按需打开。可在「设置 → 关于」重看，也可以在设置中搜索「首次启动说明」或「免责声明」。
 - 首页支持继续观看、选片和片流目录，切换浏览方式时可以保留位置。

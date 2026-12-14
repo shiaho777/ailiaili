@@ -1,3 +1,8 @@
+import java.io.OutputStream
+import java.net.URI
+import java.security.DigestInputStream
+import java.security.MessageDigest
+import java.util.HexFormat
 import org.jetbrains.compose.desktop.application.dsl.TargetFormat
 import org.jetbrains.compose.desktop.application.tasks.AbstractJPackageTask
 
@@ -29,6 +34,57 @@ dependencies {
 val releaseVersion = providers.gradleProperty("appVersion").get()
 val buildNumber = providers.gradleProperty("appVersionCode").get()
 
+val windowsHost = System.getProperty("os.name").startsWith("Windows", ignoreCase = true)
+val windowsResources = layout.buildDirectory.dir("generated/windowsResources")
+val prepareWindowsVlc by tasks.registering {
+    val version = "3.0.24"
+    val checksum = "3da3f37ee2b2b10e5c788d830a3b513658c36521ea1b0f966ed86eb69f41ef3c"
+    val archive = layout.buildDirectory.file("downloads/libvlc-$version.nupkg")
+    val license = rootProject.file("LICENSE")
+    val notices = files("packaging/LibVLC.txt", "packaging/LGPL-2.1.txt")
+    inputs.property("libvlc", checksum)
+    inputs.files(notices, license)
+    outputs.dir(windowsResources)
+    doLast {
+        check(System.getProperty("os.arch") in listOf("amd64", "x86_64")) { "Windows packages require an x64 JDK" }
+        val file = archive.get().asFile
+        fun verified(): Boolean {
+            if (!file.isFile) return false
+            val digest = MessageDigest.getInstance("SHA-256")
+            file.inputStream().use { input ->
+                DigestInputStream(input, digest).copyTo(OutputStream.nullOutputStream())
+            }
+            return HexFormat.of().formatHex(digest.digest()) == checksum
+        }
+        if (!verified()) {
+            file.parentFile.mkdirs()
+            val url = "https://api.nuget.org/v3-flatcontainer/videolan.libvlc.windows/$version/videolan.libvlc.windows.$version.nupkg"
+            val connection = URI.create(url).toURL().openConnection().apply {
+                connectTimeout = 20_000
+                readTimeout = 90_000
+            }
+            connection.getInputStream().use { input -> file.outputStream().use { input.copyTo(it) } }
+            check(verified()) { "LibVLC package checksum mismatch" }
+        }
+        project.sync {
+            into(windowsResources.get().dir("common/vlc"))
+            from(zipTree(file)) {
+                include("build/x64/*.dll", "build/x64/plugins/**", "build/x64/hrtfs/**", "build/x64/lua/**")
+                eachFile { path = path.removePrefix("build/x64/") }
+                includeEmptyDirs = false
+            }
+            from(license) { rename { "GPL-3.0.txt" } }
+            from(notices)
+        }
+    }
+}
+
+if (windowsHost) {
+    tasks.matching { it.name == "prepareAppResources" }.configureEach {
+        dependsOn(prepareWindowsVlc)
+    }
+}
+
 compose.desktop {
     application {
         mainClass = "app.ailiaili.MainKt"
@@ -49,7 +105,12 @@ compose.desktop {
                 bundleID = "app.ailiaili"
                 iconFile.set(project.file("packaging/ailiaili.icns"))
             }
+            if (windowsHost) appResourcesRootDir.set(windowsResources)
             windows {
+                shortcut = true
+                menu = true
+                perUserInstall = true
+                dirChooser = true
                 menuGroup = "ailiaili"
                 upgradeUuid = "b6e2f4a1-7c3d-4e58-9a0b-1d5f8c2e7a93"
                 iconFile.set(project.file("packaging/ailiaili.ico"))
