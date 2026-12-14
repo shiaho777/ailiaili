@@ -1038,6 +1038,8 @@ private fun Route(
             onResume = { openVideoAt(it.video, it.positionMs, it.episodeId) },
         )
         Dest.Dynamic -> DynamicRoute(
+            visible = contentVisible,
+            onPlayAll = { openPlayAll(it, stopAfterQueue = true) },
             onVideo = ::openVideo,
             onAuthor = ::openAuthor,
             onLogin = { onPush(Dest.Login) },
@@ -1113,6 +1115,9 @@ private fun Route(
             ::openVideo,
             onOpenFolder = { onPush(Dest.FavList(it.id, it.title)) },
             onPlayAll = ::openPlayAll,
+            onAuthor = ::openAuthor,
+            onLogin = { onPush(Dest.Login) },
+            visible = contentVisible,
             onRelations = { mid, followers -> onPush(Dest.Relations(mid, followers)) },
             onPost = { onPush(Dest.DynamicPost(it)) },
         )
@@ -1124,6 +1129,8 @@ private fun Route(
         is Dest.Relations -> app.ailiaili.feature.space.RelationsRoute(
             mid = dest.mid,
             followers = dest.followers,
+            visible = contentVisible,
+            onLogin = { onPush(Dest.Login) },
             onBack = onPop,
             onSpace = { onPush(Dest.Space(it)) },
         )
@@ -1251,6 +1258,7 @@ private fun Route(
             }
         }
         is Dest.DynamicPost -> app.ailiaili.feature.dynamic.DynamicDetailRoute(
+            onNavigate = ::openLink,
             id = dest.id,
             seed = null,
             onBack = onPop,
