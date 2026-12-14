@@ -26,6 +26,7 @@ class SettingsWorkspaceTest {
     fun externalLinksRequireConfirmationForEveryVisit() = runComposeUiTest {
         val opened = mutableListOf<String>()
         var guides = 0
+        val authors = mutableListOf<Long>()
         var release by mutableStateOf<AppRelease?>(null)
         setContent {
             MaterialTheme {
@@ -33,13 +34,18 @@ class SettingsWorkspaceTest {
                     AboutSettings(
                         autoCheckUpdate = false, onAutoCheckUpdateChange = {}, checkingUpdate = false,
                         updateResult = release?.let { Result.success(it) }, onCheckUpdate = {},
-                        onOpenAuthor = {}, onOpenGuide = { guides++ }, onOpenUrl = { opened.add(it) },
+                        onOpenAuthor = { authors.add(it) }, onOpenGuide = { guides++ }, onOpenUrl = { opened.add(it) },
                     )
                 }
             }
         }
         onNodeWithText("首次启动说明").performScrollTo().performClick()
         runOnIdle { assertEquals(1, guides) }
+        onNodeWithText("作者 shiaho").performScrollTo().performClick()
+        runOnIdle {
+            assertEquals(listOf(2127032909L), authors)
+            assertTrue(opened.isEmpty())
+        }
         val newer = AppRelease("999.0.0", "$APP_RELEASES_URL/tag/v999.0.0", "")
         val links = listOf(
             "发布记录" to APP_RELEASES_URL,
@@ -82,6 +88,8 @@ class SettingsWorkspaceTest {
     @Test
     fun finderFiltersUnavailableItems() {
         fun results(q: String, desktop: Boolean) = SettingTarget.entries.filter { it.matches(q, desktop, false, false, false) }
+        assertEquals(listOf(SettingTarget.About), results("shiaho", false))
+        assertEquals(listOf(SettingTarget.About), results("作者", true))
         assertEquals(listOf(SettingTarget.Proxy), results("网络 proxy", true))
         assertEquals(listOf(SettingTarget.Guide), results("免责声明", false))
         assertEquals(listOf(SettingTarget.Guide), results("首次启动", true))

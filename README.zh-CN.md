@@ -133,6 +133,8 @@ Android 调试 APK 位于 `androidApp/build/outputs/apk/` 下的 `debug` 子目�
 
 ## 贡献与反馈
 
+在「设置 → 关于」点「作者 shiaho」，即可打开 [shiaho 的哔哩哔哩主页](https://space.bilibili.com/2127032909)。
+
 请先在 [Issues](https://github.com/shiaho777/ailiaili/issues) 查找已有反馈。报告问题时请附上版本、平台和复现步骤。可以在**设置 → 关于**复制版本号，反馈播放或网络问题时也可复制诊断信息。提交前请检查诊断信息、日志和截图中的隐私内容。
 
 贡献改动时，请复用已有的相关 Issue，向 `main` 提交 PR，并说明实际执行过的验证。修复对应 Issue 时可用 `Fixes #123` 在合并时关闭它。[开发指南](static/doc/development.md) 记录代码结构与共用约定，[CI 配置](.github/workflows/ci.yml) 包含 JVM 测试、桌面编译和 Android 调试构建。

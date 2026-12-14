@@ -134,6 +134,8 @@ The debug APK is in the `debug` subfolder of `androidApp/build/outputs/apk/`. De
 
 ## Contribute and get help
 
+Open [shiaho’s Bilibili profile](https://space.bilibili.com/2127032909) from **Settings → About → 作者 shiaho**.
+
 Check the [issue tracker](https://github.com/shiaho777/ailiaili/issues) for existing reports. Include the app version, platform, and reproduction steps. In **Settings → About** (设置 → 关于), you can copy the version and optionally copy diagnostics for playback or network issues. Review diagnostics, logs, and screenshots for private information before posting.
 
 For changes, use an existing issue when one covers the work, open a pull request against `main`, and include the checks you ran. A PR that fixes an issue can use `Fixes #123` to close it on merge. The [development guide](static/doc/development.md) covers the code layout and shared conventions. [CI](.github/workflows/ci.yml) defines JVM tests, desktop compilation, and the Android debug build.

@@ -1046,7 +1046,7 @@ private fun Route(
         Dest.Settings -> SettingsRoute(
             onLogout = {},
             onOpenCache = { onChannel(Dest.Cache) },
-            onOpenAuthor = { onPush(Dest.Space(697238372L)) },
+            onOpenAuthor = { mid -> onPush(Dest.Space(mid)) },
             onOpenGuide = onOpenGuide,
         )
         is Dest.Search -> SearchRoute(

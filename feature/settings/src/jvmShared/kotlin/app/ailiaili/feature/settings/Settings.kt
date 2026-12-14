@@ -42,7 +42,7 @@ internal class SettingsPane(
 fun SettingsRoute(
     onLogout: () -> Unit,
     onOpenCache: () -> Unit,
-    onOpenAuthor: () -> Unit = {},
+    onOpenAuthor: (Long) -> Unit = {},
     onOpenGuide: () -> Unit = {},
 ) {
     val repo = AppGraph.repo

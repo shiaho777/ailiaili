@@ -61,6 +61,9 @@ import app.ailiaili.core.designsystem.appIconPainter
 import app.ailiaili.core.model.APP_VERSION
 import app.ailiaili.core.model.isNewerVersion
 
+internal const val APP_AUTHOR_NAME = "shiaho"
+internal const val APP_AUTHOR_MID = 2127032909L
+
 @Composable
 internal fun AboutSettings(
     autoCheckUpdate: Boolean,
@@ -68,7 +71,7 @@ internal fun AboutSettings(
     checkingUpdate: Boolean,
     updateResult: Result<AppRelease?>?,
     onCheckUpdate: () -> Unit,
-    onOpenAuthor: () -> Unit,
+    onOpenAuthor: (Long) -> Unit,
     onOpenGuide: () -> Unit,
     onOpenUrl: (String) -> Unit = ::openUrl,
 ) {
@@ -192,11 +195,11 @@ internal fun AboutSettings(
             onOpen = onOpenUrl,
         )
         BiliSettingsRow(
-            title = "原作者 ABing",
+            title = "作者 $APP_AUTHOR_NAME",
             supporting = "打开哔哩哔哩主页",
             icon = Icons.Filled.Person,
             tone = MetricTone.Like,
-            onClick = onOpenAuthor,
+            onClick = { onOpenAuthor(APP_AUTHOR_MID) },
         )
     }
     report?.let { detail ->
