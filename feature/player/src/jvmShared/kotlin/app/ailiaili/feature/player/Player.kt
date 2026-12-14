@@ -3678,7 +3678,11 @@ fun PlayerRoute(
         }
         editingNote?.let { note -> TimeNoteEditor(personal, note) { editingNote = null } }
         if (playbackInfoOpen) {
-            PlaybackInfoDialog(info, local, liveRoom != null, desktop, engine, speed) {
+            PlaybackInfoDialog(
+                info, local, liveRoom != null, desktop, engine,
+                liveQuality = livePlayInfo?.let { stream -> stream.qualities.firstOrNull { it.qn == stream.currentQn }?.label },
+                onCopy = { clipboard.setText(AnnotatedString(it)) },
+            ) {
                 playbackInfoOpen = false
             }
         }
