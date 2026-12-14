@@ -204,7 +204,7 @@ internal fun HomeChannelTabs(vm: HomeViewModel, modifier: Modifier, underline: B
         val strip = Modifier.horizontalScroll(scroll).widthIn(min = maxWidth).width(IntrinsicSize.Max)
         val select = { index: Int -> if (index == selected) onReselect() else vm.select(HomeTab.entries[index]) }
         if (underline) {
-            AliStageTabs(HomeTab.entries.map { it.label }, selected, select, strip, underline = true, drag = AliTabDrag.None)
+            AliStageTabs(HomeTab.entries.map { it.label }, selected, select, Modifier.fillMaxWidth(), underline = true, drag = AliTabDrag.None)
         } else {
             val colors = MaterialTheme.colorScheme
             AliLinkedTabs(HomeTab.entries.size, selected, select,

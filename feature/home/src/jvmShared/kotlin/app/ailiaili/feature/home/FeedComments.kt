@@ -1,5 +1,7 @@
 package app.ailiaili.feature.home
 
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -209,9 +211,9 @@ internal fun FeedComments(
                     if (!searching) filter = FeedCommentFilter()
                 }, selected = searching)
                 AliStageIconButton(Icons.Filled.Refresh, "刷新评论", ::reload, enabled = !loading)
-                AliStageIconButton(Icons.Filled.Close, "关闭评论", onClose)
+                AliStageIconButton(Icons.Filled.Close, "关闭评论", onClose, Modifier.size(48.dp))
             }
-            Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically,
+            Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp).horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 AliStageTabs(CommentOrder.entries.map { it.label }, order.ordinal, { index ->
                     val next = CommentOrder.entries[index]
@@ -224,7 +226,7 @@ internal fun FeedComments(
                         normal.requestScrollToItem(0)
                         reload()
                     } else scroll.requestScrollToItem(0)
-                }, Modifier.weight(1f))
+                })
                 BiliFilterChip(filter.authorOnly, { filter = filter.copy(authorOnly = !filter.authorOnly) }, { Text("只看 UP") })
                 if (searching) BiliFilterChip(filter.pictures, { filter = filter.copy(pictures = !filter.pictures) }, { Text("有图") })
             }

@@ -1,5 +1,12 @@
 package app.ailiaili.core.designsystem
 
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
@@ -125,37 +132,62 @@ fun AliStageTabs(
         floating -> AliMaterial.Floating
         else -> AliMaterial.Inset
     }
-    AliLinkedTabs(
-        count = labels.size,
-        selected = selected,
-        onSelect = onSelect,
-        modifier = modifier
-            .padding(vertical = if (underline) 0.dp else 3.dp)
-            .then(
-                if (floating || onMedia) {
-                    Modifier.aliMaterial(material, MaterialTheme.shapes.medium, shadowed = false)
-                } else Modifier,
+    val labelStyle = if (underline) MaterialTheme.typography.titleSmall else MaterialTheme.typography.labelLarge
+    val measurer = rememberTextMeasurer()
+    val density = LocalDensity.current
+    val cellWidth = remember(labels, labelStyle, measurer, density) {
+        val bold = labelStyle.copy(fontWeight = FontWeight.Bold)
+        val widest = labels.maxOf { measurer.measure(it, bold, maxLines = 1).size.width }
+        with(density) { maxOf(52.dp, widest.toDp() + 18.dp) }
+    }
+    val required = cellWidth * labels.size + if (floating || onMedia) 8.dp else 0.dp
+    BoxWithConstraints(modifier, propagateMinConstraints = true) {
+        val scrolling = maxWidth < required
+        val tabWidth = when {
+            !constraints.hasBoundedWidth -> Modifier.width(required)
+            scrolling -> {
+                val scroll = rememberScrollState()
+                val viewport = maxWidth
+                LaunchedEffect(selected, viewport, cellWidth) {
+                    val center = cellWidth * (selected + .5f) - viewport / 2
+                    scroll.scrollTo(with(density) { center.roundToPx() }.coerceAtLeast(0))
+                }
+                Modifier.horizontalScroll(scroll).width(required)
+            }
+            else -> Modifier
+        }
+        AliLinkedTabs(
+            count = labels.size,
+            selected = selected,
+            onSelect = onSelect,
+            modifier = tabWidth
+                .padding(vertical = if (underline) 0.dp else 3.dp)
+                .then(
+                    if (floating || onMedia) {
+                        Modifier.aliMaterial(material, MaterialTheme.shapes.medium, shadowed = false)
+                    } else Modifier,
+                )
+                .padding(horizontal = if (floating || onMedia) 4.dp else 0.dp, vertical = if (underline) 0.dp else 2.dp),
+            drag = if (scrolling || !constraints.hasBoundedWidth) AliTabDrag.None else drag,
+            indicatorColor = if (underline) colors.primary else selection,
+            indicatorCorner = 14.dp,
+            indicatorInset = if (underline) 0.dp else 3.dp,
+            underline = underline,
+            itemMinHeight = 44.dp,
+            itemShape = MaterialTheme.shapes.small,
+            leadingMark = underline,
+            focusColor = if (onMedia) aliPlaybackAccent() else colors.primary,
+        ) { index, active ->
+            Text(
+                labels[index],
+                modifier = Modifier.padding(horizontal = 3.dp, vertical = 8.dp),
+                color = if (active) selectedInk else labelInk,
+                style = labelStyle,
+                fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
-            .padding(horizontal = if (floating || onMedia) 4.dp else 0.dp, vertical = if (underline) 0.dp else 2.dp),
-        drag = drag,
-        indicatorColor = if (underline) colors.primary else selection,
-        indicatorCorner = 14.dp,
-        indicatorInset = if (underline) 0.dp else 3.dp,
-        underline = underline,
-        itemMinHeight = 44.dp,
-        itemShape = MaterialTheme.shapes.small,
-        leadingMark = underline,
-        focusColor = if (onMedia) aliPlaybackAccent() else colors.primary,
-    ) { index, active ->
-        Text(
-            labels[index],
-            modifier = Modifier.padding(horizontal = 3.dp, vertical = 8.dp),
-            color = if (active) selectedInk else labelInk,
-            style = if (underline) MaterialTheme.typography.titleSmall else MaterialTheme.typography.labelLarge,
-            fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
+        }
     }
 }
 
