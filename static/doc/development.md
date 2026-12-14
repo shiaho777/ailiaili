@@ -41,6 +41,8 @@ Put shared JVM UI and behavior in `jvmShared`. Keep platform implementations in 
 | A filter or suggested action | `BiliFilterChip` or `BiliAssistChip`. |
 | A media interaction | `BiliActionPill` or `BiliActionItem`, depending on the screen. |
 | A grouped surface or section title | `AliStagePanel` or `BiliSectionHeader`. |
+| A segmented tab group with a linked pill | `AliLinkedTabs`. Never draw a second pill or segment layout. |
+| Content that changes with the selected tab | `AliTabContent` around the part of the screen that depends on the tab target. |
 | Loading, empty, and error states | `LoadBox` or the shared state components. |
 
 Use `BiliPaginationFooter` for list pagination that can fail after content is visible. Retain the loaded items and retry the same page. Keep the search field draft separate from the submitted query used for pagination and refresh.
@@ -48,11 +50,14 @@ Use `BiliPaginationFooter` for list pagination that can fail after content is vi
 - For custom clickable, selectable and toggleable controls, pass the same interaction source to the control and `aliControlFeedback`. Use the leading focus mark on rows. Over video, keep pointer feedback on the glyph and use the playback accent for keyboard focus. Use `AliStageMenuOption` for mutually exclusive choices.
 - Give `BiliSearchField` an `onSearch` callback when submitting a query performs an action. Pass `null` for live filters. In a batch-edit list, pass the row’s `checked` value to `VideoListRow` so the row owns the checkbox action.
 - Use the shared Ali stage header, tabs, and seek bar for the feed, search, activity, profile, and player. Keep playback state outside the shared controls.
-- Use `AliMaterial` for panels, navigation, popups, and playback controls. Reserve shadows for floating elements and use the ambient background on page canvases. Use `BiliSearchEntry` and `BiliHeaderAction` for discovery controls. Cache size-dependent gradients and markers in the draw phase. Keep scrolling lists and video chrome free of backdrop blur and frame snapshots.
-- Use `aliScreenTransition` for tab and route changes and give each animated page an opaque background. Keep tab scroll state in a saveable state holder. Use shared press feedback on navigation and preserve keyboard focus indicators. Respect `LocalAliReducedMotion`.
+- Build every segmented tab group on `AliLinkedTabs` in `LinkedTabs.kt`. It measures its own items, springs the pill between them, blurs the pill by its travel, and owns selection, press scale, haptics, and keyboard focus. Pass `item` for the row content, `itemWeight` when the active item should grow, `underline` and `indicatorCorner` for text tabs, and `selected = -1` when nothing is selected. Choose the drag mode with `drag`: `Immediate` when the group owns the gesture, `Hold` when a long press must not steal scrolling, and `None` when the group sits inside a horizontal scroller. The bottom channel ruler and `AliStageTabs` are both thin configurations of it.
+- Wrap the part of a screen that changes with the tab in `AliTabContent(target)`. It keeps a single instance of the content and only re-targets it, so switching never composes the outgoing and incoming page together, and it replays a blur and spring settle on each target change. Pages that load on first composition stay correct because nothing is duplicated. Give it the space the content needs, such as `Modifier.weight(1f)` in a column, and keep per-tab scroll state in a `SaveableStateProvider` inside it.
+- Use `AliMaterial` for panels, navigation, popups, and playback controls. Reserve shadows for floating elements and use the ambient background on page canvases. Use `BiliHeaderAction` for discovery controls. Use solid fills for surfaces, overlays and vector assets. Cache size-dependent markers in the draw phase. The `verifyFlatUi` check runs with `verifyJvm`. Keep scrolling lists and video chrome free of backdrop blur and frame snapshots.
+- Use `aliScreenTransition` for tab and route changes and give each animated page an opaque background. Keep tab scroll state in a saveable state holder. Use shared press feedback on navigation and preserve keyboard focus indicators.
 
 - Use `MetricTone` for semantic colors and `LocalWindowForm` for window-width behavior. Let `MetricFlow` wrap on narrow screens.
 - Use `cdnThumb` for thumbnails and avatars. Use the original image for full-size previews. Keep filtering in shared derived state where available.
+- Route browser destinations through `ExternalLinkDialog` or `rememberExternalLinkOpener`. Preserve internal navigation for supported app destinations.
 - Register F5 with `RegisterPageRefresh` from the composed screen. Navigation can retain the screen's ViewModel after the screen has left composition.
 - Reserve press animation for interactive elements. Keep loading animations scoped to loading states. Check list scrolling on the affected platform when changing shared layout or input code.
 
