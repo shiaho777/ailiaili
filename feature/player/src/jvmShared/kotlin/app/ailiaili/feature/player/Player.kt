@@ -31,6 +31,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -3338,6 +3343,7 @@ fun PlayerRoute(
                         onSearchFocus = { findingInPanel = it },
                         modifier = Modifier.fillMaxWidth().weight(1f),
                     )
+                    if (findingInPanel) return@Column
                     if (laterSession.loggedIn) {
                         val recipient = discussion.recipient
                         CommentComposer(
@@ -3491,9 +3497,9 @@ fun PlayerRoute(
                 else -> return
             }
             Column(Modifier.fillMaxSize()) {
-                Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(name, modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-                    AliStageIconButton(Icons.Filled.Close, "关闭$name", onClick = { stagePanel = null })
+                PlayerPanelHeader(name) {
+                    stagePanel = null
+                    focus.requestFocus()
                 }
                 Details(Modifier.weight(1f))
             }
@@ -3509,6 +3515,10 @@ fun PlayerRoute(
             when {
                 expandedStage -> BoxWithConstraints(Modifier.fillMaxSize()) {
                     val queueWidth = (maxWidth * .33f).coerceIn(320.dp, 420.dp)
+                    val panelWidth = playerPanelWidth(maxWidth)
+                    val panelInsets = if (fullscreen) Modifier.windowInsetsPadding(
+                        WindowInsets.safeDrawing.only(WindowInsetsSides.Vertical + WindowInsetsSides.End)
+                    ) else Modifier
                     Row(Modifier.fillMaxSize()) {
                         Stage(Modifier.weight(1f).fillMaxHeight())
                         AnimatedVisibility(
@@ -3520,7 +3530,8 @@ fun PlayerRoute(
                                 Modifier
                                     .width(queueWidth)
                                     .fillMaxHeight()
-                                    .aliMaterial(AliMaterial.Floating, MaterialTheme.shapes.large, elevated = true),
+                                    .aliMaterial(AliMaterial.Panel, MaterialTheme.shapes.large)
+                                    .then(panelInsets),
                             ) {
                                 if (queuePanelOpen) Queue(Modifier.fillMaxSize()) else StagePanel()
                             }
@@ -3534,9 +3545,10 @@ fun PlayerRoute(
                     ) {
                         Column(
                             Modifier
-                                .fillMaxHeight().widthIn(max = 480.dp)
-                                .fillMaxWidth(if (maxWidth >= 800.dp) 0.48f else 0.92f)
-                                .aliMaterial(AliMaterial.Floating, MaterialTheme.shapes.large, elevated = true),
+                                .fillMaxHeight().width(panelWidth)
+                                .aliMaterial(AliMaterial.Panel, MaterialTheme.shapes.large)
+                                .pointerInput(Unit) { detectTapGestures { } }
+                                .then(panelInsets),
                         ) {
                             StagePanel()
                         }

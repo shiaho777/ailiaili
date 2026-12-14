@@ -1,5 +1,7 @@
 package app.ailiaili.core.designsystem
 
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.background
@@ -110,6 +112,7 @@ fun CommentBlock(
         }
         Column(Modifier.padding(start = 10.dp).weight(1f)) {
             Row(
+                Modifier.horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -139,7 +142,6 @@ fun CommentBlock(
                 Text(
                     comment.name.ifBlank { "用户" },
                     modifier = Modifier
-                        .weight(1f, fill = false)
                         .clip(MaterialTheme.shapes.extraSmall)
                         .aliControlFeedback(nameInteraction, leadingMark = true)
                         .clickable(
@@ -176,7 +178,7 @@ fun CommentBlock(
                     if (comment.level > 0) "LV${comment.level}" else null,
                 )
                 if (info.isNotEmpty()) Text(info.joinToString(" · "), color = muted,
-                    style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    style = MaterialTheme.typography.bodySmall)
             } else MetaRow(
                 items = listOfNotNull(
                     comment.timeText.takeIf { it.isNotBlank() }?.let {
@@ -353,6 +355,7 @@ private fun CommentReactionRow(
     trailing: (@Composable () -> Unit)?,
 ) {
     Row(
+        Modifier.horizontalScroll(rememberScrollState()),
         horizontalArrangement = Arrangement.spacedBy(2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -409,7 +412,7 @@ private fun CommentReaction(
     }
     Row(
         Modifier
-            .sizeIn(minWidth = 44.dp, minHeight = 44.dp)
+            .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
             .clip(MaterialTheme.shapes.small)
             .aliControlFeedback(interaction)
             .clickable(
@@ -438,7 +441,7 @@ private fun CommentReaction(
             tint = tint,
         )
         if (text.isNotEmpty()) {
-            Text(text, color = tint, style = MaterialTheme.typography.labelMedium)
+            Text(text, color = tint, style = MaterialTheme.typography.labelMedium, maxLines = 1)
         }
     }
 }

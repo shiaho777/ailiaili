@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
@@ -50,12 +51,12 @@ internal fun PlayerQueue(
     }
     val title = if (season) "选集" else "播放队列"
     Column(modifier) {
-        Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp),
+        Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 10.dp, top = 4.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
             Text("${current + 1} / ${queue.size}", style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
-            AliStageIconButton(Icons.Filled.Close, "关闭$title", onClose)
+            AliStageIconButton(Icons.Filled.Close, "关闭$title", onClose, Modifier.size(52.dp), emphasized = true, iconSize = 22.dp)
         }
         LazyColumn(Modifier.weight(1f).smoothWheelScroll(list, LocalWheelSpeed.current), state = list) {
             itemsIndexed(queue) { index, item ->
