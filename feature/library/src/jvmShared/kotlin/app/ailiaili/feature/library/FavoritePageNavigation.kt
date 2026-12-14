@@ -1,9 +1,16 @@
 package app.ailiaili.feature.library
 
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -23,29 +30,77 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.unit.dp
+import app.ailiaili.core.designsystem.AliMaterial
 import app.ailiaili.core.designsystem.AliStageDialog
 import app.ailiaili.core.designsystem.AliStageIconButton
+import app.ailiaili.core.designsystem.aliControlFeedback
+import app.ailiaili.core.designsystem.aliMaterial
 
 @Composable
 internal fun FavoritePageNavigation(page: Int, total: Int, hasNext: Boolean, enabled: Boolean, onPage: (Int) -> Unit) {
     var jump by remember { mutableStateOf(false) }
     val label = if (total > 0) "$page / $total" else "第 $page 页"
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-        AliStageIconButton(Icons.AutoMirrored.Filled.KeyboardArrowLeft, "上一页", { onPage(page - 1) }, enabled = enabled && page > 1)
-        if (total > 1) TextButton(onClick = { jump = true }, enabled = enabled,
-            modifier = Modifier.semantics { contentDescription = "第 $page 页，共 $total 页，跳至指定页" }) {
-            Text(label)
-            Icon(Icons.Filled.ExpandMore, null)
-        } else Text(label, style = MaterialTheme.typography.labelLarge)
-        AliStageIconButton(Icons.AutoMirrored.Filled.KeyboardArrowRight, "下一页", { onPage(page + 1) }, enabled = enabled && hasNext)
+    val interaction = remember { MutableInteractionSource() }
+    Box(Modifier.fillMaxWidth().padding(vertical = 10.dp), contentAlignment = Alignment.Center) {
+        Row(
+            Modifier.aliMaterial(AliMaterial.Floating, CircleShape).padding(horizontal = 3.dp, vertical = 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            AliStageIconButton(Icons.AutoMirrored.Filled.KeyboardArrowLeft, "上一页", { onPage(page - 1) }, enabled = enabled && page > 1)
+            if (total > 1) {
+                Row(
+                    Modifier
+                        .heightIn(min = 38.dp)
+                        .clip(CircleShape)
+                        .aliControlFeedback(interaction)
+                        .clickable(
+                            interactionSource = interaction,
+                            indication = null,
+                            enabled = enabled,
+                            role = Role.Button,
+                            onClick = { jump = true },
+                        )
+                        .semantics { contentDescription = "第 $page 页，共 $total 页，跳至指定页" }
+                        .padding(horizontal = 14.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Text(
+                        label,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        style = MaterialTheme.typography.labelLarge,
+                        maxLines = 1,
+                    )
+                    Icon(
+                        Icons.Filled.ExpandMore,
+                        null,
+                        Modifier.size(18.dp),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            } else {
+                Text(
+                    label,
+                    modifier = Modifier.padding(horizontal = 14.dp),
+                    color = MaterialTheme.colorScheme.onSurface,
+                    style = MaterialTheme.typography.labelLarge,
+                    maxLines = 1,
+                )
+            }
+            AliStageIconButton(Icons.AutoMirrored.Filled.KeyboardArrowRight, "下一页", { onPage(page + 1) }, enabled = enabled && hasNext)
+        }
     }
     if (!jump) return
     var input by remember(page) {

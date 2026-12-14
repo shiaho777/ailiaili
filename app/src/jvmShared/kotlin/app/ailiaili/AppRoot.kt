@@ -145,12 +145,14 @@ import app.ailiaili.feature.search.SearchEntry
 import app.ailiaili.feature.library.CacheRoute
 import app.ailiaili.feature.library.FavVideosRoute
 import app.ailiaili.feature.library.FavoritesRoute
+import app.ailiaili.feature.library.rememberOpenFavoriteFolder
 import app.ailiaili.feature.library.HistoryRoute
 import app.ailiaili.feature.library.WatchLaterRoute
 import app.ailiaili.feature.login.LoginRoute
 import app.ailiaili.feature.messages.ChatRoute
 import app.ailiaili.feature.messages.MessagesRoute
 import app.ailiaili.feature.mine.MineRoute
+import app.ailiaili.feature.player.NewDownloadDialog
 import app.ailiaili.feature.player.PlayedVideo
 import app.ailiaili.feature.player.PlayerHistoryButtons
 import app.ailiaili.feature.player.PlayerHistoryControls
@@ -1054,13 +1056,13 @@ private fun Route(
             onPost = { onPush(Dest.DynamicPost(it.id)) },
         )
         Dest.Mine -> MineRoute(
+            onResume = { openVideoAt(it.video, it.positionMs, it.episodeId) },
+            onLocal = { onPush(Dest.Local(it.bvid, it.cid)) },
+            onDownloads = { onPush(Dest.Downloads) },
+            onHome = { onChannel(Dest.Home) },
             onLogin = { onPush(Dest.Login) },
-            onHistory = { onPush(Dest.History) },
-            onFavorites = { onPush(Dest.Favorites) },
-            onWatchLater = { onPush(Dest.WatchLater) },
-            onCache = { onPush(Dest.Cache) },
             onSpace = { onPush(Dest.Space(it)) },
-            onOpenFolder = { onPush(Dest.FavList(it.id, it.title)) },
+            onOpenFolder = rememberOpenFavoriteFolder { onChannel(Dest.Favorites) },
             onOpenDynamic = onOpenDynamic,
             onRelations = { mid, followers -> onPush(Dest.Relations(mid, followers)) },
             onFollowedSeasons = { onPush(Dest.FollowedSeasons) },
@@ -1145,18 +1147,25 @@ private fun Route(
             onBack = onPop,
             onSpace = { onPush(Dest.Space(it)) },
         )
-        Dest.History -> HistoryRoute(onPop, ::openVideo, ::openAuthor, onLogin = { onPush(Dest.Login) })
-        Dest.Favorites -> FavoritesRoute(onPop, onLogin = { onPush(Dest.Login) }) { onPush(Dest.FavList(it.id, it.title)) }
+        Dest.History -> HistoryRoute(
+            onPop, { item, position -> openVideoAt(item, position ?: savedStart(item)) },
+            visible = contentVisible, onAuthor = ::openAuthor, onLogin = { onPush(Dest.Login) },
+            onMoment = { openVideoAt(it.video, it.positionMs, it.episodeId) },
+        )
+        Dest.Favorites -> FavoritesRoute(
+            onPop, ::openVideo, ::openAuthor, onLogin = { onPush(Dest.Login) },
+            onPlayAll = { openPlayAll(it, stopAfterQueue = true) }, visible = contentVisible,
+        )
         is Dest.FavList -> FavVideosRoute(
             dest.id, dest.title, onPop, ::openVideo, ::openAuthor,
             onLogin = { onPush(Dest.Login) },
-            onPlayAll = ::openPlayAll,
+            onPlayAll = ::openPlayAll, visible = contentVisible,
         )
         Dest.WatchLater -> WatchLaterRoute(
-            onPop, ::openVideo, ::openAuthor,
+            onPop, { openVideoAt(it, it.watchLaterStartMs()) }, ::openAuthor,
             visible = contentVisible,
             onLogin = { onPush(Dest.Login) },
-            onPlayAll = ::openPlayAll,
+            onPlayAll = { openPlayAll(it, stopAfterQueue = true, planned = true) },
         )
         Dest.Messages -> MessagesRoute(
             counts = counts,
@@ -1168,8 +1177,15 @@ private fun Route(
             onLogin = { onPush(Dest.Login) },
         )
         is Dest.Chat -> ChatRoute(dest.talkerId, dest.name, onPop, visible = contentVisible, onOpenLink = ::openLink)
-        Dest.Cache -> CacheRoute(onPop) { onPush(Dest.Local(it.bvid, it.cid)) }
-        Dest.Downloads -> CacheRoute(onPop, openQueue = true) { onPush(Dest.Local(it.bvid, it.cid)) }
+        Dest.Cache, Dest.Downloads -> CacheRoute(
+            onPop, openQueue = dest == Dest.Downloads, visible = contentVisible,
+            addDialog = { seed, dismiss, queued -> NewDownloadDialog(seed, dismiss, queued) },
+            onPlaylist = { entries ->
+                entries.firstOrNull()?.let { first ->
+                    onPush(Dest.Local(first.bvid, first.cid, entries.map { it.key }))
+                }
+            },
+        ) { onPush(Dest.Local(it.bvid, it.cid)) }
         Dest.Login -> LoginRoute(onBack = onPop, onSuccess = onPop)
         is Dest.Play -> PlayerRoute(
             bvid = dest.bvid,
