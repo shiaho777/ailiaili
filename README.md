@@ -10,9 +10,9 @@
 
 | Platform | Runtime and installation |
 | --- | --- |
-| Android | Android 8.0 (API 26) or later. Uses Media3. A debug APK is available from CI. |
+| Android | Android 8.0 (API 26) or later. Uses Media3. Download the signed APK from GitHub Releases. |
 | Windows | Build an MSI on Windows. |
-| macOS | Build a DMG on macOS. |
+| macOS | Download the Apple silicon DMG or build on your Mac. |
 | Linux | Build a DEB on Linux. |
 
 Desktop builds use LibVLC. Install VLC for the same architecture as the app.
@@ -107,14 +107,14 @@ If the playback clock advances while the picture stays frozen, the desktop playe
 
 </details>
 
-See the [release notes draft](static/doc/release-notes.md) for changes still in development.
-
 ## Download
 
-There are currently no release installers on [GitHub Releases](https://github.com/shiaho777/ailiaili/releases).
+[Get the latest release](https://github.com/shiaho777/ailiaili/releases/latest) · [Release notes](static/doc/release-notes.md)
 
-- **Android preview.** Sign in to GitHub, open a recent successful run for `main` in [GitHub Actions](https://github.com/shiaho777/ailiaili/actions/workflows/ci.yml?query=branch%3Amain), and download `android-debug-apk` under **Artifacts**. After extracting the archive, find the APK in the Android build’s `debug` folder. The archive root includes `SHA256SUMS`. A CI preview may be older than this checkout. CI keeps artifacts for 14 days. This build uses a debug signing key.
-- **Desktop or expired artifacts.** Build from source using the commands below. Package desktop installers on the target operating system.
+- **Android 8.0 and later.** Download the release APK. CI previews use a different signing key. If you have a preview installed, export your settings and save any local data you need before uninstalling it. Uninstalling removes app data, including offline videos. Subsequent releases signed with the same key can update in place.
+- **macOS on Apple silicon.** Install the matching version of VLC, open the DMG and drag ailiaili into Applications. This build has no Apple Developer ID signature or notarization. macOS may block it on first launch.
+- **Check your download.** Compare the file’s SHA-256 digest with the entry in `SHA256SUMS` on the release page.
+- **Other desktop platforms.** Build on the target operating system using the instructions below.
 
 ## Build from source
 

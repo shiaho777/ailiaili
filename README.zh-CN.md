@@ -10,9 +10,9 @@
 
 | 平台 | 运行条件与安装方式 |
 | --- | --- |
-| Android | Android 8.0（API 26）及以上，使用 Media3。可从 CI 下载调试 APK。 |
+| Android | Android 8.0（API 26）及以上，使用 Media3。可从 GitHub Releases 下载正式签名的 APK。 |
 | Windows | 在 Windows 上构建 MSI。 |
-| macOS | 在 macOS 上构建 DMG。 |
+| macOS | Apple 芯片机型可下载 DMG，也可在本机构建。 |
 | Linux | 在 Linux 上构建 DEB。 |
 
 桌面端使用 LibVLC，需安装与应用架构一致的 VLC。
@@ -106,14 +106,14 @@
 
 </details>
 
-开发中的变更见[发行说明草稿](static/doc/release-notes.md)。
-
 ## 下载
 
-[GitHub Releases](https://github.com/shiaho777/ailiaili/releases) 目前还没有发布安装包。
+[下载最新版本](https://github.com/shiaho777/ailiaili/releases/latest) · [发行说明](static/doc/release-notes.md)
 
-- **Android 预览版。** 登录 GitHub，在 [GitHub Actions](https://github.com/shiaho777/ailiaili/actions/workflows/ci.yml?query=branch%3Amain) 里打开近期运行成功的 `main` 构建，在 **Artifacts** 下载 `android-debug-apk`。解压后可在 Android 构建的 `debug` 子目录找到 APK，压缩包根目录有 `SHA256SUMS`。CI 预览的版本可能早于当前源码。CI 产物保留 14 天，APK 使用调试签名。
-- **桌面端或 CI 产物已过期。** 可按下文从源码构建。桌面安装包需在对应系统上打包。
+- **Android 8.0 及以上。** 下载正式签名的 APK。CI 预览版使用不同的签名。如果已安装预览版，请先导出设置、备份所需的本地数据，再卸载预览版。卸载会清除应用数据，包括离线视频。后续使用同一正式签名的版本可覆盖更新。
+- **Apple 芯片 Mac。** 安装对应架构的 VLC，打开 DMG，将 ailiaili 拖入「应用程序」。此版本未经 Apple 开发者 ID 签名和公证，macOS 可能会阻止首次启动。
+- **校验下载文件。** 将安装包的 SHA-256 与发布页 `SHA256SUMS` 中对应文件的值进行比对。
+- **其他桌面平台。** 在目标操作系统上按下文说明构建。
 
 ## 从源码构建
 
