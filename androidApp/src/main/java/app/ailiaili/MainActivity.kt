@@ -198,7 +198,6 @@ class MainActivity : ComponentActivity(), NotificationPermissionHost {
             val settings by AppGraph.repo.settings.collectAsState()
             BiliTheme(settings.theme, settings.accentHex, settings.accentFollowSystem, settings.fontPath, settings.backgroundTint) {
                 AppRoot(openDownloads = showDownloads, onDownloadsOpened = { showDownloads = false })
-                UpdatePrompt(settings.autoCheckUpdate, settings.skippedVersion)
             }
         }
     }

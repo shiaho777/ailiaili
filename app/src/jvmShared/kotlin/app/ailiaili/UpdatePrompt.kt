@@ -41,7 +41,7 @@ import kotlinx.coroutines.delay
 private const val CURRENT_VERSION = app.ailiaili.core.model.APP_VERSION
 
 @Composable
-fun UpdatePrompt(enabled: Boolean, skippedVersion: String) {
+fun UpdatePrompt(enabled: Boolean, skippedVersion: String, defer: Boolean = false) {
     var note by remember { mutableStateOf<AppRelease?>(null) }
     LaunchedEffect(enabled, skippedVersion) {
         if (!enabled) return@LaunchedEffect
@@ -50,6 +50,7 @@ fun UpdatePrompt(enabled: Boolean, skippedVersion: String) {
             isNewerVersion(it.tag, CURRENT_VERSION) && !it.tag.equals(skippedVersion.removePrefix("v"), ignoreCase = true)
         }
     }
+    if (defer) return
     val message = note ?: return
     var pending by remember(message) { mutableStateOf<String?>(null) }
     pending?.let { url ->

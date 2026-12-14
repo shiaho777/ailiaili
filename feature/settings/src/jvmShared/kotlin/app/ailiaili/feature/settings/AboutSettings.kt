@@ -27,6 +27,7 @@ import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.FontDownload
+import androidx.compose.material.icons.filled.Article
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Refresh
@@ -68,7 +69,7 @@ internal fun AboutSettings(
     updateResult: Result<AppRelease?>?,
     onCheckUpdate: () -> Unit,
     onOpenAuthor: () -> Unit,
-    onOpenDisclaimer: () -> Unit,
+    onOpenGuide: () -> Unit,
     onOpenUrl: (String) -> Unit = ::openUrl,
 ) {
     val clipboard = LocalClipboardManager.current
@@ -113,6 +114,13 @@ internal fun AboutSettings(
                 QuickActions.showToast("版本号已复制")
             })
         }
+        SettingsDivider()
+        BiliSettingsRow(
+            title = "首次启动说明",
+            supporting = "重读欢迎页和完整使用声明",
+            icon = Icons.Filled.Article,
+            onClick = onOpenGuide,
+        )
     }
 
     SettingsCard("应用更新", Icons.Filled.SystemUpdate) {
@@ -189,12 +197,6 @@ internal fun AboutSettings(
             icon = Icons.Filled.Person,
             tone = MetricTone.Like,
             onClick = onOpenAuthor,
-        )
-        BiliSettingsRow(
-            title = "非官方声明",
-            icon = Icons.Filled.Info,
-            tone = MetricTone.Coin,
-            onClick = onOpenDisclaimer,
         )
     }
     report?.let { detail ->
