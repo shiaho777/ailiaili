@@ -328,10 +328,20 @@ data class VideoItem(
     /** 关注直播看板的原始直播状态：0 未开播 1 直播中 2 轮播；-1 未知。 */
     val liveStatus: Int = -1,
     val historyProgressSec: Int? = null,
+    val watchLaterAddedAt: Long = 0,
+    val replyCount: Long? = null,
 ) {
     val isLive: Boolean get() = roomId > 0
     val stableKey: String get() = if (isLive) "live-$roomId" else if (bvid.isNotEmpty()) bvid else "aid-$aid"
 }
+
+fun VideoItem.watchLaterStartMs(): Long {
+    val seconds = historyProgressSec ?: return 0L
+    if (cid <= 0 || seconds <= 0 || durationSec > 0 && seconds >= durationSec) return 0L
+    return seconds * 1000L
+}
+
+const val QUEUE_COUNTDOWN_SECONDS = 5
 
 data class WatchLaterMembership(val accountKey: String? = null, val aids: Set<Long> = emptySet())
 
@@ -399,6 +409,7 @@ data class VideoDetail(
     /** 当前登录用户是否已经给这个稿件投过币。详情接口顶层 coin==1。 */
     val coined: Boolean = false,
     val replyCount: Long = 0,
+    val hasFullStats: Boolean = true,
 )
 
 data class Quality(val qn: Int, val label: String)
@@ -569,6 +580,8 @@ data class CommentEmote(
     val size: Int = 1,
 )
 
+const val COMMENT_MAX_LENGTH = 1000
+
 data class Comment(
     val rpid: Long,
     val name: String,
@@ -713,6 +726,8 @@ data class FavFolder(
     val isDefault: Boolean get() = title == "默认收藏夹" || title == "默認收藏夾"
 }
 
+data class SharedVideo(val bvid: String, val cover: String)
+
 data class MsgSession(
     val talkerId: Long,
     val name: String,
@@ -720,6 +735,7 @@ data class MsgSession(
     val preview: String,
     val unread: Int,
     val timeText: String,
+    val sharedVideo: SharedVideo? = null,
 )
 
 data class MsgItem(
@@ -732,6 +748,7 @@ data class MsgItem(
     val timestampSec: Long = 0,
     val imageWidth: Int = 0,
     val imageHeight: Int = 0,
+    val sharedVideo: SharedVideo? = null,
 )
 
 data class SponsorSegment(
@@ -819,6 +836,7 @@ data class QueueItem(
     val durationSec: Int = 0,
     /** 番剧集 id；>0 时取流走 PGC 链路。 */
     val epId: Long = 0,
+    val plannedStartMs: Long? = null,
 )
 
 data class BangumiDetail(
@@ -863,12 +881,9 @@ data class DynamicPage(
     val hasMore: Boolean,
 )
 
-/** 图文动态（opus / 专栏 / 旧版绘画）。 */
 data class DynamicPost(
     val id: String,
-    /** 评论区 oid：opus 用 id，专栏用 cv 号，旧绘画用 rid。 */
     val oid: Long,
-    /** 评论区类型：11 图文 / 12 专栏 / 2 相簿。 */
     val commentType: Int,
     val title: String,
     val text: String,
@@ -877,9 +892,11 @@ data class DynamicPost(
     val commentCount: Long = 0,
     val forwardCount: Long = 0,
     val liked: Boolean = false,
-)
+    val commentsClosed: Boolean = false,
+) {
+    val canComment: Boolean get() = !commentsClosed && oid > 0 && commentType > 0
+}
 
-/** 综合动态条目：视频投稿或图文，二选一。 */
 data class DynamicEntry(
     val id: String,
     val authorName: String,
@@ -950,6 +967,8 @@ data class Partition(val name: String, val tid: Int, val tint: Long = 0xFFFB7299
 
 enum class ThemeMode { System, Light, Dark }
 
+enum class BackgroundTint { Soft, Standard, Rich }
+
 enum class CdnMode { Auto, Manual, Server }
 
 data class CdnLine(val id: String, val name: String, val host: String) {
@@ -969,9 +988,6 @@ data class CdnLine(val id: String, val name: String, val host: String) {
         fun byId(id: String): CdnLine? = all.firstOrNull { it.id == id }
     }
 }
-
-/** 壳层导航。Auto 按窗口宽高在底栏和侧栏之间切换。 */
-enum class ShellLayout { Auto, Bottom, Rail }
 
 enum class StartupPage(val label: String) {
     Home("首页"), Regions("分区"), Dynamic("动态"), Mine("我的");
@@ -1002,16 +1018,16 @@ enum class HoldPlaybackSpeed(val factor: Float) {
 
 data class AppSettings(
     val theme: ThemeMode = ThemeMode.System,
-    val shellLayout: ShellLayout = ShellLayout.Auto,
     val startupPage: StartupPage = StartupPage.Home,
     val favoriteGrid: Boolean = true,
+    val compactHomeGrid: Boolean = false,
     val recommendSource: RecommendSource = RecommendSource.Web,
     val danmakuEnabled: Boolean = true,
     val danmakuAreaPercent: Int = 25,
     val danmakuSmartFilter: Boolean = true,
     val danmakuColorful: Boolean = true,
     /** 半透明圆角胶囊底衬：亮画面上也能看清白字。 */
-    val danmakuPillBackground: Boolean = true,
+    val danmakuPillBackground: Boolean = false,
     val danmakuBlockKeywords: String = "",
     /** 类型过滤。四个都开等于不过滤。关掉某一类才把它从画面去掉。 */
     val danmakuFilterScroll: Boolean = true,
@@ -1066,12 +1082,12 @@ data class AppSettings(
     val bufferAuto: Boolean = true,
     /** 手动缓冲值（毫秒）。自动档下只作为兜底参考。 */
     val networkCachingMs: Int = NETWORK_CACHING_DEFAULT_MS,
-    /** 空字符串表示默认的 B 站粉。跟随系统时忽略。 */
     val accentHex: String = "",
+    val backgroundTint: BackgroundTint = BackgroundTint.Standard,
+    val customAccentHex: String = "",
     /** 自定义界面字体文件路径（应用字体目录内）。空 = 默认字体。 */
     val fontPath: String = "",
     val accentFollowSystem: Boolean = false,
-    val reduceMotion: Boolean = false,
     val autoCheckUpdate: Boolean = true,
     /** 用户点过「跳过此版本」的 tag。自动检查对这个版本不再弹。 */
     val skippedVersion: String = "",

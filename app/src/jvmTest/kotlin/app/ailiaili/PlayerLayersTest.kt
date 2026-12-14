@@ -10,6 +10,14 @@ import kotlin.test.assertTrue
 
 class PlayerLayersTest {
     @Test
+    fun plannedQueueStopsAfterNavigationRestore() {
+        val saved = SavedStateHandle()
+        val plan = Dest.Play("BV1", queue = listOf(app.ailiaili.core.model.QueueItem("BV1")), stopAfterQueue = true)
+        ShellViewModel(saved).push(plan)
+        assertEquals(plan, ShellViewModel(saved).current)
+    }
+
+    @Test
     fun feedHandoffPositionSurvivesNavigationRestore() {
         val saved = SavedStateHandle()
         val destination = Dest.Play(bvid = "BV1", cid = 42, startAtMs = 18_350L)
@@ -91,15 +99,19 @@ class PlayerLayersTest {
     }
 
     @Test
-    fun railFollowsBaseNotPlayer() {
+    fun axisFollowsBaseNotPlayer() {
         val (base, overlay) = playerLayers(listOf(Dest.Dynamic, Dest.Play(bvid = "BV1")))
         assertEquals(Dest.Dynamic, base)
         assertNotNull(overlay)
-        assertEquals(2, railSelection(base))
-        assertEquals(0, railSelection(Dest.Regions))
-        assertEquals(1, railSelection(Dest.Home))
-        assertEquals(3, railSelection(Dest.Mine))
-        assertEquals(4, railSelection(Dest.Settings))
+        assertEquals(2, axisSelection(base))
+        assertEquals(0, axisSelection(Dest.Home))
+        assertEquals(1, axisSelection(Dest.Regions))
+        assertEquals(3, axisSelection(Dest.Messages))
+        assertTrue(Dest.Favorites.showsShellChrome())
+        assertEquals(7, axisSelection(Dest.Favorites))
+        assertEquals(8, axisSelection(Dest.Mine))
+        assertEquals(9, axisSelection(Dest.Settings))
+        assertEquals(0, axisSelection(Dest.Space(1)))
     }
 
     @Test

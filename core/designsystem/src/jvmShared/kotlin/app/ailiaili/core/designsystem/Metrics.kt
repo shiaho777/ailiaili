@@ -1,7 +1,6 @@
 package app.ailiaili.core.designsystem
 
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -13,10 +12,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -31,7 +29,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 
 /**
  * 数据展示的统一语言。
@@ -76,55 +73,51 @@ fun MetricChip(
     onClick: (() -> Unit)? = null,
 ) {
     val compact = size == MetricChipSize.Compact
-    val interaction = if (onClick != null) remember { MutableInteractionSource() } else null
-    val clickable = if (onClick == null || interaction == null) {
+    val colors = MaterialTheme.colorScheme
+    val interaction = remember { MutableInteractionSource() }
+    val clickable = if (onClick == null) {
         Modifier
     } else {
         Modifier
+            .clip(CircleShape)
+            .background(colors.surfaceContainer)
+            .aliControlFeedback(interaction)
             .clickable(
                 interactionSource = interaction,
-                indication = LocalIndication.current,
+                indication = null,
                 role = Role.Button,
                 onClick = onClick,
             )
             .biliPressScale(interaction)
     }
-    Surface(
-        modifier = modifier.then(clickable),
-        shape = RoundedCornerShape(50),
-        color = if (onClick == null) Color.Transparent else MaterialTheme.colorScheme.surface,
-        contentColor = MaterialTheme.colorScheme.onSurface,
-        border = if (onClick == null) null else BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+    Row(
+        modifier = modifier.then(clickable).padding(
+            horizontal = if (onClick == null) 1.dp else if (compact) 9.dp else 11.dp,
+            vertical = if (compact) 4.dp else 6.dp,
+        ),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(if (compact) 4.dp else 5.dp),
     ) {
-        Row(
-            Modifier.padding(
-                horizontal = if (onClick == null) 1.dp else if (compact) 8.dp else 10.dp,
-                vertical = if (compact) 4.dp else 6.dp,
-            ),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(if (compact) 4.dp else 5.dp),
-        ) {
-            Icon(
-                imageVector = spec.icon,
-                contentDescription = null,
-                modifier = Modifier.size(if (compact) 12.dp else 14.dp),
-                tint = metricToneColor(spec.tone),
-            )
+        Icon(
+            imageVector = spec.icon,
+            contentDescription = null,
+            modifier = Modifier.size(if (compact) 12.dp else 14.dp),
+            tint = metricToneColor(spec.tone),
+        )
+        Text(
+            text = spec.value,
+            color = colors.onSurface,
+            style = if (compact) MaterialTheme.typography.labelSmall else MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+        )
+        if (spec.label.isNotBlank()) {
             Text(
-                text = spec.value,
-                color = MaterialTheme.colorScheme.onSurface,
-                fontSize = if (compact) 11.sp else 12.sp,
-                fontWeight = FontWeight.SemiBold,
+                text = spec.label,
+                color = colors.onSurfaceVariant,
+                style = MaterialTheme.typography.labelSmall,
                 maxLines = 1,
             )
-            if (spec.label.isNotBlank()) {
-                Text(
-                    text = spec.label,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontSize = if (compact) 10.sp else 11.sp,
-                    maxLines = 1,
-                )
-            }
         }
     }
 }
@@ -159,37 +152,35 @@ fun MetricStat(
     modifier: Modifier = Modifier,
     onClick: (() -> Unit)? = null,
 ) {
-    val interaction = if (onClick != null) remember { MutableInteractionSource() } else null
-    val clickable = if (onClick == null || interaction == null) {
+    val interaction = remember { MutableInteractionSource() }
+    val clickable = if (onClick == null) {
         Modifier
     } else {
         Modifier
+            .clip(MaterialTheme.shapes.small)
+            .aliControlFeedback(interaction)
             .clickable(
                 interactionSource = interaction,
-                indication = LocalIndication.current,
+                indication = null,
                 role = Role.Button,
                 onClick = onClick,
             )
             .biliPressScale(interaction)
     }
     Column(
-        modifier = modifier
-            .clip(RoundedCornerShape(12.dp))
-            .then(clickable)
-            .padding(vertical = 4.dp),
+        modifier = modifier.then(clickable).padding(vertical = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Text(
             text = value,
             color = MaterialTheme.colorScheme.onSurface,
-            fontSize = 18.sp,
-            fontWeight = FontWeight.SemiBold,
+            style = MaterialTheme.typography.titleLarge,
         )
         Text(
             text = label,
             modifier = Modifier.padding(top = 3.dp),
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            fontSize = 13.sp,
+            style = MaterialTheme.typography.bodySmall,
         )
     }
 }
@@ -225,7 +216,7 @@ fun MetaRow(
                 Text(
                     text = item.text,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontSize = 11.sp,
+                    style = MaterialTheme.typography.labelSmall,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -250,8 +241,7 @@ fun BiliSectionHeader(
             text = title,
             modifier = Modifier.weight(1f),
             color = MaterialTheme.colorScheme.onSurface,
-            fontSize = 16.sp,
-            fontWeight = FontWeight.SemiBold,
+            style = MaterialTheme.typography.titleMedium,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
@@ -260,10 +250,11 @@ fun BiliSectionHeader(
             Text(
                 text = action,
                 modifier = Modifier
-                    .clip(RoundedCornerShape(8.dp))
+                    .clip(MaterialTheme.shapes.extraSmall)
+                    .aliControlFeedback(interaction)
                     .clickable(
                         interactionSource = interaction,
-                        indication = LocalIndication.current,
+                        indication = null,
                         role = Role.Button,
                     ) {
                         haptic.performHapticFeedback(HapticFeedbackType.Confirm)
@@ -271,9 +262,8 @@ fun BiliSectionHeader(
                     }
                     .biliPressScale(interaction)
                     .padding(horizontal = 10.dp, vertical = 8.dp),
-                color = MaterialTheme.colorScheme.primary,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.labelLarge,
                 maxLines = 1,
             )
         }

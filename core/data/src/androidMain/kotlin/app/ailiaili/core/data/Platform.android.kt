@@ -19,6 +19,7 @@ object AndroidHost {
     var imagePicker: (suspend () -> PickedImage?)? = null
     /** 系统文件选择器选字体文件；由 MainActivity 安装。 */
     var fontPicker: (suspend () -> PickedImage?)? = null
+    var backupPicker: (suspend () -> Uri?)? = null
     /** SAF 目录选择（下载导出目录）；由 MainActivity 安装，返回 tree Uri 字符串。 */
     var directoryPicker: (suspend () -> String?)? = null
     /** 画中画模式标记；由 MainActivity 的模式回调维护。 */
@@ -147,9 +148,12 @@ actual suspend fun saveTextFile(suggestedName: String, text: String): String? {
 }
 
 actual suspend fun readTextFile(): String? {
-    val file = File(appStorageDir().absolutePath, SETTINGS_BACKUP_NAME)
-    if (!file.isFile) return null
-    return runCatching { file.readText() }.getOrNull()
+    val uri = AndroidHost.backupPicker?.invoke() ?: return null
+    return kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        runCatching {
+            AndroidHost.context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
+        }.getOrNull()
+    }
 }
 
 actual fun saveImageBytes(bytes: ByteArray, displayName: String): String {

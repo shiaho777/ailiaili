@@ -83,6 +83,17 @@ class DownloadQueue internal constructor(
         added.size
     }
 
+    fun prioritize(key: String): Boolean = synchronized(gate) {
+        val rows = queue.value
+        val first = rows.indexOfFirst { it.phase == DownloadPhase.Queued }
+        val index = rows.indexOfFirst { it.request.key == key && it.phase == DownloadPhase.Queued }
+        if (first < 0 || index <= first) return false
+        val ordered = rows.toMutableList()
+        ordered.add(first, ordered.removeAt(index))
+        publish(ordered)
+        true
+    }
+
     fun pause(key: String): Unit = synchronized(gate) {
         val row = queue.value.firstOrNull { it.request.key == key } ?: return
         if (waitingKey == key) waitingKey = null

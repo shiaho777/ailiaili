@@ -6,6 +6,7 @@ import app.ailiaili.core.model.AudioQuality
 import app.ailiaili.core.model.BangumiDetail
 import app.ailiaili.core.model.BangumiItem
 import app.ailiaili.core.model.BlockedUp
+import app.ailiaili.core.model.COMMENT_MAX_LENGTH
 import app.ailiaili.core.model.Comment
 import app.ailiaili.core.model.CommentPage
 import app.ailiaili.core.model.ContentKind
@@ -21,6 +22,11 @@ import app.ailiaili.core.model.ItemPage
 import app.ailiaili.core.model.LivePlayInfo
 import app.ailiaili.core.model.LiveQuality
 import app.ailiaili.core.model.LiveRoomInfo
+import app.ailiaili.core.model.InteractionNotice
+import app.ailiaili.core.model.MessageCounts
+import app.ailiaili.core.model.MessageCursor
+import app.ailiaili.core.model.MessagePage
+import app.ailiaili.core.model.NoticeKind
 import app.ailiaili.core.model.MsgItem
 import app.ailiaili.core.model.MsgSession
 import app.ailiaili.core.model.PlayInfo
@@ -415,14 +421,16 @@ class BiliClient(
         expandShortLink(link, http::redirectLocation)
     }
 
-    suspend fun hotSearch(): Result<List<String>> = api {
-        val data = get(
+    suspend fun hotSearch(fresh: Boolean = false): Result<List<String>> = api {
+        val response = get(
             "https://api.bilibili.com/x/web-interface/search/square",
             mapOf("limit" to "10"),
             cacheTtlMs = 5 * 60_000,
-        ).data
-        val list = data?.obj("trending")?.arr("list")?.objects().orEmpty()
-        list.map { it.str("keyword") }.filter { it.isNotBlank() }
+            fresh = fresh,
+        )
+        if (response.code != 0) error(response.message ?: "热搜加载失败")
+        val list = response.data?.obj("trending")?.arr("list")?.objects() ?: error("热搜暂不可用")
+        list.map { it.str("keyword").trim() }.filter { it.isNotBlank() }.distinctBy { it.lowercase() }
     }
 
     suspend fun video(bvid: String): Result<VideoDetail> = api {
@@ -717,6 +725,8 @@ class BiliClient(
             transportRetry = false,
         )
         val data = resp.data
+        if (resp.code == -404) error("未找到评论区，请刷新内容后重试")
+        if (resp.code == 12002) error("评论区已关闭")
         if (resp.code != 0 || data == null) error(friendly(resp.code, resp.message ?: "评论加载失败"))
         parseCommentPage(data, cursor)
     }
@@ -756,10 +766,11 @@ class BiliClient(
                 val text = message.trim()
                 if (aid <= 0) error("没拿到稿件号，暂时不能评论")
                 if (text.isEmpty()) error("评论内容不能为空")
+                if (text.length > COMMENT_MAX_LENGTH) error("评论超过 ${COMMENT_MAX_LENGTH} 字，缩短后再发送")
                 val form = mutableMapOf(
                     "oid" to aid.toString(),
                     "type" to type.toString(),
-                    "message" to text.take(1000),
+                    "message" to text,
                     "plat" to "1",
                     "ordering" to "heat",
                 )
@@ -889,8 +900,12 @@ class BiliClient(
         )
         if (resp.code == -101) error("请先登录后查看动态")
         val data = resp.data ?: error(resp.message ?: "动态加载失败")
+        parseDynamicFeed(data)
+    }
+
+    private fun parseDynamicFeed(data: JSONObject): app.ailiaili.core.model.DynamicFeed {
         val entries = data.arr("items")?.objects().orEmpty().mapNotNull { parseDynamicEntry(it) }
-        app.ailiaili.core.model.DynamicFeed(
+        return app.ailiaili.core.model.DynamicFeed(
             entries = entries,
             nextOffset = data.str("offset").ifBlank { null },
             hasMore = !data.has("has_more") || data.optBoolean("has_more") || data.int("has_more") == 1,
@@ -1100,7 +1115,11 @@ class BiliClient(
         )
     }
 
-    suspend fun spaceDynamics(mid: Long, offset: String?): Result<SpaceFeed> = api {
+    suspend fun creatorFeed(mid: Long, offset: String?): Result<app.ailiaili.core.model.DynamicFeed> = api {
+        parseDynamicFeed(spaceData(mid, offset))
+    }
+
+    private suspend fun spaceData(mid: Long, offset: String?): JSONObject {
         ensureBuvid()
         val params = mutableMapOf(
             "host_mid" to mid.toString(),
@@ -1116,7 +1135,11 @@ class BiliClient(
             referer = "https://space.bilibili.com/$mid/dynamic",
         )
         if (resp.code != 0 || resp.data == null) error(resp.message ?: "动态加载失败")
-        val data = resp.data!!
+        return resp.data!!
+    }
+
+    suspend fun spaceDynamics(mid: Long, offset: String?): Result<SpaceFeed> = api {
+        val data = spaceData(mid, offset)
         val posts = data.arr("items")?.objects().orEmpty().mapIndexedNotNull { index, item ->
             parseSpacePost(item, mid)?.let { post ->
                 if (post.id.isBlank()) post.copy(id = "post-$index-${post.video?.bvid.orEmpty()}") else post
@@ -1561,7 +1584,12 @@ class BiliClient(
         if (resp.code != 0) error(resp.message ?: "收藏夹加载失败")
         val data = resp.data ?: error("收藏夹加载失败")
         data.arr("list")?.objects().orEmpty().map {
-            FavFolder(it.lng("id"), it.str("title"), it.int("media_count"), it.int("fav_state") == 1)
+            FavFolder(
+                id = it.lng("id"), title = it.str("title"), count = it.int("media_count"),
+                favored = it.int("fav_state") == 1,
+                privateFolder = (it.lng("attr") and 2L) != 0L,
+                cover = app.ailiaili.core.model.normalizeUrl(it.str("cover")),
+            )
         }
     }
 
@@ -1583,6 +1611,13 @@ class BiliClient(
                 if (code !in setOf(0, 11201, 11202)) error(msg ?: "收藏失败 ($code)")
             }
         }
+
+    suspend fun contributedCoins(aid: Long): Result<Int> = api {
+        require(aid > 0)
+        val resp = get("https://api.bilibili.com/x/web-interface/archive/coins", mapOf("aid" to aid.toString()))
+        if (resp.code != 0) error(friendly(resp.code, resp.message ?: "投币记录获取失败"))
+        resp.data?.optInt("multiply", -1)?.takeIf { it in 0..2 } ?: error("投币记录不可用")
+    }
 
     suspend fun hasLiked(aid: Long): Result<Boolean> = api {
         if (aid <= 0) error("缺少稿件号")
@@ -1613,9 +1648,7 @@ class BiliClient(
         if (response.code != 0) error(friendly(response.code, response.message ?: "稍后再看加载失败"))
         val data = response.data ?: error("稍后再看加载失败")
         val rows = data.arr("list")?.objects().orEmpty()
-        val videos = rows.mapNotNull { row ->
-            parseVideo(row)?.copy(historyProgressSec = row.optInt("progress", -2).takeIf { it >= -1 })
-        }.distinctBy { it.stableKey }
+        val videos = rows.mapNotNull(::parseWatchLater).distinctBy { it.stableKey }
         if (session().accountKey != owner) error("账号已切换")
         val aids = rows.mapNotNull { row ->
             val aid = row.lng("aid").takeIf { it > 0 } ?: row.lng("id")
@@ -1665,7 +1698,7 @@ class BiliClient(
         )
     }
 
-    suspend fun messages(): Result<List<MsgSession>> = api {
+    suspend fun messages(cursor: MessageCursor? = null): Result<MessagePage<MsgSession>> = api {
         if (!session().loggedIn) error("私信需要登录")
         ensureBuvid()
         val referer = "https://message.bilibili.com/"
@@ -1677,13 +1710,14 @@ class BiliClient(
                 "size" to "40",
                 "build" to "0",
                 "mobi_app" to "web",
-            ),
+            ) + (cursor?.let { mapOf("end_ts" to it.before.toString()) } ?: emptyMap()),
             referer = referer,
             transportRetry = false,
         ).data ?: error("私信加载失败")
-        val sessions = data.arr("session_list")?.objects().orEmpty().mapNotNull { s ->
+        val rows = data.arr("session_list")?.objects().orEmpty()
+        val sessions = rows.mapNotNull { s ->
             val id = s.lng("talker_id")
-            if (id <= 0) return@mapNotNull null
+            if (id <= 0 || s.int("session_type") > 1) return@mapNotNull null
             val last = s.obj("last_msg")
             val timestamp = last?.lng("timestamp")?.takeIf { it > 0 } ?: s.lng("at_time")
             MsgSession(
@@ -1691,14 +1725,16 @@ class BiliClient(
                 name = "",
                 face = "",
                 preview = previewOf(last),
+                sharedVideo = last?.sharedVideo(),
                 unread = s.int("unread_count"),
                 timeText = clock(timestamp),
             )
         }
-        fillNames(sessions, referer)
+        val oldest = rows.lastOrNull()?.lng("session_ts")
+        MessagePage(fillNames(sessions.distinctBy { it.talkerId }, referer), data.olderMessages(oldest, cursor))
     }
 
-    suspend fun msgHistory(talkerId: Long): Result<List<MsgItem>> = api {
+    suspend fun msgHistory(talkerId: Long, cursor: MessageCursor? = null): Result<MessagePage<MsgItem>> = api {
         if (!session().loggedIn) error("私信需要登录")
         val me = session().dedeUserId?.toLongOrNull() ?: 0L
         val data = get(
@@ -1710,11 +1746,11 @@ class BiliClient(
                 "size" to "30",
                 "build" to "0",
                 "mobi_app" to "web",
-            ),
+            ) + (cursor?.let { mapOf("end_seqno" to it.before.toString()) } ?: emptyMap()),
             referer = "https://message.bilibili.com/",
             transportRetry = false,
         ).data ?: error("消息加载失败")
-        data.arr("messages")?.objects().orEmpty().map { m ->
+        val items = data.arr("messages")?.objects().orEmpty().map { m ->
             val uid = m.lng("sender_uid")
             val type = m.int("msg_type")
             val content = m.str("content")
@@ -1730,8 +1766,10 @@ class BiliClient(
                 imageWidth = image?.optInt("width") ?: 0,
                 imageHeight = image?.optInt("height") ?: 0,
                 seqno = m.lng("msg_seqno"),
+                sharedVideo = m.sharedVideo(),
             )
-        }.sortedBy { it.seqno }
+        }.filter { it.seqno > 0 }.distinctBy { it.seqno }.sortedByDescending { it.seqno }
+        MessagePage(items, data.olderMessages(items.lastOrNull()?.seqno, cursor))
     }
 
     /**
@@ -1773,8 +1811,26 @@ class BiliClient(
         }.distinctBy { it.first }
     }
 
-    suspend fun unreadMessages(): Result<Int> = api {
-        if (!session().loggedIn) return@api 0
+    suspend fun notices(kind: NoticeKind, cursor: MessageCursor?): Result<MessagePage<InteractionNotice>> = api {
+        if (!session().loggedIn) error("请先登录")
+        val params = buildMap {
+            put("platform", "web")
+            put("build", "0")
+            put("mobi_app", "web")
+            if (cursor != null) {
+                put("id", cursor.before.toString())
+                put("${kind.endpoint}_time", cursor.time.toString())
+            }
+        }
+        val data = get(
+            "https://api.bilibili.com/x/msgfeed/${kind.endpoint}", params,
+            referer = "https://message.bilibili.com/", transportRetry = false,
+        ).data ?: error("通知加载失败")
+        data.noticePage(kind, cursor)
+    }
+
+    suspend fun unreadMessages(): Result<MessageCounts> = api {
+        if (!session().loggedIn) return@api MessageCounts()
         coroutineScope {
             val notifications = async {
                 get(
@@ -1790,10 +1846,7 @@ class BiliClient(
                     referer = "https://message.bilibili.com/",
                 ).data
             }
-            val notice = notifications.await()
-            val chat = messages.await()
-            (notice?.let { maxOf(it.int("reply"), it.int("recv_reply")) + it.int("at") + maxOf(it.int("like"), it.int("recv_like")) } ?: 0) +
-                (chat?.let { it.int("follow_unread") + it.int("unfollow_unread") } ?: 0)
+            messageCounts(notifications.await(), messages.await())
         }
     }
 
@@ -2208,6 +2261,7 @@ class BiliClient(
         cacheTtlMs: Long = 0L,
         transportRetry: Boolean = true,
         requestSession: Session = session(),
+        fresh: Boolean = false,
     ): Resp {
         val account = "${requestSession.loggedIn}|${requestSession.dedeUserId.orEmpty()}"
         // 缓存键用原始参数（不含 wts/w_rid 签名时间戳），同参数的两次调用才能命中；
@@ -2228,7 +2282,7 @@ class BiliClient(
         // 未签名请求用标准编码：wbiEnc 会剥掉 !'()*，搜索词里的这些字符不能被改写。
         val enc: (String) -> String = if (sign) ::wbiEnc else ::urlEncode
         val full = if (ps.isEmpty()) url else url + "?" + ps.entries.joinToString("&") { "${it.key}=${enc(it.value)}" }
-        if (cacheKey != null) {
+        if (cacheKey != null && !fresh) {
             readCache.get(cacheKey)?.let { cached ->
                 return parseResp(cached, bodyKey)
             }
@@ -2243,7 +2297,7 @@ class BiliClient(
             wbiAt = 0L
             return get(
                 url, params, sign = true, referer = referer, retry = false, bodyKey = bodyKey,
-                cacheTtlMs = cacheTtlMs, transportRetry = transportRetry, requestSession = requestSession,
+                cacheTtlMs = cacheTtlMs, transportRetry = transportRetry, requestSession = requestSession, fresh = fresh,
             )
         }
         if (cacheKey != null && resp.code == 0 && cacheTtlMs > 0) {

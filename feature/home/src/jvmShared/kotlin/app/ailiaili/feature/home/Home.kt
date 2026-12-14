@@ -46,7 +46,6 @@ import app.ailiaili.core.designsystem.BiliPaginationFooter
 import app.ailiaili.core.designsystem.ContentFilter
 import app.ailiaili.core.designsystem.rememberContentFilterEditor
 import app.ailiaili.core.designsystem.FilterAutoLoad
-import app.ailiaili.core.designsystem.LocalAliReducedMotion
 import app.ailiaili.core.designsystem.LoadBox
 import app.ailiaili.core.designsystem.shellBottomClearance
 import app.ailiaili.core.designsystem.VideoGrid
@@ -87,7 +86,7 @@ fun HomeRoute(
     LaunchedEffect(session.dedeUserId, session.loggedIn) {
         if (!session.loggedIn) return@LaunchedEffect
         while (true) {
-            AppGraph.repo.unreadMessages().onSuccess { unread = it }
+            AppGraph.repo.unreadMessages().onSuccess { unread = it.total }
             kotlinx.coroutines.delay(90_000)
         }
     }
@@ -99,7 +98,6 @@ fun HomeRoute(
         return
     }
 
-    val reducedMotion = LocalAliReducedMotion.current
     val navBottom = shellBottomClearance()
     val removalFeedback = remember(account) { SnackbarHostState() }
     fun dismissResume(playback: ResumePlayback, onRestored: () -> Unit) {
@@ -229,7 +227,7 @@ fun HomeRoute(
                                     icon = Icons.Filled.KeyboardArrowUp,
                                     label = "回到顶部",
                                     modifier = Modifier.align(Alignment.BottomEnd).padding(end = 12.dp, bottom = 16.dp + navBottom),
-                                    onClick = { scope.launch { if (reducedMotion) grid.scrollToItem(0) else grid.animateScrollToItem(0) } },
+                                    onClick = { scope.launch { grid.animateScrollToItem(0) } },
                                 )
                             }
                         }

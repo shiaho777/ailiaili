@@ -1,6 +1,5 @@
 package app.ailiaili.feature.search
 
-import app.ailiaili.core.designsystem.withItemMotion
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -389,7 +388,7 @@ internal fun BangumiGrid(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         items(items, key = { it.seasonId }) { item ->
-            BangumiCard(item, onClick, Modifier.withItemMotion { animateItem() })
+            BangumiCard(item, onClick, Modifier.animateItem())
         }
         if (footer != null) item(span = { GridItemSpan(maxLineSpan) }) { footer() }
     }
@@ -492,7 +491,7 @@ private fun UserSearchList(
             AliStagePanel(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .withItemMotion { animateItem() }
+                    .animateItem()
                     .resultButton { onUser(user) },
                 contentPadding = PaddingValues(12.dp),
             ) {

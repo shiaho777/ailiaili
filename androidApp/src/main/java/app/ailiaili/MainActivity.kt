@@ -3,6 +3,7 @@ package app.ailiaili
 import android.Manifest
 import android.content.Intent
 import android.os.Bundle
+import android.net.Uri
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -101,6 +102,13 @@ class MainActivity : ComponentActivity(), NotificationPermissionHost {
         continuation.resume(picked)
     }
 
+    private var pendingBackup: CancellableContinuation<Uri?>? = null
+    private val pickBackup = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        val continuation = pendingBackup
+        pendingBackup = null
+        continuation?.resume(uri)
+    }
+
     private var pendingDir: CancellableContinuation<String?>? = null
 
     private val pickDirectory = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
@@ -137,6 +145,18 @@ class MainActivity : ComponentActivity(), NotificationPermissionHost {
             }
         }
         AndroidHost.activity = this
+        AndroidHost.backupPicker = {
+            suspendCancellableCoroutine { continuation ->
+                pendingBackup = continuation
+                continuation.invokeOnCancellation { pendingBackup = null }
+                runCatching {
+                    pickBackup.launch(arrayOf("application/json", "text/plain", "application/octet-stream"))
+                }.onFailure {
+                    pendingBackup = null
+                    continuation.resume(null)
+                }
+            }
+        }
         AndroidHost.directoryPicker = {
             suspendCancellableCoroutine { continuation ->
                 pendingDir = continuation
@@ -176,7 +196,7 @@ class MainActivity : ComponentActivity(), NotificationPermissionHost {
         setContent {
             InstallBiliImages()
             val settings by AppGraph.repo.settings.collectAsState()
-            BiliTheme(settings.theme, settings.accentHex, settings.accentFollowSystem, settings.fontPath, settings.reduceMotion) {
+            BiliTheme(settings.theme, settings.accentHex, settings.accentFollowSystem, settings.fontPath, settings.backgroundTint) {
                 AppRoot(openDownloads = showDownloads, onDownloadsOpened = { showDownloads = false })
                 UpdatePrompt(settings.autoCheckUpdate, settings.skippedVersion)
             }
@@ -219,6 +239,9 @@ class MainActivity : ComponentActivity(), NotificationPermissionHost {
         if (AndroidHost.activity === this) AndroidHost.activity = null
         AndroidHost.imagePicker = null
         AndroidHost.fontPicker = null
+        AndroidHost.backupPicker = null
+        pendingBackup?.cancel()
+        pendingBackup = null
         AndroidHost.directoryPicker = null
         pendingNotification?.cancel()
         pendingNotification = null

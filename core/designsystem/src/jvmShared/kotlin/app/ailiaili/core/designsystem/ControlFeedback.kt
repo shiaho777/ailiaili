@@ -1,5 +1,6 @@
 package app.ailiaili.core.designsystem
 
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.interaction.InteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
@@ -34,10 +35,21 @@ fun Modifier.aliControlFeedback(
     val hovered = if (surfaceFeedback) interaction.collectIsHoveredAsState() else null
     val pressed = if (surfaceFeedback) interaction.collectIsPressedAsState() else null
     val ink = MaterialTheme.colorScheme.onSurface
+    val isPressed = pressed?.value == true
+    val press by animateFloatAsState(
+        targetValue = if (isPressed) 1f else 0f,
+        animationSpec = aliSpring(if (isPressed) AliSpring.Snappy else AliSpring.Spatial),
+        label = "ali-press",
+    )
+    val hover by animateFloatAsState(
+        targetValue = if (hovered?.value == true) 1f else 0f,
+        animationSpec = aliSpring(AliSpring.Gentle),
+        label = "ali-hover",
+    )
     return drawWithContent {
         drawContent()
-        if (pressed?.value == true) drawRect(ink.copy(alpha = .09f))
-        else if (hovered?.value == true) drawRect(ink.copy(alpha = .045f))
+        val overlay = press * .10f + hover * .045f * (1f - press)
+        if (overlay > 0f) drawRect(ink.copy(alpha = overlay))
         if (keyboardFocus) {
             val inset = 4.dp.toPx()
             val halfLength = 7.dp.toPx()

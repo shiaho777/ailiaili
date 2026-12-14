@@ -19,13 +19,13 @@ import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 
 object AliColors {
-    val LightAccent = Color(0xFF4D657D)
-    val DarkAccent = Color(0xFFA8C7FA)
-    val Ink = Color(0xFF23272D)
-    val StageInk = Color(0xFFE3E3E3)
-    val StageMedia = Color(0xFF131314)
-    val StagePanel = Color(0xFF303030)
-    val StageMuted = Color(0xFFC7C7C7)
+    val PaleBlue = Color(0xFFE3ECFF)
+    val DeepBlue = Color(0xFF12357F)
+    val Ink = Color(0xFF15161A)
+    val StageInk = Color(0xFFF2F2F4)
+    val StageMedia = Color(0xFF08080A)
+    val StagePanel = Color(0xFF16161A)
+    val StageMuted = Color(0xFFB4B7BF)
 }
 
 enum class AliMaterial { Panel, Inset, Floating, Playback, Accent }
@@ -34,7 +34,7 @@ internal fun ColorScheme.fillFor(material: AliMaterial): Color = when (material)
     AliMaterial.Panel -> surface
     AliMaterial.Inset -> surfaceContainer
     AliMaterial.Floating -> if (background.luminance() < .36f) surfaceContainerHigh else surfaceBright
-    AliMaterial.Playback -> AliColors.StagePanel.copy(alpha = .94f)
+    AliMaterial.Playback -> AliColors.StagePanel
     AliMaterial.Accent -> primaryContainer
 }
 
@@ -45,28 +45,29 @@ fun Modifier.aliMaterial(
     elevated: Boolean = false,
     tinted: Boolean = false,
     opacity: Float = 1f,
+    shadowed: Boolean = true,
 ): Modifier {
     val colors = MaterialTheme.colorScheme
     val dark = colors.background.luminance() < .36f
     val media = material == AliMaterial.Playback
+    val floating = material == AliMaterial.Floating || media
     val base = colors.fillFor(material)
     val edge = when {
-        tinted && media -> aliPlaybackAccent().copy(alpha = .60f)
-        tinted -> colors.outline
-        media -> AliColors.StageInk.copy(alpha = .12f)
-        material == AliMaterial.Floating -> colors.outlineVariant.copy(alpha = .76f)
+        tinted && media -> aliPlaybackAccent().copy(alpha = .55f)
+        tinted -> colors.primary.copy(alpha = .45f)
+        media -> AliColors.StageInk.copy(alpha = .10f)
+        floating -> if (dark) Color.White.copy(alpha = .10f) else colors.outlineVariant.copy(alpha = .55f)
         else -> Color.Transparent
     }
-    val shadow = if (elevated) Modifier.dropShadow(
+    val drop = if (shadowed && (elevated || floating)) Modifier.dropShadow(
         shape = shape,
         shadow = Shadow(
-            radius = 6.dp,
-            offset = DpOffset(0.dp, 2.dp),
-            color = if (dark || media) Color.Black.copy(alpha = .22f) else Color.Black.copy(alpha = .08f),
+            radius = if (floating) 22.dp else 14.dp,
+            offset = DpOffset(0.dp, if (floating) 10.dp else 4.dp),
+            color = Color.Black.copy(alpha = if (dark || media) .42f else .10f),
         ),
     ) else Modifier
-
-    return then(shadow).clip(shape)
+    return then(drop).clip(shape)
         .background(base.copy(alpha = base.alpha * opacity))
         .then(if (edge.alpha > 0f) Modifier.border(if (tinted) 1.5.dp else 1.dp, edge, shape) else Modifier)
 }
@@ -82,7 +83,7 @@ fun aliPlaybackAccent(): Color {
 }
 
 internal fun ColorScheme.playbackAccent(): Color {
-    val accent = if (background.luminance() < .36f) primary else lerp(primary, Color.White, .50f)
+    val accent = if (background.luminance() < .36f) primary else inversePrimary
     return readableAccent(accent, AliColors.StagePanel, dark = true)
 }
 

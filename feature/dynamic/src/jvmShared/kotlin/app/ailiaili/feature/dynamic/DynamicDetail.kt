@@ -16,7 +16,6 @@ import app.ailiaili.core.designsystem.AliStagePanel
 import app.ailiaili.core.designsystem.AliStageTabs
 import app.ailiaili.core.designsystem.BiliAutoPaginationFooter
 import app.ailiaili.core.designsystem.BiliEmptyState
-import app.ailiaili.core.designsystem.LocalAliReducedMotion
 import app.ailiaili.core.designsystem.QuickActions
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -363,12 +362,10 @@ fun DynamicDetailRoute(
                 val listState = rememberLazyListState()
                 val viewport = remember { LayoutBoundsHolder() }
                 val uiScope = rememberCoroutineScope()
-                val reducedMotion = LocalAliReducedMotion.current
                 val commentsIndex = if (entry.video == null) 1 else 2
                 fun showComments() {
                     uiScope.launch {
-                        if (reducedMotion) listState.scrollToItem(commentsIndex)
-                        else listState.animateScrollToItem(commentsIndex)
+                        listState.animateScrollToItem(commentsIndex)
                     }
                 }
                 val openLink: (String, String?) -> Unit = { url, bvid ->

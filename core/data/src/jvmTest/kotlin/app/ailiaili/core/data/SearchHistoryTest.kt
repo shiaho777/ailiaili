@@ -6,6 +6,28 @@ import kotlin.test.assertEquals
 
 class SearchHistoryTest {
     @Test
+    fun batchRemovalRestoresOrderWithoutOverwritingNewerSpelling() {
+        val directory = Files.createTempDirectory("history-undo").toFile()
+        try {
+            val file = AppFile(directory.resolve("history.json").absolutePath)
+            val history = SearchHistory(file)
+            val words = listOf("A", "B", "C", "D")
+            words.reversed().forEach(history::add)
+            val removed = setOf("B", "D")
+            history.removeAll(removed)
+            assertEquals(listOf("A", "C"), SearchHistory(file).apply { load() }.items.value)
+            history.restore(words, removed)
+            assertEquals(words, SearchHistory(file).apply { load() }.items.value)
+            history.removeAll(removed)
+            history.add("b")
+            history.restore(words, removed)
+            assertEquals(listOf("b", "A", "C", "D"), history.items.value)
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
+
+    @Test
     fun removesOnlyTheChosenQueryAndPersistsTheOrder() {
         val directory = Files.createTempDirectory("search-history").toFile()
         try {

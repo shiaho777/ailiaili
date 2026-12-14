@@ -8,14 +8,26 @@ import kotlin.test.assertTrue
 
 class PageHistoryTest {
     @Test
-    fun traversesTabsAndNestedPagesInBothDirections() {
+    fun messagesIsAChannelAndChatReturnsToInbox() {
+        val shell = ShellViewModel(SavedStateHandle())
+        shell.channel(Dest.Messages)
+        assertEquals(listOf<Dest>(Dest.Messages), shell.stack)
+        assertTrue(shell.current.showsShellChrome())
+        shell.push(Dest.Chat(42, "测试"))
+        assertFalse(shell.current.showsShellChrome())
+        shell.pop()
+        assertEquals(Dest.Messages, shell.current)
+    }
+
+    @Test
+    fun traversesChannelsAndNestedPagesInBothDirections() {
         val shell = ShellViewModel(SavedStateHandle())
         val region = Dest.RegionRank(1, "动画")
         val space = Dest.Space(42)
-        shell.tab(Dest.Regions)
+        shell.channel(Dest.Regions)
         shell.push(region)
         shell.push(space)
-        shell.tab(Dest.Dynamic)
+        shell.channel(Dest.Dynamic)
 
         for (expected in listOf(space, region, Dest.Regions, Dest.Home)) {
             assertTrue(shell.movePage(-1))
@@ -31,10 +43,23 @@ class PageHistoryTest {
     }
 
     @Test
+    fun switchingChannelsKeepsThePlayerLayerAlive() {
+        val shell = ShellViewModel(SavedStateHandle())
+        val play = Dest.Play("BV1")
+        shell.push(play)
+        shell.push(Dest.Space(7))
+        shell.channel(Dest.Dynamic)
+
+        assertEquals(Dest.Dynamic, shell.current)
+        assertFalse(playerOnTop(shell.stack))
+        assertEquals(play, playerLayers(shell.stack).second)
+    }
+
+    @Test
     fun inPageBackKeepsForwardUntilOpeningANewPage() {
         val shell = ShellViewModel(SavedStateHandle())
         val post = Dest.DynamicPost("42")
-        shell.tab(Dest.Dynamic)
+        shell.channel(Dest.Dynamic)
         shell.push(post)
         shell.pop()
         assertEquals(Dest.Dynamic, shell.current)

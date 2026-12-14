@@ -5,6 +5,14 @@ import kotlin.test.assertEquals
 
 class VideoDetailDecodeTest {
     @Test
+    fun distinguishesMissingStatisticsFromReportedZeroes() {
+        val data = JSONObject("""{"stat":{"view":0,"like":0,"coin":0,"favorite":0,"reply":0,"danmaku":0,"share":0}}""")
+        assertEquals(true, parseDetail("BVfirst", data).hasFullStats)
+        assertEquals(false, parseDetail("BVfirst", JSONObject("""{"stat":{"view":100}}""")).hasFullStats)
+        assertEquals(false, parseDetail("BVfirst", JSONObject()).hasFullStats)
+    }
+
+    @Test
     fun readsEachCollectionEpisodeCoverFromItsArchive() {
         val data = JSONObject(
             """

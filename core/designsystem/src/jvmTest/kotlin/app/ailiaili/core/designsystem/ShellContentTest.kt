@@ -1,5 +1,9 @@
 package app.ailiaili.core.designsystem
 
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.test.performClick
+import app.ailiaili.core.model.VideoItem
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
@@ -14,6 +18,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
@@ -27,6 +32,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.hasStateDescription
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performTouchInput
@@ -36,24 +43,127 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
-/**
- * 回归：壳层从带侧栏的布局切到无壳层布局时，页面内容（movableContentOf）
- * 必须继续响应 AnimatedContent 的 target 更新。
- *
- * 之前 RailFrame 用 BoxWithConstraints 包住页面，页面移出这个 SubcomposeLayout
- * 后就不再重组：侧边栏消失、页面停在旧内容、点作者名打不开空间页。
- */
+private val testChannels = listOf(
+    AliChannel("首页", Icons.Filled.Home, Icons.Outlined.Home),
+    AliChannel("动态", Icons.Filled.Home, Icons.Outlined.Home),
+)
+
 @OptIn(ExperimentalTestApi::class)
 class ShellContentTest {
     @Test
-    fun tabFadeKeepsTheCanvasOpaque() = runComposeUiTest {
+    fun messagesKeepTheirBadgeAndIndexAcrossNavigationLayouts() = runComposeUiTest {
+        var unread by mutableStateOf(112)
+        var chosen by mutableStateOf(0)
+        var width by mutableStateOf(1080.dp)
+        setContent {
+            MaterialTheme {
+                CompositionLocalProvider(
+                    LocalWindowForm provides WindowForm.from(width, 720.dp),
+                    LocalWindowSize provides DpSize(width, 720.dp),
+                ) {
+                    val channels = testChannels + AliChannel("消息", Icons.Filled.Home, unread = unread)
+                    BiliShell(BiliChrome.Axis, channels, chosen, { chosen = it }, {}) {}
+                }
+            }
+        }
+        onNode(hasStateDescription("112 条未读")).assertExists()
+        onNodeWithText("99+", useUnmergedTree = true).assertExists()
+        onNodeWithText("消息").performClick()
+        runOnIdle { assertEquals(2, chosen) }
+        onNodeWithContentDescription("折叠侧栏").performClick()
+        onNodeWithContentDescription("首页").performClick()
+        onNode(hasStateDescription("112 条未读")).assertExists()
+        onNodeWithContentDescription("消息").performClick()
+        runOnIdle {
+            assertEquals(2, chosen)
+            width = 360.dp
+            unread = 4
+            chosen = 0
+        }
+        onNode(hasStateDescription("4 条未读")).assertExists()
+        onNodeWithContentDescription("消息").performClick()
+        runOnIdle {
+            assertEquals(2, chosen)
+            unread = 0
+        }
+        onNode(hasStateDescription("4 条未读")).assertDoesNotExist()
+        onNodeWithContentDescription("消息").assertExists()
+    }
+
+    @Test
+    fun railReservesSpaceAndKeepsThePlayerAtFullWidth() = runComposeUiTest {
+        var chosen = -1
+        val channels = testChannels + listOf("历史", "收藏夹").map {
+            AliChannel(it, Icons.Filled.Home, group = ChannelGroup.Library, inDock = false)
+        }
+        setContent {
+            MaterialTheme {
+                CompositionLocalProvider(
+                    LocalWindowForm provides WindowForm.from(1080.dp, 720.dp),
+                    LocalWindowSize provides DpSize(1080.dp, 720.dp),
+                ) {
+                    BiliShell(
+                        chrome = BiliChrome.Axis, channels = channels, selected = 0,
+                        onSelect = { chosen = it }, onSearch = {},
+                        overlay = { Box(Modifier.fillMaxSize().testTag("player")) },
+                    ) { Box(Modifier.fillMaxSize().testTag("grid")) }
+                }
+            }
+        }
+        fun left(tag: String) = onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot.left
+        val expanded = left("grid")
+        assertTrue(expanded > left("player"))
+        onNodeWithText("历史").performClick()
+        runOnIdle { assertEquals(2, chosen) }
+        onNodeWithText("收藏夹").performClick()
+        runOnIdle { assertEquals(3, chosen) }
+        onNodeWithContentDescription("折叠侧栏").performClick()
+        waitForIdle()
+        assertTrue(left("grid") < expanded)
+        assertTrue(left("grid") > left("player"))
+        onNodeWithContentDescription("展开侧栏").assertExists()
+    }
+
+    @Test
+    fun compactMenuKeepsOriginalChannelIndices() = runComposeUiTest {
+        var chosen = -1
+        val channels = listOf(
+            testChannels.first(),
+            AliChannel("历史", Icons.Filled.Home, group = ChannelGroup.Library, inDock = false),
+            testChannels.last(),
+        )
+        setContent {
+            MaterialTheme {
+                BiliShell(BiliChrome.Axis, channels, 0, { chosen = it }, {}) {}
+            }
+        }
+        onNodeWithContentDescription("动态").performClick()
+        runOnIdle { assertEquals(2, chosen) }
+        onNodeWithContentDescription("更多").performClick()
+        waitForIdle()
+        onNodeWithText("历史").performClick()
+        runOnIdle { assertEquals(1, chosen) }
+    }
+
+    @Test
+    fun cardMetadataHandlesLiveIncompleteAndCompactItems() {
+        val video = VideoItem(viewCount = 425, danmakuCount = 8)
+        assertEquals("425 播放 · 8 弹幕", videoCardMetadata(video, true))
+        assertEquals("425 播放", videoCardMetadata(video, false))
+        assertEquals("425 人气", videoCardMetadata(video.copy(roomId = 42), true))
+        assertEquals("", videoCardMetadata(video.copy(statsReady = false), true))
+        assertEquals("", videoCardMetadata(VideoItem(), false))
+    }
+
+    @Test
+    fun axisFadeKeepsTheCanvasOpaque() = runComposeUiTest {
         var selected by mutableStateOf(false)
         setContent {
             Box(Modifier.size(100.dp).background(Color.Black).testTag("canvas")) {
                 AnimatedContent(
                     selected,
                     modifier = Modifier.fillMaxSize(),
-                    transitionSpec = { aliScreenTransition(AliNavigationMotion.Tab, reducedMotion = false) },
+                    transitionSpec = { aliScreenTransition(AliNavigationMotion.Axis) },
                 ) { incoming ->
                     Box(Modifier.fillMaxSize().background(if (incoming) Color.White else Color(0xFFF8F8F8)))
                 }
@@ -67,7 +177,7 @@ class ShellContentTest {
     }
 
     @Test
-    fun bottomDockOverlaysTheViewportAndLeavesTheLastItemReachable() = runComposeUiTest {
+    fun axisDockOverlaysTheViewportAndLeavesTheLastItemReachable() = runComposeUiTest {
         val scroll = ScrollState(0)
         var pageClicks = 0
         var dockClicks = 0
@@ -75,13 +185,11 @@ class ShellContentTest {
             MaterialTheme {
                 Box(Modifier.size(300.dp, 420.dp).testTag("shell")) {
                     BiliShell(
-                        chrome = BiliChrome.Bottom,
-                        rail = {},
-                        bottomBar = {
-                            Box(Modifier.testTag("dock")) {
-                                BiliBottomBar(listOf(BiliRailItem("首页", Icons.Filled.Home)), 0, { dockClicks++ })
-                            }
-                        },
+                        chrome = BiliChrome.Axis,
+                        channels = testChannels,
+                        selected = 0,
+                        onSelect = { dockClicks++ },
+                        onSearch = {},
                         content = {
                             Column(
                                 Modifier.fillMaxSize().testTag("page").clickable { pageClicks++ }
@@ -99,12 +207,12 @@ class ShellContentTest {
 
         val shell = onNodeWithTag("shell").fetchSemanticsNode().boundsInRoot
         val page = onNodeWithTag("page").fetchSemanticsNode().boundsInRoot
-        val dock = onNodeWithTag("dock").fetchSemanticsNode().boundsInRoot
+        val dock = onNodeWithContentDescription("动态").fetchSemanticsNode().boundsInRoot
         assertEquals(shell.bottom, page.bottom)
         assertTrue(dock.top < page.bottom)
 
-        onNodeWithTag("page").performTouchInput { click(Offset(2f, height - 8f)) }
-        onNodeWithText("首页").performTouchInput { click() }
+        onNodeWithTag("page").performTouchInput { click(Offset(2f, height / 2f)) }
+        onNodeWithContentDescription("动态").performTouchInput { click() }
         runOnIdle {
             assertEquals(1, pageClicks)
             assertEquals(1, dockClicks)
@@ -114,15 +222,17 @@ class ShellContentTest {
     }
 
     @Test
-    fun pushedPageComposesWhenRailDisappears() = runComposeUiTest {
-        var chrome by mutableStateOf(BiliChrome.Rail)
+    fun pushedPageComposesWhenAxisDisappears() = runComposeUiTest {
+        var chrome by mutableStateOf(BiliChrome.Axis)
         var target by mutableStateOf("home")
         setContent {
             MaterialTheme {
                 BiliShell(
                     chrome = chrome,
-                    rail = { Text("rail") },
-                    bottomBar = { Text("bottom") },
+                    channels = testChannels,
+                    selected = 0,
+                    onSelect = {},
+                    onSearch = {},
                     content = {
                         AnimatedContent(targetState = target) { page ->
                             Text("page:$page")
@@ -132,26 +242,28 @@ class ShellContentTest {
             }
         }
         onNodeWithText("page:home").assertExists()
-        onNodeWithText("rail").assertExists()
+        onNodeWithContentDescription("首页").assertExists()
         runOnUiThread {
             target = "space"
             chrome = BiliChrome.None
         }
         waitForIdle()
         onNodeWithText("page:space").assertExists()
-        onNodeWithText("rail").assertDoesNotExist()
+        onNodeWithContentDescription("首页").assertDoesNotExist()
     }
 
     @Test
-    fun pushedPageComposesAfterRailAlreadyGone() = runComposeUiTest {
-        var chrome by mutableStateOf(BiliChrome.Rail)
+    fun pushedPageComposesAfterAxisAlreadyGone() = runComposeUiTest {
+        var chrome by mutableStateOf(BiliChrome.Axis)
         var target by mutableStateOf("home")
         setContent {
             MaterialTheme {
                 BiliShell(
                     chrome = chrome,
-                    rail = { Text("rail") },
-                    bottomBar = { Text("bottom") },
+                    channels = testChannels,
+                    selected = 0,
+                    onSelect = {},
+                    onSearch = {},
                     content = {
                         AnimatedContent(targetState = target) { page ->
                             Text("page:$page")
@@ -169,44 +281,17 @@ class ShellContentTest {
     }
 
     @Test
-    fun pushedPageComposesFromBottomBar() = runComposeUiTest {
-        var chrome by mutableStateOf(BiliChrome.Bottom)
-        var target by mutableStateOf("home")
-        setContent {
-            MaterialTheme {
-                BiliShell(
-                    chrome = chrome,
-                    rail = { Text("rail") },
-                    bottomBar = { Text("bottom") },
-                    content = {
-                        AnimatedContent(targetState = target) { page ->
-                            Text("page:$page")
-                        }
-                    },
-                )
-            }
-        }
-        onNodeWithText("page:home").assertExists()
-        onNodeWithText("bottom").assertExists()
-        runOnUiThread {
-            target = "space"
-            chrome = BiliChrome.None
-        }
-        waitForIdle()
-        onNodeWithText("page:space").assertExists()
-        onNodeWithText("bottom").assertDoesNotExist()
-    }
-
-    @Test
-    fun overlayKeepsUpdatingAfterRailDisappears() = runComposeUiTest {
-        var chrome by mutableStateOf(BiliChrome.Rail)
+    fun overlayKeepsUpdatingAfterAxisDisappears() = runComposeUiTest {
+        var chrome by mutableStateOf(BiliChrome.Axis)
         var label by mutableStateOf("a")
         setContent {
             MaterialTheme {
                 BiliShell(
                     chrome = chrome,
-                    rail = { Text("rail") },
-                    bottomBar = { Text("bottom") },
+                    channels = testChannels,
+                    selected = 0,
+                    onSelect = {},
+                    onSearch = {},
                     overlay = { Text("overlay:$label") },
                     content = { Text("page") },
                 )
@@ -221,14 +306,16 @@ class ShellContentTest {
     }
 
     @Test
-    fun targetChangeKeepsWorkingWhileRailVisible() = runComposeUiTest {
+    fun targetChangeKeepsWorkingWhileAxisVisible() = runComposeUiTest {
         var target by mutableStateOf("home")
         setContent {
             MaterialTheme {
                 BiliShell(
-                    chrome = BiliChrome.Rail,
-                    rail = { Text("rail") },
-                    bottomBar = { Text("bottom") },
+                    chrome = BiliChrome.Axis,
+                    channels = testChannels,
+                    selected = 0,
+                    onSelect = {},
+                    onSearch = {},
                     content = {
                         AnimatedContent(targetState = target) { page ->
                             Text("page:$page")
@@ -241,6 +328,6 @@ class ShellContentTest {
         runOnUiThread { target = "space" }
         waitForIdle()
         onNodeWithText("page:space").assertExists()
-        onNodeWithText("rail").assertExists()
+        onNodeWithContentDescription("首页").assertExists()
     }
 }

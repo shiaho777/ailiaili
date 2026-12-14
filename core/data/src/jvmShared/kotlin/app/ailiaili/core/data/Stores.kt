@@ -15,10 +15,10 @@ import app.ailiaili.core.model.PlayInfo
 import app.ailiaili.core.model.PlayerScale
 import app.ailiaili.core.model.RecommendSource
 import app.ailiaili.core.model.Session
-import app.ailiaili.core.model.ShellLayout
 import app.ailiaili.core.model.StartupPage
 import app.ailiaili.core.model.SponsorCategories
 import app.ailiaili.core.model.ThemeMode
+import app.ailiaili.core.model.BackgroundTint
 import app.ailiaili.core.model.ioDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -225,16 +225,20 @@ class SettingsStore(private val file: AppFile) {
      * 解码对缺失字段取默认值，旧版本备份也能导入。
      */
     fun importJson(text: String): Result<Unit> = runCatching {
-        val root = JSONObject(text)
-        require(root.optInt("ailiailiSettingsBackup", 0) == 1) { "不是 ailiaili 的设置备份文件" }
-        val settingsObj = root.optJSONObject("settings") ?: error("备份里没有设置内容")
-        val next = decodeAppSettings(settingsObj)
+        val next = previewSettingsBackup(text)
         synchronized(stateLock) {
             _settings.value = next
             volumeSave?.cancel()
         }
         persist()
     }
+}
+
+fun previewSettingsBackup(text: String): AppSettings {
+    val root = JSONObject(text)
+    require(root.optInt("ailiailiSettingsBackup", 0) == 1) { "不是 ailiaili 的设置备份文件" }
+    val settings = root.optJSONObject("settings") ?: error("备份里没有设置内容")
+    return decodeAppSettings(settings)
 }
 
 internal fun decodeAppSettings(o: JSONObject): AppSettings = AppSettings(
@@ -246,16 +250,16 @@ internal fun decodeAppSettings(o: JSONObject): AppSettings = AppSettings(
         })
     }.orEmpty(),
     theme = runCatching { ThemeMode.valueOf(o.optString("theme", ThemeMode.System.name)) }.getOrDefault(ThemeMode.System),
-    shellLayout = runCatching { ShellLayout.valueOf(o.optString("shellLayout", "Auto")) }.getOrDefault(ShellLayout.Auto),
     startupPage = StartupPage.entries.firstOrNull { it.name == o.optString("startupPage") } ?: StartupPage.Home,
     favoriteGrid = o.optBoolean("favoriteGrid", true),
+    compactHomeGrid = o.optBoolean("compactHomeGrid", false),
     recommendSource = runCatching { RecommendSource.valueOf(o.optString("recommendSource", "Web")) }
         .getOrDefault(RecommendSource.Web),
     danmakuEnabled = o.optBoolean("danmakuEnabled", true),
     danmakuAreaPercent = o.optInt("danmakuAreaPercent", 25).coerceIn(25, 100),
     danmakuSmartFilter = o.optBoolean("danmakuSmartFilter", true),
     danmakuColorful = o.optBoolean("danmakuColorful", true),
-    danmakuPillBackground = o.optBoolean("danmakuPillBackground", true),
+    danmakuPillBackground = o.optBoolean("danmakuPillBackground", false),
     danmakuBlockKeywords = o.optString("danmakuBlockKeywords"),
     danmakuFilterScroll = o.optBoolean("danmakuFilterScroll", true),
     danmakuFilterFixed = o.optBoolean("danmakuFilterFixed", true),
@@ -294,10 +298,13 @@ internal fun decodeAppSettings(o: JSONObject): AppSettings = AppSettings(
     bufferAuto = o.optBoolean("bufferAuto", true),
     networkCachingMs = o.optInt("networkCachingMs", NETWORK_CACHING_DEFAULT_MS)
         .coerceIn(NETWORK_CACHING_MIN_MS, NETWORK_CACHING_MAX_MS),
-    accentHex = o.optString("accentHex"),
+    accentHex = o.optString("accentHex").takeUnless {
+        o.optInt("accentPaletteVersion", 0) == 0 && it.equals("6F85AC", ignoreCase = true)
+    }.orEmpty(),
+    customAccentHex = o.optString("customAccentHex"),
+    backgroundTint = BackgroundTint.entries.firstOrNull { it.name == o.optString("backgroundTint") } ?: BackgroundTint.Standard,
     fontPath = o.optString("fontPath"),
     accentFollowSystem = o.optBoolean("accentFollowSystem", false),
-    reduceMotion = o.optBoolean("reduceMotion", false),
     autoCheckUpdate = o.optBoolean("autoCheckUpdate", true),
     skippedVersion = o.optString("skippedVersion"),
     acceptedDisclaimerVersion = run {
@@ -359,7 +366,6 @@ internal fun encodeAppSettings(next: AppSettings): JSONObject = JSONObject()
         normalizeDesktopShortcuts(next.desktopShortcuts).forEach { (action, binding) -> put(action.name, binding) }
     })
     .put("theme", next.theme.name)
-    .put("shellLayout", next.shellLayout.name)
     .put("recommendSource", next.recommendSource.name)
     .put("danmakuEnabled", next.danmakuEnabled)
     .put("danmakuAreaPercent", next.danmakuAreaPercent)
@@ -398,9 +404,11 @@ internal fun encodeAppSettings(next: AppSettings): JSONObject = JSONObject()
     .put("bufferAuto", next.bufferAuto)
     .put("networkCachingMs", next.networkCachingMs.coerceIn(NETWORK_CACHING_MIN_MS, NETWORK_CACHING_MAX_MS))
     .put("accentHex", next.accentHex)
+    .put("customAccentHex", next.customAccentHex)
+    .put("backgroundTint", next.backgroundTint.name)
+    .put("accentPaletteVersion", 1)
     .put("fontPath", next.fontPath)
     .put("accentFollowSystem", next.accentFollowSystem)
-    .put("reduceMotion", next.reduceMotion)
     .put("autoCheckUpdate", next.autoCheckUpdate)
     .put("skippedVersion", next.skippedVersion)
     .put("acceptedDisclaimerVersion", next.acceptedDisclaimerVersion)
@@ -417,6 +425,7 @@ internal fun encodeAppSettings(next: AppSettings): JSONObject = JSONObject()
     .put("downloadSubtitles", next.downloadSubtitles)
     .put("startupPage", next.startupPage.name)
     .put("favoriteGrid", next.favoriteGrid)
+    .put("compactHomeGrid", next.compactHomeGrid)
     .put("seekStepSeconds", next.seekStepSeconds)
     .put("playerScale", next.playerScale.name)
     .put("danmakuDelayMs", next.danmakuDelayMs)
@@ -457,30 +466,41 @@ class SearchHistory(private val file: AppFile) {
         val word = keyword.trim()
         if (word.isEmpty()) return
         val next = (listOf(word) + _items.value.filterNot { it.equals(word, ignoreCase = true) }).take(20)
-        if (next == _items.value) return
-        _items.value = next
-        persist()
+        commit(next)
     }
 
     fun remove(keyword: String) {
-        val next = _items.value.filterNot { it.equals(keyword, ignoreCase = true) }
-        if (next == _items.value) return
-        _items.value = next
-        persist()
+        removeAll(setOf(keyword))
     }
 
     fun clear() {
-        _items.value = emptyList()
-        persist()
+        commit(emptyList())
     }
 
-    private fun persist() {
-        runCatching {
+    fun removeAll(words: Set<String>): Boolean {
+        val keys = words.map { it.lowercase() }.toSet()
+        return commit(items.value.filterNot { it.lowercase() in keys })
+    }
+
+    fun restore(previous: List<String>, removed: Set<String>): Boolean {
+        val next = items.value.toMutableList()
+        previous.forEachIndexed { index, word ->
+            if (word in removed && next.none { it.equals(word, ignoreCase = true) }) {
+                next.add(index.coerceAtMost(next.size), word)
+            }
+        }
+        return commit(next.take(20))
+    }
+
+    private fun commit(next: List<String>): Boolean {
+        if (_items.value == next) return true
+        return runCatching {
             file.parentFile?.mkdirs()
             val arr = JSONArray()
-            _items.value.forEach { arr.put(it) }
+            next.forEach { arr.put(it) }
             file.writeTextAtomic(arr.toString())
-        }
+            _items.value = next
+        }.isSuccess
     }
 }
 
@@ -522,13 +542,31 @@ class OfflineCache(private val root: AppFile) {
     private fun roots(): List<AppFile> =
         (listOfNotNull(root, extraRoot) + knownLocations.map { AppFile(it) }).distinctBy { it.absolutePath }
 
+    private fun readParts(folder: AppFile): List<CacheEntry> =
+        listOfNotNull(readEntry(folder)) + folder.listFiles()
+            .filter { it.name.toLongOrNull()?.let { cid -> cid > 0L } == true }
+            .mapNotNull(::readEntry)
+
     fun list(): List<CacheEntry> = roots().flatMap { base ->
-        base.listFiles().flatMap { folder ->
-            listOfNotNull(readEntry(folder)) + folder.listFiles()
-                .filter { it.name.toLongOrNull()?.let { cid -> cid > 0L } == true }
-                .mapNotNull(::readEntry)
-        }
+        base.listFiles().flatMap(::readParts)
     }.sortedByDescending { it.storedAtMs }.distinctBy { it.key }
+
+    fun videoParts(bvid: String): List<CacheEntry> {
+        if (bvid.isBlank()) return emptyList()
+        val name = cacheFolderName(bvid)
+        return roots().flatMap { readParts(AppFile(it, name)) }
+            .filter { it.bvid == bvid }.sortedByDescending { it.storedAtMs }.distinctBy { it.cid }
+    }
+
+    fun cachedPart(bvid: String, cid: Long): CacheEntry? {
+        if (bvid.isBlank() || cid <= 0L) return null
+        val name = cacheFolderName(bvid)
+        return roots().mapNotNull { base ->
+            val parent = AppFile(base, name)
+            val entry = readEntry(AppFile(parent, cid.toString())) ?: readEntry(parent)
+            entry?.takeIf { it.bvid == bvid && it.cid == cid }
+        }.maxByOrNull { it.storedAtMs }
+    }
 
     fun savedEntry(request: DownloadRequest, videoPath: String): CacheEntry? {
         for (base in roots()) {
@@ -693,6 +731,28 @@ class OfflineCache(private val root: AppFile) {
                 AppFile(AppFile(parent, request.cid.toString()), ".pending-${request.qn}").deleteRecursively()
             }
         }
+    }
+
+    fun deleteEntry(entry: CacheEntry): Boolean {
+        for (base in roots()) {
+            val parent = AppFile(base, cacheFolderName(entry.bvid))
+            val gate = downloadGates.getOrPut(parent.absolutePath) { Any() }
+            synchronized(gate) {
+                val folder = listOf(AppFile(parent, entry.cid.toString()), parent)
+                    .firstOrNull { readEntry(it) == entry } ?: return@synchronized
+                val meta = AppFile(folder, "meta.json")
+                val data = JSONObject(meta.readText())
+                val tracks = listOf("audio" to "audio.m4s", "video" to "video.m4s", "merged" to "merged.mp4")
+                    .mapNotNull { (key, default) -> cacheTrack(folder, data.optString(key, default)) }
+                    .distinctBy { it.absolutePath }
+                val extras = AppFile(checkNotNull(AppFile(entry.videoPath).parentFile), "playback.json")
+                if (extras.isFile()) remove(extras)
+                tracks.forEach(::remove)
+                remove(meta)
+                return true
+            }
+        }
+        return false
     }
 
     fun delete(bvid: String, cid: Long? = null) {

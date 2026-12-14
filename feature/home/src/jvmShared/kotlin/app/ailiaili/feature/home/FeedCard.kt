@@ -92,7 +92,6 @@ import androidx.compose.ui.unit.dp
 import app.ailiaili.core.data.AppGraph
 import app.ailiaili.core.designsystem.AliColors
 import app.ailiaili.core.designsystem.AliStageIconButton
-import app.ailiaili.core.designsystem.LocalAliReducedMotion
 import app.ailiaili.core.designsystem.LocalWatchLaterAids
 import app.ailiaili.core.designsystem.QuickActions
 import app.ailiaili.core.model.VideoItem
@@ -230,12 +229,11 @@ private fun FeedStage(
                 ).semantics { contentDescription = "视频画面" },
                 contentAlignment = Alignment.Center,
             ) {
-                val reducedMotion = LocalAliReducedMotion.current
                 val showPlay = playback.paused || playback.ended
                 AnimatedVisibility(
                     visible = showPlay,
-                    enter = if (reducedMotion) EnterTransition.None else fadeIn() + scaleIn(initialScale = .88f),
-                    exit = if (reducedMotion) ExitTransition.None else fadeOut() + scaleOut(targetScale = .88f),
+                    enter = fadeIn() + scaleIn(initialScale = .88f),
+                    exit = fadeOut() + scaleOut(targetScale = .88f),
                 ) {
                     Box(
                         Modifier.size(68.dp).aliMaterial(AliMaterial.Playback, CircleShape, elevated = true),
@@ -306,19 +304,7 @@ private fun FeedWideOverlay(
     onDismiss: (() -> Unit)?,
 ) {
     Box(Modifier.fillMaxSize().drawWithCache {
-        val bottom = Brush.verticalGradient(
-            0f to Color.Transparent, .64f to Color.Black.copy(alpha = .46f), 1f to Color.Black.copy(alpha = .82f),
-            startY = size.height * .45f, endY = size.height,
-        )
-        val side = Brush.horizontalGradient(
-            colors = listOf(Color.Transparent, Color.Black.copy(alpha = .45f)),
-            startX = size.width * .8f,
-            endX = size.width,
-        )
-        onDrawBehind {
-            drawRect(bottom)
-            if (!item.isLive) drawRect(side)
-        }
+        onDrawBehind { drawRect(Color.Black.copy(alpha = .28f)) }
     }) {
         Column(
             Modifier.align(Alignment.BottomStart).padding(start = 18.dp, end = 84.dp, bottom = 62.dp).widthIn(max = 540.dp),
@@ -369,13 +355,7 @@ private fun FeedOverlay(
 ) {
     Column(
         modifier.fillMaxWidth().drawWithCache {
-            val scrim = Brush.verticalGradient(
-                0f to AliColors.StageMedia.copy(alpha = 0f),
-                .46f to AliColors.StageMedia.copy(alpha = .32f),
-                .75f to AliColors.StageMedia.copy(alpha = .88f),
-                1f to AliColors.StageMedia,
-            )
-            onDrawBehind { drawRect(scrim) }
+            onDrawBehind { drawRect(AliColors.StageMedia.copy(alpha = .6f)) }
         }.padding(start = 15.dp, end = 9.dp, bottom = navBottom + if (item.isLive) 12.dp else 0.dp),
     ) {
         Row(

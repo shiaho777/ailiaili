@@ -57,10 +57,6 @@ expect suspend fun pickFontFile(): PickedImage?
  */
 expect suspend fun saveTextFile(suggestedName: String, text: String): String?
 
-/**
- * 设置导入：桌面弹打开对话框读文本文件；Android 读应用存储的固定备份
- * 文件（用户先把它放到该位置）。无文件/取消返回 null。
- */
 expect suspend fun readTextFile(): String?
 
 /** Android 设置备份的固定文件名；桌面端不使用。 */

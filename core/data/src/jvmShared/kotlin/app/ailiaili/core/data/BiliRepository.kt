@@ -15,6 +15,11 @@ import app.ailiaili.core.model.FollowUser
 import app.ailiaili.core.model.HistoryCursor
 import app.ailiaili.core.model.HistoryPage
 import app.ailiaili.core.model.ItemPage
+import app.ailiaili.core.model.InteractionNotice
+import app.ailiaili.core.model.MessageCounts
+import app.ailiaili.core.model.MessageCursor
+import app.ailiaili.core.model.MessagePage
+import app.ailiaili.core.model.NoticeKind
 import app.ailiaili.core.model.MsgItem
 import app.ailiaili.core.model.NavStat
 import app.ailiaili.core.model.MsgSession
@@ -77,8 +82,8 @@ interface BiliRepository {
     suspend fun bangumiFollowed(seasonId: Long, type: Int): Result<Boolean>
     suspend fun setBangumiFollow(seasonId: Long, followed: Boolean): Result<Unit>
     suspend fun resolveShortLink(link: UrlHit.ShortLink): Result<UrlHit>
-    suspend fun hotSearch(): Result<List<String>>
-    suspend fun video(bvid: String): Result<VideoDetail>
+    suspend fun hotSearch(fresh: Boolean = false): Result<List<String>>
+    suspend fun video(bvid: String, refresh: Boolean = false): Result<VideoDetail>
     suspend fun description(bvid: String): Result<String>
     suspend fun related(bvid: String): Result<List<VideoItem>>
     suspend fun tags(bvid: String): Result<List<String>>
@@ -103,9 +108,10 @@ interface BiliRepository {
     suspend fun deleteComment(oid: Long, comment: Comment, type: Int = 1): Result<Unit>
     suspend fun dynamics(offset: String?): Result<DynamicPage>
     suspend fun dynamicFeed(offset: String?): Result<app.ailiaili.core.model.DynamicFeed>
+    suspend fun creatorFeed(mid: Long, offset: String?): Result<app.ailiaili.core.model.DynamicFeed>
     suspend fun dynamicDetail(id: String): Result<app.ailiaili.core.model.DynamicEntry>
     suspend fun dynamicLike(id: String, like: Boolean): Result<Unit>
-    suspend fun space(mid: Long): Result<SpaceInfo>
+    suspend fun space(mid: Long, refresh: Boolean = false): Result<SpaceInfo>
     suspend fun spaceVideos(mid: Long, page: Int, order: String = "pubdate", keyword: String = ""): Result<ItemPage<VideoItem>>
     suspend fun videoStats(bvid: String): Result<Triple<Long, Long, Long>>
     suspend fun spaceDynamics(mid: Long, offset: String?): Result<SpaceFeed>
@@ -134,13 +140,14 @@ interface BiliRepository {
     suspend fun removeWatchLater(aid: Long): Result<Unit>
     suspend fun clearWatchLater(): Result<Unit>
     suspend fun batchRemoveFav(mediaId: Long, aids: Collection<Long>): Result<Unit>
-    suspend fun messages(): Result<List<MsgSession>>
-    suspend fun msgHistory(talkerId: Long): Result<List<MsgItem>>
+    suspend fun messages(cursor: MessageCursor? = null): Result<MessagePage<MsgSession>>
+    suspend fun msgHistory(talkerId: Long, cursor: MessageCursor? = null): Result<MessagePage<MsgItem>>
     suspend fun ackMsg(talkerId: Long, ackSeqno: Long): Result<Unit>
     suspend fun sendMsg(receiverId: Long, text: String): Result<Unit>
     suspend fun msgEmotes(): Result<List<Pair<String, String>>>
     suspend fun commentEmotes(): Result<List<Pair<String, String>>>
-    suspend fun unreadMessages(): Result<Int>
+    suspend fun notices(kind: NoticeKind, cursor: MessageCursor? = null): Result<MessagePage<InteractionNotice>>
+    suspend fun unreadMessages(): Result<MessageCounts>
     suspend fun sendMsgImage(receiverId: Long, bytes: ByteArray, fileName: String): Result<Unit>
     suspend fun liveList(page: Int, parentAreaId: Int = -1): Result<List<VideoItem>>
     suspend fun liveAreas(): Result<List<app.ailiaili.core.model.LiveArea>>
@@ -149,6 +156,7 @@ interface BiliRepository {
     fun liveDanmaku(roomId: Long): kotlinx.coroutines.flow.Flow<LiveDanmaku>
     suspend fun sendLiveMsg(roomId: Long, text: String): Result<Unit>
     suspend fun like(bvid: String, liked: Boolean): Result<Unit>
+    suspend fun contributedCoins(aid: Long): Result<Int>
     suspend fun hasLiked(aid: Long): Result<Boolean>
     suspend fun coin(aid: Long, bvid: String, count: Int = 1): Result<Unit>
     suspend fun relation(mid: Long): Result<Boolean>
@@ -175,12 +183,12 @@ class BiliRepositoryImpl(
     private val accountStore: AccountStore,
 ) : BiliRepository {
     // 只缓存只读详情，返回上一页再进来时不用整页重新请求。失败不缓存。
-    private val videoCache = TtlCache<String, VideoDetail>(ttlMs = 60_000)
+    private val videoCache = TtlCache<Pair<String?, String>, VideoDetail>(ttlMs = 60_000)
     private val pagesCache = TtlCache<String, List<VideoPage>>(ttlMs = 5 * 60_000)
     private val descriptionCache = TtlCache<String, String>(ttlMs = 10 * 60_000)
     private val relatedCache = TtlCache<String, List<VideoItem>>(ttlMs = 3 * 60_000)
     private val tagsCache = TtlCache<String, List<String>>(ttlMs = 10 * 60_000)
-    private val spaceCache = TtlCache<Long, SpaceInfo>(ttlMs = 60_000)
+    private val spaceCache = TtlCache<Pair<String?, Long>, SpaceInfo>(ttlMs = 60_000)
 
     override val session = sessionStore.session
     override val settings = settingsStore.settings
@@ -210,8 +218,12 @@ class BiliRepositoryImpl(
     override suspend fun bangumiFollowed(seasonId: Long, type: Int) = client.bangumiFollowed(seasonId, type)
     override suspend fun setBangumiFollow(seasonId: Long, followed: Boolean) = client.setBangumiFollow(seasonId, followed)
     override suspend fun resolveShortLink(link: UrlHit.ShortLink) = client.resolveShortLink(link)
-    override suspend fun hotSearch() = client.hotSearch()
-    override suspend fun video(bvid: String) = videoCache.get(bvid) { client.video(bvid) }
+    override suspend fun hotSearch(fresh: Boolean) = client.hotSearch(fresh)
+    override suspend fun video(bvid: String, refresh: Boolean): Result<VideoDetail> {
+        val key = session.value.accountKey to bvid
+        if (refresh) videoCache.invalidate(key)
+        return videoCache.get(key) { client.video(bvid) }
+    }
     override suspend fun description(bvid: String) = descriptionCache.get(bvid) { client.description(bvid) }
     override suspend fun related(bvid: String) = relatedCache.get(bvid) { client.related(bvid) }
     override suspend fun tags(bvid: String) = tagsCache.get(bvid) { client.tags(bvid) }
@@ -247,9 +259,14 @@ class BiliRepositoryImpl(
     }
     override suspend fun dynamics(offset: String?) = client.dynamics(offset)
     override suspend fun dynamicFeed(offset: String?) = client.dynamicFeed(offset)
+    override suspend fun creatorFeed(mid: Long, offset: String?) = client.creatorFeed(mid, offset)
     override suspend fun dynamicDetail(id: String) = client.dynamicDetail(id)
     override suspend fun dynamicLike(id: String, like: Boolean) = client.dynamicLike(id, like)
-    override suspend fun space(mid: Long) = spaceCache.get(mid) { client.space(mid) }
+    override suspend fun space(mid: Long, refresh: Boolean): Result<SpaceInfo> {
+        val key = session.value.accountKey to mid
+        if (refresh) spaceCache.invalidate(key)
+        return spaceCache.get(key) { client.space(mid) }
+    }
     override suspend fun spaceVideos(mid: Long, page: Int, order: String, keyword: String) = client.spaceVideos(mid, page, order, keyword)
     override suspend fun videoStats(bvid: String) = client.videoStats(bvid)
     override suspend fun spaceDynamics(mid: Long, offset: String?) = client.spaceDynamics(mid, offset)
@@ -280,8 +297,9 @@ class BiliRepositoryImpl(
     override suspend fun removeWatchLater(aid: Long) = client.removeWatchLater(aid)
     override suspend fun clearWatchLater() = client.clearWatchLater()
     override suspend fun batchRemoveFav(mediaId: Long, aids: Collection<Long>) = client.batchRemoveFav(mediaId, aids)
-    override suspend fun messages() = client.messages()
-    override suspend fun msgHistory(talkerId: Long) = client.msgHistory(talkerId)
+    override suspend fun messages(cursor: MessageCursor?) = client.messages(cursor)
+    override suspend fun msgHistory(talkerId: Long, cursor: MessageCursor?) = client.msgHistory(talkerId, cursor)
+    override suspend fun notices(kind: NoticeKind, cursor: MessageCursor?) = client.notices(kind, cursor)
     override suspend fun ackMsg(talkerId: Long, ackSeqno: Long) = client.ackMsg(talkerId, ackSeqno)
     override suspend fun sendMsg(receiverId: Long, text: String) = client.sendMsg(receiverId, text)
     override suspend fun msgEmotes() = client.msgEmotes()
@@ -295,11 +313,16 @@ class BiliRepositoryImpl(
     override suspend fun liveRoomInfo(roomId: Long) = client.liveRoomInfo(roomId)
     override fun liveDanmaku(roomId: Long) = client.liveDanmaku(roomId)
     override suspend fun sendLiveMsg(roomId: Long, text: String) = client.sendLiveMsg(roomId, text)
-    override suspend fun like(bvid: String, liked: Boolean) =
-        client.like(bvid, liked).also { if (it.isSuccess) videoCache.invalidate(bvid) }
+    override suspend fun like(bvid: String, liked: Boolean): Result<Unit> {
+        val key = session.value.accountKey to bvid
+        return client.like(bvid, liked).also { if (it.isSuccess) videoCache.invalidate(key) }
+    }
+    override suspend fun contributedCoins(aid: Long) = client.contributedCoins(aid)
     override suspend fun hasLiked(aid: Long) = client.hasLiked(aid)
-    override suspend fun coin(aid: Long, bvid: String, count: Int) =
-        client.coin(aid, bvid, count).also { if (it.isSuccess) videoCache.invalidate(bvid) }
+    override suspend fun coin(aid: Long, bvid: String, count: Int): Result<Unit> {
+        val key = session.value.accountKey to bvid
+        return client.coin(aid, bvid, count).also { if (it.isSuccess) videoCache.invalidate(key) }
+    }
     override suspend fun relation(mid: Long) = client.relation(mid)
     override suspend fun follow(mid: Long, follow: Boolean) = client.follow(mid, follow)
     override suspend fun reportHistory(aid: Long, cid: Long, progressSec: Long) = client.reportHistory(aid, cid, progressSec)

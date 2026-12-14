@@ -1,12 +1,37 @@
 package app.ailiaili
 
 import androidx.lifecycle.SavedStateHandle
+import app.ailiaili.core.model.CacheEntry
+import app.ailiaili.core.model.QueueItem
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class PlaybackHistoryTest {
+    @Test
+    fun restoresPlannedQueueStartPositionsIncludingAnExplicitRestart() {
+        val state = SavedStateHandle()
+        val queue = listOf(QueueItem("BV1", 1, plannedStartMs = 0L), QueueItem("BV2", 2, plannedStartMs = 97000L),
+            QueueItem("BV3", 3))
+        ShellViewModel(state).push(Dest.Play("BV1", cid = 1, queue = queue, stopAfterQueue = true))
+        val restored = ShellViewModel(state).current as Dest.Play
+        assertEquals(queue, restored.queue)
+        assertTrue(restored.stopAfterQueue)
+    }
+
+    @Test
+    fun localPlaylistRestoresPartOrderSkippingMissingFilesAndDuplicates() {
+        val first = CacheEntry("BV1", "One", "", "/one", null, 80, cid = 1)
+        val second = first.copy(cid = 2, videoPath = "/two")
+        val route = Dest.Local("BV1", 2, listOf(second.key, "gone/7", first.key, second.key))
+        val state = SavedStateHandle()
+        ShellViewModel(state).push(route)
+        assertEquals(route.copy(keys = listOf(second.key, "gone/7", first.key)), ShellViewModel(state).current)
+        assertEquals(listOf(second, first), route.resolveLocal(listOf(first, second)))
+        assertEquals(listOf(first), Dest.Local("BV1", 1).resolveLocal(listOf(second, first)))
+    }
+
     @Test
     fun closingThePlayerPreservesSessionNavigationAcrossMediaTypes() {
         val shell = ShellViewModel(SavedStateHandle())

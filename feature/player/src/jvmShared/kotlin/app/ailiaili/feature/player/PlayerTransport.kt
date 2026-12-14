@@ -208,11 +208,7 @@ internal fun PlayerChromeEdge(
     ) {
         Box(contentAlignment = if (top) Alignment.TopCenter else Alignment.BottomCenter) {
             Spacer(Modifier.fillMaxWidth().height(shadeHeight).drawWithCache {
-                val edge = AliColors.StageMedia.copy(alpha = .66f)
-                val inside = AliColors.StageMedia.copy(alpha = .53f)
-                val brush = if (top) Brush.verticalGradient(0f to edge, .42f to inside, 1f to Color.Transparent)
-                else Brush.verticalGradient(0f to Color.Transparent, .58f to inside, 1f to edge)
-                onDrawBehind { drawRect(brush) }
+                onDrawBehind { drawRect(AliColors.StageMedia.copy(alpha = .42f)) }
             })
             content()
         }

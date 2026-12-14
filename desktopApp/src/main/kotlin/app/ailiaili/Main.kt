@@ -19,10 +19,12 @@ import androidx.compose.ui.window.rememberWindowState
 import app.ailiaili.core.data.APP_ISSUES_URL
 import app.ailiaili.core.data.AppGraph
 import app.ailiaili.core.data.DesktopHost
-import app.ailiaili.core.data.openUrl
+import app.ailiaili.core.designsystem.ExternalLinkDialog
+import app.ailiaili.core.designsystem.AccentPalette
 import app.ailiaili.core.designsystem.BiliTheme
 import app.ailiaili.core.designsystem.InstallBiliImages
 import app.ailiaili.core.designsystem.appIconPainter
+import app.ailiaili.core.designsystem.biliPageColor
 import kotlin.math.roundToInt
 import java.awt.Dimension
 import java.awt.Frame
@@ -67,9 +69,11 @@ fun main() {
                 }
             }
         }
-        val icon = appIconPainter()
+        val settings by AppGraph.repo.settings.collectAsState()
+        val icon = appIconPainter(remember(settings.accentHex) { AccentPalette.fromHex(settings.accentHex) })
         val trayOk = remember { SystemTray.isSupported() }
         val trayState = rememberTrayState()
+        var feedback by remember { mutableStateOf(false) }
         var visible by remember { mutableStateOf(true) }
         var miniPlayerActive by remember { mutableStateOf(false) }
         val mainWindowVisible = visible && !miniPlayerActive
@@ -105,7 +109,7 @@ fun main() {
                 Item("显示主界面", onClick = { showMain() })
                 Item("最小化到托盘", onClick = { hideMain() })
                 Separator()
-                Item("反馈问题", onClick = { openUrl(APP_ISSUES_URL) })
+                Item("反馈问题", onClick = { showMain(); feedback = true })
                 Item("退出", onClick = {
                     saveWindowSize()
                     exitApplication()
@@ -144,8 +148,15 @@ fun main() {
                     )
                 }
             }
+            var backdrop by remember { mutableStateOf(java.awt.Color(0xFA, 0xFA, 0xFC)) }
+            fun paintBackdrop(color: java.awt.Color) {
+                window.background = color
+                window.contentPane.background = color
+                window.contentPane.components.forEach { it.background = color }
+            }
             DesktopHost.fullscreen = { on ->
                 state.placement = if (on) WindowPlacement.Fullscreen else WindowPlacement.Floating
+                paintBackdrop(if (on) java.awt.Color.BLACK else backdrop)
             }
             DesktopHost.windowWorkArea = {
                 val graphics = window.graphicsConfiguration
@@ -166,9 +177,15 @@ fun main() {
             }
             DisposableEffect(Unit) { onDispose { saveWindowSize() } }
             InstallBiliImages()
-            val settings by AppGraph.repo.settings.collectAsState()
-            BiliTheme(settings.theme, settings.accentHex, settings.accentFollowSystem, settings.fontPath, settings.reduceMotion) {
+            BiliTheme(settings.theme, settings.accentHex, settings.accentFollowSystem, settings.fontPath, settings.backgroundTint) {
+                val page = biliPageColor()
+                LaunchedEffect(page) {
+                    val awt = java.awt.Color(page.red, page.green, page.blue)
+                    backdrop = awt
+                    paintBackdrop(awt)
+                }
                 AppRoot()
+                if (feedback) ExternalLinkDialog("反馈问题", APP_ISSUES_URL, { feedback = false })
                 UpdatePrompt(settings.autoCheckUpdate, settings.skippedVersion)
             }
         }

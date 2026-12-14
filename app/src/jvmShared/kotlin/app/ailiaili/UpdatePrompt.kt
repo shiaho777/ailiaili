@@ -30,7 +30,7 @@ import androidx.compose.ui.unit.dp
 import app.ailiaili.core.data.AppGraph
 import app.ailiaili.core.data.AppRelease
 import app.ailiaili.core.data.latestAppRelease
-import app.ailiaili.core.data.openUrl
+import app.ailiaili.core.designsystem.ExternalLinkDialog
 import app.ailiaili.core.designsystem.BiliBadge
 import app.ailiaili.core.designsystem.BiliBadgeStyle
 import app.ailiaili.core.designsystem.BiliBadgeTone
@@ -51,6 +51,12 @@ fun UpdatePrompt(enabled: Boolean, skippedVersion: String) {
         }
     }
     val message = note ?: return
+    var pending by remember(message) { mutableStateOf<String?>(null) }
+    pending?.let { url ->
+        ExternalLinkDialog(if (url == message.page) "下载新版本" else "更新说明", url, { pending = null },
+            onOpened = { if (url == message.page) note = null })
+        return
+    }
     AliStageDialog(
         onDismissRequest = { note = null },
         title = { Text("发现新版本") },
@@ -71,14 +77,11 @@ fun UpdatePrompt(enabled: Boolean, skippedVersion: String) {
                         style = BiliBadgeStyle.Solid,
                     )
                 }
-                if (message.notes.isNotBlank()) ReleaseNotes(message.notes)
+                if (message.notes.isNotBlank()) ReleaseNotes(message.notes) { pending = it }
             }
         },
         confirmButton = {
-            TextButton(onClick = {
-                if (message.page.isNotBlank()) openUrl(message.page)
-                note = null
-            }) { Text("前往下载") }
+            TextButton(onClick = { pending = message.page }, enabled = message.page.isNotBlank()) { Text("前往下载") }
         },
         dismissButton = {
             Row {
@@ -97,7 +100,7 @@ fun UpdatePrompt(enabled: Boolean, skippedVersion: String) {
 private val inlineReleaseFormat = Regex("""\[([^\]]+)]\((https://[^)\s]+)\)|\*\*([^*]+)\*\*""")
 
 @Composable
-private fun ReleaseNotes(notes: String) {
+private fun ReleaseNotes(notes: String, onLink: (String) -> Unit) {
     val color = MaterialTheme.colorScheme.primary
     val lines = remember(notes) { notes.lineSequence().map { it.trim() }.filter { it.isNotEmpty() }.take(120).toList() }
     LazyColumn(Modifier.heightIn(max = 280.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -115,7 +118,8 @@ private fun ReleaseNotes(notes: String) {
                         append(text.substring(cursor, match.range.first))
                         val link = match.groups[2]?.value
                         if (link != null) {
-                            withLink(LinkAnnotation.Url(link, TextLinkStyles(style = SpanStyle(color = color, textDecoration = TextDecoration.Underline)))) {
+                            withLink(LinkAnnotation.Clickable(link, TextLinkStyles(style = SpanStyle(color = color,
+                                textDecoration = TextDecoration.Underline))) { onLink(link) }) {
                                 append(match.groupValues[1])
                             }
                         } else {

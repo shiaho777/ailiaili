@@ -1,6 +1,7 @@
 package app.ailiaili.core.data
 
 import app.ailiaili.core.model.AppSettings
+import app.ailiaili.core.model.BackgroundTint
 import app.ailiaili.core.model.BlockedUp
 import app.ailiaili.core.model.CdnMode
 import app.ailiaili.core.model.ContentKind
@@ -8,7 +9,6 @@ import app.ailiaili.core.model.DesktopShortcut
 import app.ailiaili.core.model.HoldPlaybackSpeed
 import app.ailiaili.core.model.shortcutBinding
 import app.ailiaili.core.model.RecommendSource
-import app.ailiaili.core.model.ShellLayout
 import app.ailiaili.core.model.StartupPage
 import app.ailiaili.core.model.PlayerScale
 import app.ailiaili.core.model.ThemeMode
@@ -20,6 +20,45 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 class SettingsCodecTest {
+    @Test
+    fun previewUsesImportCodecAndChecksBackupEnvelope() {
+        val prefs = AppSettings(startupPage = StartupPage.Dynamic, defaultQn = 120)
+        val json = JSONObject().put("ailiailiSettingsBackup", 1).put("settings", encodeAppSettings(prefs))
+        assertEquals(prefs, previewSettingsBackup(json.toString()))
+        kotlin.test.assertFails { previewSettingsBackup("{}") }
+        kotlin.test.assertFails { previewSettingsBackup("""{"ailiailiSettingsBackup":1}""") }
+    }
+
+    @Test
+    fun retiredPresetUsesTheDefaultWithoutOverridingNewCustomColors() {
+        val previous = JSONObject().put("accentHex", "6F85AC").put("accentFollowSystem", true)
+        val migrated = decodeAppSettings(previous)
+        assertEquals("", migrated.accentHex)
+        assertTrue(migrated.accentFollowSystem)
+        assertEquals("007AFF", decodeAppSettings(JSONObject().put("accentHex", "007AFF")).accentHex)
+        val manual = AppSettings(accentHex = "6F85AC")
+        assertEquals(manual.accentHex, decodeAppSettings(encodeAppSettings(manual)).accentHex)
+    }
+
+    @Test
+    fun danmakuBackgroundDefaultsOffAndPreservesSavedChoices() {
+        assertEquals(false, AppSettings().danmakuPillBackground)
+        assertEquals(false, decodeAppSettings(JSONObject()).danmakuPillBackground)
+        for (enabled in listOf(false, true)) {
+            val saved = encodeAppSettings(AppSettings(danmakuPillBackground = enabled))
+            assertEquals(enabled, decodeAppSettings(saved).danmakuPillBackground)
+        }
+    }
+
+    @Test
+    fun compactHomeGridIsIndependentOfFavoriteLayout() {
+        val defaults = decodeAppSettings(JSONObject())
+        assertEquals(false, defaults.compactHomeGrid)
+        val saved = decodeAppSettings(encodeAppSettings(defaults.copy(compactHomeGrid = true, favoriteGrid = false)))
+        assertTrue(saved.compactHomeGrid)
+        assertEquals(false, saved.favoriteGrid)
+    }
+
     @Test
     fun roundTripsVolumeAndSearchKind() {
         val src = decodeAppSettings(JSONObject()).copy(
@@ -35,6 +74,8 @@ class SettingsCodecTest {
     @Test
     fun missingFieldsDefault() {
         val out = decodeAppSettings(JSONObject())
+        assertEquals(BackgroundTint.Standard, out.backgroundTint)
+        assertEquals(BackgroundTint.Standard, decodeAppSettings(JSONObject().put("backgroundTint", "unknown")).backgroundTint)
         assertEquals(0.8f, out.playerVolume)
         assertEquals(ContentKind.Video, out.lastSearchKind)
         assertEquals("F5", out.desktopShortcuts.shortcutBinding(DesktopShortcut.Refresh))
@@ -187,7 +228,6 @@ class SettingsCodecTest {
     fun everyFieldSurvivesRoundTrip() {
         val src = AppSettings(
             theme = ThemeMode.Dark,
-            shellLayout = ShellLayout.Rail,
             startupPage = StartupPage.Mine,
             favoriteGrid = false,
             recommendSource = RecommendSource.App,
@@ -203,7 +243,7 @@ class SettingsCodecTest {
             danmakuAreaPercent = 50,
             danmakuSmartFilter = false,
             danmakuColorful = false,
-            danmakuPillBackground = false,
+            danmakuPillBackground = true,
             danmakuBlockKeywords = "词A 词B",
             danmakuFilterScroll = false,
             danmakuFilterFixed = false,
@@ -234,10 +274,11 @@ class SettingsCodecTest {
             bufferAuto = false,
             networkCachingMs = 2_500,
             accentHex = "#123456",
+            customAccentHex = "12B477",
+            backgroundTint = BackgroundTint.Rich,
             fontPath = "fonts/x.ttf",
             accentFollowSystem = true,
             autoCheckUpdate = false,
-            reduceMotion = true,
             skippedVersion = "9.9.9",
             acceptedDisclaimerVersion = 2,
             closeToTray = false,

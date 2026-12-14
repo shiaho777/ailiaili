@@ -7,6 +7,18 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 
 class HistoryDecodeTest {
+    @Test
+    fun watchLaterTracksTheSelectedPartAndItsOwnDuration() {
+        val row = JSONObject("""{"bvid":"BV7","cid":2,"progress":24,"duration":360,"add_at":1200,
+            "pages":[{"cid":1,"duration":300},{"cid":2,"duration":60}]}""")
+        val video = assertNotNull(parseWatchLater(row))
+        assertEquals(2L, video.cid)
+        assertEquals(60, video.durationSec)
+        assertEquals(24, video.historyProgressSec)
+        assertEquals(1200L, video.watchLaterAddedAt)
+        assertEquals(1L, parseWatchLater(row.put("cid", 0))?.cid)
+    }
+
     private fun parse(fields: String) = assertNotNull(parseVideoHistory(JSONObject("""{"bvid":"BV123","view_at":1700000000$fields}""")))
 
     @Test

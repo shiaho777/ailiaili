@@ -1,6 +1,7 @@
 package app.ailiaili.core.designsystem
 
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
@@ -11,14 +12,19 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.progressSemantics
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -67,6 +73,9 @@ fun VideoListRow(
     coverProgress: Float? = null,
     checked: Boolean? = null,
     videoActions: Boolean = true,
+    menuButtonLabel: String? = null,
+    stackActions: Boolean = false,
+    compact: Boolean = false,
     trailing: (@Composable RowScope.() -> Unit)? = null,
 ) {
     val interaction = remember { MutableInteractionSource() }
@@ -86,26 +95,23 @@ fun VideoListRow(
         )
     }
     val background by animateColorAsState(
-        when {
-            checked ?: selected -> if (panel) colors.primaryContainer else colors.primary.copy(alpha = .10f)
-            else -> Color.Transparent
-        },
-        animationSpec = MaterialTheme.motionScheme.fastEffectsSpec(),
+        if (checked ?: selected) colors.primaryContainer else Color.Transparent,
+        animationSpec = aliSpring(AliSpring.Snappy),
         label = "videoListRowBg",
     )
     Row(
         modifier
             .fillMaxWidth()
-            .padding(horizontal = 8.dp, vertical = 3.dp)
+            .padding(horizontal = if (compact) 4.dp else 8.dp, vertical = if (compact) 1.dp else 3.dp)
             .biliPressScale(interaction, pressedScale = 0.985f)
             .then(if (panel) Modifier.aliMaterial(AliMaterial.Panel, shape) else Modifier.clip(shape))
             .background(background)
             .aliControlFeedback(interaction, leadingMark = true)
             .then(input)
             .then(if (hasMenu) Modifier.secondaryClick { menuOpen = true } else Modifier)
-            .padding(horizontal = 8.dp, vertical = 8.dp),
+            .padding(start = 8.dp, end = if (compact) 0.dp else 8.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 12.dp),
     ) {
         if (checked != null) Checkbox(checked = checked, onCheckedChange = null) else leading?.invoke()
         if (cover.isNotBlank() || coverPlaceholder) {
@@ -114,8 +120,8 @@ fun VideoListRow(
                 Modifier
                     .width(coverWidth)
                     .aspectRatio(16f / 10f)
-                    .clip(MaterialTheme.shapes.small)
-                    .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                    .clip(shape)
+                    .background(colors.surfaceContainerHighest)
                     .coverShimmer(coverLoading),
             ) {
                 if (cover.isNotBlank()) {
@@ -138,20 +144,37 @@ fun VideoListRow(
                     BiliBadge(
                         text = badge,
                         modifier = Modifier.align(Alignment.BottomEnd)
-                            .padding(end = 5.dp, bottom = if (coverProgress == null) 5.dp else 7.dp),
+                            .padding(end = 6.dp, bottom = if (coverProgress == null) 6.dp else 10.dp),
                         tone = BiliBadgeTone.Dark,
                         style = BiliBadgeStyle.Solid,
                     )
                 }
                 if (coverProgress != null) {
-                    LinearProgressIndicator(
-                        progress = { coverProgress },
-                        modifier = Modifier.align(Alignment.BottomCenter)
-                            .fillMaxWidth().padding(start = 2.dp, end = 2.dp, bottom = 2.dp).height(3.dp),
-                        trackColor = Color.Black.copy(alpha = 0.55f),
-                        gapSize = 0.dp,
-                        drawStopIndicator = {},
+                    val progress by animateFloatAsState(
+                        targetValue = coverProgress.coerceIn(0f, 1f),
+                        animationSpec = aliSpring(AliSpring.Snappy),
+                        label = "rowCoverProgress",
                     )
+                    Box(
+                        Modifier
+                            .align(Alignment.BottomCenter)
+                            .fillMaxWidth()
+                            .padding(horizontal = 5.dp, vertical = 5.dp)
+                            .height(3.dp)
+                            .clip(CircleShape)
+                            .background(Color.Black.copy(alpha = 0.55f))
+                            .progressSemantics(coverProgress),
+                    ) {
+                        if (progress > 0f) {
+                            Box(
+                                Modifier
+                                    .fillMaxHeight()
+                                    .fillMaxWidth(progress)
+                                    .clip(CircleShape)
+                                    .background(colors.primary),
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -161,44 +184,63 @@ fun VideoListRow(
         ) {
             Text(
                 title.ifBlank { "未命名" },
-                color = MaterialTheme.colorScheme.onSurface,
+                color = colors.onSurface,
                 style = MaterialTheme.typography.titleSmall,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
             meta?.invoke()
         }
-        trailing?.invoke(this)
-        AliStageMenu(expanded = hasMenu && menuOpen, onDismissRequest = { menuOpen = false }) {
-            extraMenuItems?.invoke { menuOpen = false }
-            if (videoActions && aid > 0) {
-                val inLater = aid in LocalWatchLaterAids.current
-                DropdownMenuItem(
-                    text = { Text(if (inLater) "已在稍后再看" else "稍后再看") },
-                    onClick = {
-                        menuOpen = false
-                        QuickActions.addWatchLater(VideoItem(aid = aid, title = title))
-                    },
-                )
+        val menu: @Composable () -> Unit = {
+            AliStageMenu(expanded = hasMenu && menuOpen, onDismissRequest = { menuOpen = false }) {
+                extraMenuItems?.invoke { menuOpen = false }
+                if (videoActions && aid > 0) {
+                    val inLater = aid in LocalWatchLaterAids.current
+                    DropdownMenuItem(
+                        text = { Text(if (inLater) "已在稍后再看" else "稍后再看") },
+                        onClick = {
+                            menuOpen = false
+                            QuickActions.addWatchLater(VideoItem(aid = aid, title = title))
+                        },
+                    )
+                }
+                if (videoActions && (author.isNotBlank() || ownerMid > 0)) {
+                    DropdownMenuItem(
+                        text = { Text("屏蔽此 UP 主") },
+                        onClick = {
+                            menuOpen = false
+                            ContentFilter.blockUp(ownerMid, author)
+                        },
+                    )
+                }
+                if (videoActions && title.isNotBlank()) {
+                    DropdownMenuItem(
+                        text = { Text("屏蔽此标题") },
+                        onClick = {
+                            menuOpen = false
+                            ContentFilter.blockTitle(title)
+                        },
+                    )
+                }
             }
-            if (videoActions && (author.isNotBlank() || ownerMid > 0)) {
-                DropdownMenuItem(
-                    text = { Text("屏蔽此 UP 主") },
-                    onClick = {
-                        menuOpen = false
-                        ContentFilter.blockUp(ownerMid, author)
-                    },
-                )
+        }
+        val overflow: @Composable () -> Unit = {
+            if (hasMenu && menuButtonLabel != null) {
+                Box {
+                    AliStageIconButton(Icons.Filled.MoreVert, menuButtonLabel, { menuOpen = true },
+                        modifier = if (compact) Modifier.size(34.dp, 44.dp) else Modifier)
+                    menu()
+                }
+            } else menu()
+        }
+        if (stackActions && trailing != null && hasMenu && menuButtonLabel != null) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Row(content = trailing)
+                overflow()
             }
-            if (videoActions && title.isNotBlank()) {
-                DropdownMenuItem(
-                    text = { Text("屏蔽此标题") },
-                    onClick = {
-                        menuOpen = false
-                        ContentFilter.blockTitle(title)
-                    },
-                )
-            }
+        } else {
+            trailing?.invoke(this)
+            overflow()
         }
     }
 }

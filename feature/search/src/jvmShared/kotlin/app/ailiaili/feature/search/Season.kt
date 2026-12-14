@@ -56,7 +56,6 @@ import app.ailiaili.core.designsystem.RegisterPageRefresh
 import app.ailiaili.core.designsystem.VideoListRow
 import app.ailiaili.core.designsystem.accountViewModel
 import app.ailiaili.core.designsystem.smoothWheelScroll
-import app.ailiaili.core.designsystem.withItemMotion
 import app.ailiaili.core.model.BangumiDetail
 import app.ailiaili.core.model.BangumiEpisode
 import app.ailiaili.core.model.formatClock
@@ -214,7 +213,6 @@ fun SeasonRoute(
                 var reversed by rememberSaveable(seasonId) { mutableStateOf(false) }
                 val ordered = remember(episodes, reversed) { if (reversed) episodes.asReversed() else episodes }
                 val state = rememberLazyListState()
-                val reducedMotion = app.ailiaili.core.designsystem.LocalAliReducedMotion.current
                 val scope = rememberCoroutineScope()
                 var episodeHeaderHeight by remember { mutableIntStateOf(0) }
                 LazyColumn(Modifier.fillMaxSize().smoothWheelScroll(state, LocalWheelSpeed.current), state = state,
@@ -233,8 +231,7 @@ fun SeasonRoute(
                                     EpisodeJumpMenu(ordered, playback?.episode?.takeIf { marks.isNotEmpty() }) { index ->
                                         scope.launch {
                                             val item = index + 2
-                                            if (reducedMotion) state.scrollToItem(item, -episodeHeaderHeight)
-                                            else state.animateScrollToItem(item, -episodeHeaderHeight)
+                                            state.animateScrollToItem(item, -episodeHeaderHeight)
                                         }
                                     }
                                 }
@@ -258,7 +255,7 @@ fun SeasonRoute(
                             title = ep.longTitle.ifBlank { label },
                             cover = ep.cover,
                             onClick = { onPlay(ep, detail.title, episodes, null) },
-                            modifier = Modifier.withItemMotion { animateItem() }.padding(horizontal = 4.dp),
+                            modifier = Modifier.animateItem().padding(horizontal = 4.dp),
                             coverWidth = 88.dp, coverPlaceholder = false, panel = false, videoActions = false,
                             selected = marks.isNotEmpty() && playback?.episode == ep,
                             coverProgress = progress,

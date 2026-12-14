@@ -1,6 +1,5 @@
 package app.ailiaili.feature.library
 
-import app.ailiaili.core.designsystem.withItemMotion
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -346,7 +345,7 @@ fun HistoryRoute(onBack: () -> Unit, onVideo: (VideoItem) -> Unit, onAuthor: (Vi
                         )
                         SwipeToDismissBox(
                             state = state,
-                            modifier = Modifier.withItemMotion { animateItem() },
+                            modifier = Modifier.animateItem(),
                             enableDismissFromStartToEnd = false,
                             enableDismissFromEndToStart = !editing,
                             backgroundContent = {
@@ -501,7 +500,7 @@ fun FavoritesRoute(onBack: () -> Unit, onLogin: () -> Unit, onOpen: (FavFolder) 
                             title = folder.title.ifBlank { "收藏夹" },
                             cover = folder.cover,
                             onClick = { onOpen(folder) },
-                            modifier = Modifier.withItemMotion { animateItem() },
+                            modifier = Modifier.animateItem(),
                             coverWidth = 104.dp,
                             coverPlaceholder = false,
                             videoActions = false,
@@ -683,7 +682,7 @@ fun FavVideosRoute(
                                             )
                                         },
                                         onClick = toggle,
-                                        modifier = Modifier.withItemMotion { animateItem() },
+                                        modifier = Modifier.animateItem(),
                                         badge = item.durationText,
                                         checked = item.stableKey in picked,
                                         coverWidth = 104.dp,
@@ -924,7 +923,7 @@ fun WatchLaterRoute(
                                             },
                                         )
                                     },
-                                    modifier = Modifier.withItemMotion { animateItem() },
+                                    modifier = Modifier.animateItem(),
                                     meta = {
                                         val metadata = listOfNotNull(item.author.takeIf(String::isNotBlank), progress?.label)
                                         if (metadata.isNotEmpty()) Text(metadata.joinToString(" · "),
