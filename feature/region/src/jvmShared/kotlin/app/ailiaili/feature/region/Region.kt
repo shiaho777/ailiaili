@@ -1,341 +1,222 @@
 package app.ailiaili.feature.region
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items as gridItems
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.lazy.grid.rememberLazyGridState
-import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ViewList
+import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import app.ailiaili.core.designsystem.AliMaterial
-import app.ailiaili.core.designsystem.aliMaterial
-import app.ailiaili.core.designsystem.AliStageBody
-import app.ailiaili.core.designsystem.AliStageIconButton
-import app.ailiaili.core.designsystem.AliStageNotice
-import app.ailiaili.core.designsystem.AliStagePageHeader
-import app.ailiaili.core.designsystem.AliStageTabs
-import app.ailiaili.core.designsystem.BiliPaginationFooter
-import app.ailiaili.core.designsystem.BiliSearchField
-import app.ailiaili.core.designsystem.BiliSectionHeader
-import app.ailiaili.core.designsystem.LocalWheelSpeed
-import app.ailiaili.core.designsystem.MetaRow
-import app.ailiaili.core.designsystem.MetaSpec
-import app.ailiaili.core.designsystem.MetricTone
-import app.ailiaili.core.designsystem.VideoListRow
-import app.ailiaili.core.designsystem.smoothWheelScroll
-import app.ailiaili.core.designsystem.BiliFloatButton
-import app.ailiaili.core.designsystem.ContentFilter
-import app.ailiaili.core.designsystem.rememberContentFilterEditor
-import app.ailiaili.core.designsystem.FilterAutoLoad
-import app.ailiaili.core.designsystem.shellBottomClearance
-import androidx.compose.material3.Surface
-import androidx.compose.material.icons.filled.FilterList
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.filled.GridView
-import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.KeyboardArrowUp
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.snapshotFlow
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.ViewModel
-import androidx.lifecycle.viewModelScope
 import app.ailiaili.core.data.AppGraph
-import app.ailiaili.core.designsystem.LoadBox
-import app.ailiaili.core.designsystem.VideoGrid
-import app.ailiaili.core.designsystem.appViewModel
-import app.ailiaili.core.model.Partition
-import app.ailiaili.core.model.PartitionCatalog
+import app.ailiaili.core.designsystem.*
 import app.ailiaili.core.model.VideoItem
-import app.ailiaili.core.model.afterRegionPage
-import app.ailiaili.core.network.RegionFeedDecode
 import kotlinx.coroutines.launch
 
-class RegionViewModel(private val tid: Int) : ViewModel() {
-    var items by mutableStateOf<List<VideoItem>>(emptyList())
-    var loading by mutableStateOf(true)
-    var loadingMore by mutableStateOf(false)
-    var error by mutableStateOf<String?>(null)
-    var hasMore by mutableStateOf(true)
-    var displayId = 1
-    val seen: MutableSet<String> = mutableSetOf()
-    private var loadGen = 0
-
-    init { reload() }
-
-    fun reload() {
-        val token = ++loadGen
-        displayId = 1
-        seen.clear()
-        items = emptyList()
-        loading = true
-        loadingMore = false
-        hasMore = true
-        error = null
-        viewModelScope.launch {
-            val result = AppGraph.repo.regionFeed(tid, 1)
-            if (token != loadGen) return@launch
-            loading = false
-            result.onSuccess { page -> applyPage(page, reset = true) }
-                .onFailure { error = it.message }
-        }
-    }
-
-    fun loadMore() {
-        if (loading || loadingMore || !hasMore || items.isEmpty()) return
-        val token = loadGen
-        loadingMore = true
-        viewModelScope.launch {
-            val result = AppGraph.repo.regionFeed(tid, displayId)
-            if (token != loadGen) return@launch
-            loadingMore = false
-            result.onSuccess { page -> applyPage(page, reset = false) }
-                .onFailure { error = it.message }
-        }
-    }
-
-    private fun applyPage(page: RegionFeedDecode, reset: Boolean) {
-        val fetched = page.items
-        val outcome = afterRegionPage(displayId, fetched.map { it.bvid }, seen)
-        displayId = outcome.nextDisplayId
-        seen.addAll(outcome.addedBvids)
-        val added = outcome.addedBvids.toSet()
-        items = if (reset) fetched else items + fetched.filter { it.bvid in added }
-        hasMore = !page.ended && !outcome.noMore
-        error = null
-    }
-}
-
-@Composable
-fun RegionPickerRoute(onPick: (Partition) -> Unit, onSearch: () -> Unit) {
-    val navBottom = shellBottomClearance()
-    val grid = rememberLazyGridState()
-    var query by rememberSaveable { mutableStateOf("") }
-    val parts = remember(query) {
-        val keyword = query.trim()
-        PartitionCatalog.all.filter { it.name.contains(keyword, ignoreCase = true) }
-    }
-    LaunchedEffect(parts) { if (parts.isNotEmpty()) grid.scrollToItem(0) }
-    Column(Modifier.fillMaxSize()) {
-        AliStagePageHeader("分区") {
-            AliStageIconButton(Icons.Filled.Search, "全站搜索", onSearch)
-        }
-        AliStageBody(Modifier.weight(1f), maxWidth = 1040.dp) {
-            BiliSearchField(
-                value = query,
-                onValueChange = { query = it },
-                onSearch = null,
-                placeholder = "查找分区",
-                accessibilityLabel = "查找分区",
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 9.dp),
-            )
-            if (parts.isEmpty()) {
-                AliStageNotice("没有匹配的分区", null, Icons.Filled.GridView, actionLabel = "清除搜索", onAction = { query = "" })
-            } else {
-                BiliSectionHeader(
-                    if (query.isBlank()) "全部分区" else "匹配的分区",
-                    modifier = Modifier.padding(horizontal = 14.dp),
-                )
-                LazyVerticalGrid(
-                    columns = GridCells.Adaptive(132.dp),
-                    state = grid,
-                    modifier = Modifier.fillMaxSize().smoothWheelScroll(grid, LocalWheelSpeed.current),
-                    contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 4.dp, bottom = 16.dp + navBottom),
-                    horizontalArrangement = Arrangement.spacedBy(9.dp),
-                    verticalArrangement = Arrangement.spacedBy(9.dp),
-                ) {
-                    gridItems(parts, key = { it.tid }) { part ->
-                        PartitionTile(part, onClick = { onPick(part) })
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun PartitionTile(part: Partition, onClick: () -> Unit) {
-    val colors = MaterialTheme.colorScheme
-    val tint = Color(part.tint)
-    Surface(
-        onClick = onClick,
-        modifier = Modifier.aliMaterial(AliMaterial.Panel, MaterialTheme.shapes.large),
-        shape = MaterialTheme.shapes.large,
-        color = Color.Transparent,
-        contentColor = colors.onSurface,
-    ) {
-        Row(
-            Modifier.fillMaxWidth().heightIn(min = 67.dp).padding(horizontal = 10.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(7.dp),
-        ) {
-            Box(
-                Modifier.size(33.dp).background(tint.copy(alpha = .16f), CircleShape)
-                    .border(1.dp, tint.copy(alpha = .31f), CircleShape),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(part.initial, color = colors.onSurface, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
-            }
-            Text(
-                part.name, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall,
-                maxLines = 2, overflow = TextOverflow.Ellipsis,
-            )
-            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, Modifier.size(14.dp), tint = colors.onSurfaceVariant)
-        }
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun RegionRoute(
-    tid: Int,
-    name: String,
-    onBack: () -> Unit,
+    initialTid: Int?,
+    onBack: (() -> Unit)?,
     onVideo: (VideoItem) -> Unit,
     onAuthor: (VideoItem) -> Unit,
-    vm: RegionViewModel = appViewModel(key = "region-$tid") { RegionViewModel(tid) },
+    onPlayAll: (List<VideoItem>) -> Unit,
+    onSearch: (String) -> Unit,
 ) {
-    app.ailiaili.core.designsystem.RegisterPageRefresh(vm::reload)
-    val gridState = rememberLazyGridState()
-    val listState = rememberLazyListState()
+    val session by AppGraph.repo.session.collectAsState()
+    val library = remember(session.accountKey) { AppGraph.library(session.accountKey) }
+    val vm = accountViewModel("regions") { RegionViewModel(AppGraph.repo::regionFeed) }
     val scope = rememberCoroutineScope()
-    var listMode by rememberSaveable(tid) { mutableStateOf(false) }
-    val shown = app.ailiaili.core.designsystem.rememberFilteredVideos(vm.items)
-    val manageFilters = rememberContentFilterEditor()
-    val canLoadMore = vm.hasMore && vm.error == null
-    val footer: (@Composable () -> Unit)? = if (vm.hasMore && vm.items.isNotEmpty()) {
-        { BiliPaginationFooter(vm.loadingMore, vm.error, vm::loadMore) }
-    } else null
-    if (listMode && canLoadMore) {
-        LaunchedEffect(listState, shown.size) {
-            snapshotFlow { listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1 }.collect { last ->
-                if (last >= 0 && last >= shown.size - 4) vm.loadMore()
+    key(session.accountKey) {
+        val pins by library.pinnedRegions.collectAsState()
+        RegionBrowser(vm, initialTid, pins.filter(regions::containsKey), { id, pin ->
+            scope.launch {
+                if (!library.pinRegion(id, pin)) QuickActions.showToast("无法保存分区置顶")
+            }
+        }, onBack, onVideo, onAuthor, onPlayAll, onSearch)
+    }
+}
+
+@Composable
+internal fun RegionBrowser(
+    vm: RegionViewModel,
+    initialTid: Int?,
+    pins: List<Int>,
+    pin: (Int, Boolean) -> Unit,
+    onBack: (() -> Unit)?,
+    onVideo: (VideoItem) -> Unit,
+    onAuthor: (VideoItem) -> Unit,
+    onPlayAll: (List<VideoItem>) -> Unit,
+    onSearch: (String) -> Unit,
+) {
+    val start = pins.firstOrNull() ?: regions.keys.first()
+    var selection by rememberSaveable { mutableIntStateOf(initialTid?.takeIf(regions::containsKey) ?: start) }
+    val active = if (selection == 0 && pins.size < 2) start else selection
+    val ids = if (active == 0) pins else listOf(active)
+    val name = regions[active]?.name ?: "混合浏览"
+    var picker by remember { mutableStateOf(false) }
+    var listMode by rememberSaveable { mutableStateOf(false) }
+    val holder = rememberSaveableStateHolder()
+    val bottom = shellBottomClearance()
+    val editor = rememberContentFilterEditor()
+    val pages = ids.associateWith { vm.feeds[it] ?: RegionPage() }
+    val loading = pages.values.any { it.loading || it.fresh }
+    val reload = { vm.refresh(ids) }
+    RegisterPageRefresh(reload)
+    LaunchedEffect(ids) {
+        selection = active
+        vm.open(ids)
+    }
+    fun select(id: Int) {
+        selection = id
+        picker = false
+    }
+
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val wide = maxWidth >= 760.dp
+        Column(Modifier.fillMaxSize()) {
+            AliStagePageHeader(if (wide) "分区" else name, onBack = onBack) {
+                if (wide) BiliHeaderAction(Icons.Filled.FilterList, "内容筛选", editor, showLabel = true, tonal = false)
+                if (!wide) AliStageIconButton(Icons.Filled.GridView, "切换分区", { picker = true })
+                AliStageIconButton(
+                    if (listMode) Icons.Filled.GridView else Icons.AutoMirrored.Filled.ViewList,
+                    if (listMode) "封面视图" else "列表视图", { listMode = !listMode },
+                )
+                AliStageIconButton(Icons.Filled.Refresh, "刷新分区", reload, enabled = !loading)
+            }
+            if (!wide) {
+                val order = remember(pins) {
+                    (if (pins.size >= 2) listOf(0) else emptyList()) + pins + regions.keys.filter { it !in pins }
+                }
+                val strip = rememberLazyListState()
+                LaunchedEffect(active, order) { strip.scrollToItem((order.indexOf(active) - 1).coerceAtLeast(0)) }
+                LazyRow(state = strip, contentPadding = PaddingValues(horizontal = 10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    items(order, key = { it }) { id ->
+                        BiliFilterChip(active == id, { select(id) }, { Text(regions[id]?.name ?: "混合浏览") },
+                            leadingIcon = if (id in pins) {
+                                { Icon(Icons.Filled.PushPin, null, Modifier.size(14.dp)) }
+                            } else null)
+                    }
+                }
+            }
+            Row(Modifier.weight(1f).fillMaxWidth().padding(horizontal = if (wide) 14.dp else 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                if (wide) {
+                    RegionDirectory(active, pins, ::select, pin,
+                        Modifier.width(if (this@BoxWithConstraints.maxWidth > 1060.dp) 214.dp else 188.dp)
+                            .fillMaxHeight().padding(bottom = bottom + 12.dp))
+                }
+                AliTabContent(active, Modifier.weight(1f).fillMaxHeight()) { id ->
+                    holder.SaveableStateProvider(id) {
+                        RegionFeed(
+                            name, wide, listMode, pages,
+                            more = { vm.more(ids) }, retry = { vm.retry(ids) },
+                            onVideo, onAuthor, onPlayAll, onSearch,
+                        )
+                    }
+                }
+            }
+        }
+        if (picker && !wide) {
+            AliStageSheet(onDismissRequest = { picker = false }) {
+                RegionDirectory(active, pins, ::select, pin, Modifier.fillMaxWidth().fillMaxHeight(.82f))
             }
         }
     }
-    Scaffold(
-        topBar = {
-            Column {
-                AliStagePageHeader(name, onBack = onBack) {
-                    AliStageIconButton(Icons.Filled.Refresh, "刷新", vm::reload, enabled = !vm.loading)
+}
+
+internal val filterSaver = listSaver<RegionFilter, Any>(
+    save = { listOf(it.query, it.length.name, it.unique, it.sort.name) },
+    restore = { RegionFilter(it[0] as String, Length.valueOf(it[1] as String), it[2] as Boolean, RegionSort.valueOf(it[3] as String)) },
+)
+
+@Composable
+internal fun RegionTools(
+    name: String,
+    wide: Boolean,
+    sources: Int,
+    count: Int,
+    loaded: Int,
+    filter: RegionFilter,
+    update: (RegionFilter) -> Unit,
+    onMore: (() -> Unit)?,
+    onPlay: () -> Unit,
+    onSearch: (String) -> Unit,
+) {
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    val colors = MaterialTheme.colorScheme
+    Row(Modifier.fillMaxWidth().padding(vertical = 5.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        if (wide) {
+            Column(Modifier.weight(1f)) {
+                Text(name, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                val prefix = if (sources > 1) "$sources 个分区 · " else ""
+                Text(prefix + if (filter.filtered) "匹配 $count / $loaded" else "已加载 $loaded 个视频",
+                    color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodySmall, maxLines = 1,
+                    overflow = TextOverflow.Ellipsis)
+            }
+        }
+        AliStageTabs(
+            RegionSort.entries.map { it.label }, filter.sort.ordinal,
+            { update(filter.copy(sort = RegionSort.entries[it])) },
+            if (wide) Modifier.width(244.dp) else Modifier.weight(1f),
+            underline = true,
+        )
+        AliStageIconButton(Icons.Filled.Tune, "筛选分区视频", { expanded = !expanded },
+            selected = expanded || filter.filtered)
+        BiliHeaderAction(Icons.Filled.PlayArrow, "连播", onPlay, enabled = count > 0, showLabel = wide)
+    }
+    val moreAction: @Composable () -> Unit = {
+        if (filter.manual && onMore != null) BiliAssistChip("再加载一批", onMore)
+    }
+    if (expanded) {
+        AliStagePanel(Modifier.fillMaxWidth().padding(bottom = 8.dp), contentPadding = PaddingValues(8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                BiliSearchField(filter.query, { update(filter.copy(query = it)) }, null,
+                    "在已加载的视频中查找标题、UP 主或 BV 号", Modifier.weight(1f),
+                    accessibilityLabel = "查找分区视频")
+                if (filter.query.isNotBlank()) {
+                    BiliHeaderAction(Icons.Filled.Search, "全站搜", { onSearch(filter.query.trim()) }, showLabel = true, tonal = false)
                 }
-                AliStageTabs(
-                    labels = listOf("封面", "列表"),
-                    selected = if (listMode) 1 else 0,
-                    onSelect = { listMode = it == 1 },
-                    modifier = Modifier.widthIn(max = 290.dp).fillMaxWidth().padding(horizontal = 12.dp),
-                )
+                AliStageIconButton(Icons.Filled.Close, "收起筛选", { expanded = false })
             }
-        },
-    ) { padding ->
-        Box(Modifier.fillMaxSize().padding(padding)) {
-            FilterAutoLoad(
-                shownEmpty = vm.items.isNotEmpty() && shown.isEmpty(),
-                hasMore = canLoadMore,
-                loading = vm.loading || vm.loadingMore,
-                onLoadMore = vm::loadMore,
-            )
-            LoadBox(
-                vm.loading || vm.loadingMore,
-                vm.error.takeIf { vm.items.isEmpty() },
-                vm.items.isEmpty(),
-                "这个分区暂时没有内容",
-                vm::reload,
-            ) {
-                when {
-                    shown.isEmpty() -> Column(Modifier.fillMaxWidth()) {
-                        AliStageNotice("本页没有符合筛选条件的视频", ContentFilter.summary(), Icons.Filled.FilterList,
-                            actionLabel = "调整内容筛选", onAction = manageFilters)
-                        footer?.invoke()
-                    }
-                    listMode -> AliStageBody {
-                        LazyColumn(
-                            state = listState,
-                            modifier = Modifier.fillMaxSize().smoothWheelScroll(listState, LocalWheelSpeed.current),
-                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 6.dp),
-                        ) {
-                            items(shown, key = { it.stableKey }) { video ->
-                                VideoListRow(
-                                    title = video.title,
-                                    cover = video.cover,
-                                    onClick = { onVideo(video) },
-                                    badge = video.durationText,
-                                    author = video.author,
-                                    ownerMid = video.ownerMid,
-                                    aid = video.aid,
-                                    coverWidth = 104.dp,
-                                    panel = true,
-                                    meta = {
-                                        if (video.author.isNotBlank()) {
-                                            MetaRow(
-                                                listOf(MetaSpec(Icons.Filled.Person, video.author, MetricTone.Neutral)),
-                                                modifier = Modifier.clickable(enabled = video.ownerMid > 0) { onAuthor(video) },
-                                            )
-                                        }
-                                    },
-                                )
-                            }
-                            if (footer != null) item { footer() }
-                        }
-                    }
-                    else -> VideoGrid(
-                        shown, onVideo, onAuthor, state = gridState,
-                        onLoadMore = if (canLoadMore) vm::loadMore else null,
-                        footer = footer,
-                    )
+            FlowRow(Modifier.fillMaxWidth().padding(top = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                verticalArrangement = Arrangement.spacedBy(5.dp),
+                itemVerticalAlignment = Alignment.CenterVertically) {
+                Length.entries.forEach { length ->
+                    BiliFilterChip(filter.length == length, { update(filter.copy(length = length)) }, { Text(length.label) })
                 }
+                BiliFilterChip(filter.unique, { update(filter.copy(unique = !filter.unique)) }, { Text("每位 UP 一条") })
+                if (!wide) Text("$count / $loaded", style = MaterialTheme.typography.labelMedium)
+                moreAction()
+                if (filter.filtered) BiliAssistChip("重置", { update(RegionFilter(sort = filter.sort)) })
             }
-            val away = if (listMode) listState.firstVisibleItemIndex > 0 else gridState.firstVisibleItemIndex > 0
-            if (away) {
-                BiliFloatButton(
-                    Icons.Filled.KeyboardArrowUp,
-                    "回到顶部",
-                    modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp),
-                    onClick = {
-                        scope.launch {
-                            if (listMode) {
-                                listState.animateScrollToItem(0)
-                            } else {
-                                gridState.animateScrollToItem(0)
-                            }
-                        }
-                    },
-                )
-            }
+        }
+    } else if (filter.filtered) {
+        Row(Modifier.fillMaxWidth().padding(bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(listOfNotNull(filter.query.trim().ifEmpty { null }, filter.length.takeUnless { it == Length.Any }?.label,
+                "每位 UP 一条".takeIf { filter.unique }).joinToString(" · "),
+                Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium)
+            moreAction()
+            Spacer(Modifier.width(4.dp))
+            BiliAssistChip("$count 个结果 · 清除", { update(RegionFilter(sort = filter.sort)) })
+        }
+    } else if (filter.manual || !wide && sources > 1) {
+        Row(Modifier.fillMaxWidth().padding(bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            val label = if (filter.manual) "仅对已加载的 $loaded 个视频排序" else "$sources 个分区 · $loaded 个视频"
+            Text(label, Modifier.weight(1f), color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+            moreAction()
         }
     }
 }

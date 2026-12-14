@@ -1,14 +1,18 @@
 package app.ailiaili.feature.search
 
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Tv
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -16,10 +20,14 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -33,6 +41,9 @@ import app.ailiaili.core.designsystem.BiliPaginationFooter
 import app.ailiaili.core.designsystem.LoadBox
 import app.ailiaili.core.designsystem.RegisterPageRefresh
 import app.ailiaili.core.designsystem.accountViewModel
+import app.ailiaili.core.designsystem.aliControlFeedback
+import app.ailiaili.core.designsystem.biliPressScale
+import app.ailiaili.core.designsystem.shellBottomClearance
 import app.ailiaili.core.model.BangumiItem
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.isActive
@@ -87,6 +98,24 @@ internal class FollowedSeasonsViewModel(private val type: Int) : ViewModel() {
 }
 
 @Composable
+private fun FollowedRetryAction(label: String, onClick: () -> Unit) {
+    val interaction = remember { MutableInteractionSource() }
+    Box(
+        Modifier
+            .padding(horizontal = 12.dp)
+            .heightIn(min = 40.dp)
+            .biliPressScale(interaction)
+            .clip(MaterialTheme.shapes.small)
+            .aliControlFeedback(interaction, leadingMark = true)
+            .clickable(interaction, indication = null, role = Role.Button, onClick = onClick)
+            .padding(horizontal = 12.dp),
+        contentAlignment = Alignment.CenterStart,
+    ) {
+        Text(label, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)
+    }
+}
+
+@Composable
 fun FollowedSeasonsRoute(onBack: () -> Unit, onSeason: (BangumiItem) -> Unit, onLogin: () -> Unit) {
     val session by AppGraph.repo.session.collectAsState()
     if (!session.loggedIn) {
@@ -108,12 +137,12 @@ fun FollowedSeasonsRoute(onBack: () -> Unit, onSeason: (BangumiItem) -> Unit, on
                 AliStageIconButton(Icons.Filled.Refresh, "刷新当前列表", vm::refresh, enabled = !vm.loading)
             }
         }) { padding ->
-            AliStageBody(Modifier.padding(padding), maxWidth = 1050.dp) {
+            AliStageBody(Modifier.padding(padding).padding(bottom = shellBottomClearance()), maxWidth = 1050.dp) {
                 AliStageTabs(listOf("番剧", "影视"), type - 1, { type = it + 1 },
-                    Modifier.widthIn(max = 340.dp).fillMaxWidth().padding(horizontal = 12.dp))
+                    Modifier.widthIn(max = 340.dp).fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp))
                 val firstPage = vm.requestedPage == 1
                 if (firstPage && vm.error != null && vm.items.isNotEmpty()) {
-                    TextButton(onClick = vm::retry) { Text("刷新失败，点此重试") }
+                    FollowedRetryAction("刷新失败，点此重试", vm::retry)
                 }
                 positions.SaveableStateProvider(type) {
                     LoadBox(vm.loading && firstPage, vm.error, vm.items.isEmpty(),

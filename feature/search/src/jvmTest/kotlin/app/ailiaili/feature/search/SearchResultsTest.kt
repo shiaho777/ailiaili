@@ -16,6 +16,13 @@ class SearchResultsTest {
     private val query = SearchQuery("committed query", ContentKind.Video, SearchOrder.Latest)
 
     @Test
+    fun pinsRetainVideoOrderAndIgnoreInvalidOrder() {
+        assertEquals(query, query.toPin().toQuery())
+        assertEquals(SearchOrder.Relevance, query.toPin().copy(order = "unknown").toQuery().order)
+        assertEquals(SearchOrder.Relevance, query.toPin().copy(kind = ContentKind.Live).toQuery().order)
+    }
+
+    @Test
     fun failedPageRetainsResultsAndRetriesTheSamePage() {
         val video = VideoItem(bvid = "first")
         val first = SearchResults(query).receive(1, Result.success(SearchPage(listOf(video), hasMore = true)))

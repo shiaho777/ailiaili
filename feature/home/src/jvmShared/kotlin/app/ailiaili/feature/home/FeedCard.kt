@@ -1,24 +1,20 @@
 package app.ailiaili.feature.home
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.EnterTransition
-import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
-import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -26,61 +22,55 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Comment
+import androidx.compose.material.icons.automirrored.filled.VolumeOff
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
+import androidx.compose.material.icons.filled.AddCircleOutline
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.BookmarkBorder
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Fullscreen
-import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.SkipNext
+import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.NotInterested
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Replay
+import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Share
-import androidx.compose.material.icons.automirrored.filled.VolumeOff
-import androidx.compose.material.icons.automirrored.filled.VolumeUp
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Replay
 import androidx.compose.material3.CircularProgressIndicator
-import app.ailiaili.core.designsystem.shellBottomClearance
-import app.ailiaili.core.designsystem.aliAmbient
-import app.ailiaili.core.designsystem.aliControlFeedback
-import app.ailiaili.core.designsystem.biliPressScale
-import app.ailiaili.core.designsystem.aliMaterial
-import app.ailiaili.core.designsystem.aliPlaybackAccent
-import app.ailiaili.core.designsystem.AliMaterial
-import app.ailiaili.core.designsystem.AliStageMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -89,16 +79,30 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import app.ailiaili.core.data.AppGraph
 import app.ailiaili.core.designsystem.AliColors
-import app.ailiaili.core.designsystem.AliStageIconButton
+import app.ailiaili.core.designsystem.AliMaterial
+import app.ailiaili.core.designsystem.AliSpring
+import app.ailiaili.core.designsystem.AliStageMenuOption
+import app.ailiaili.core.designsystem.AliStageMenu
+import app.ailiaili.core.designsystem.AliVideoAction
+import app.ailiaili.core.designsystem.AliVideoGlyph
+import app.ailiaili.core.designsystem.AliVideoText
 import app.ailiaili.core.designsystem.LocalWatchLaterAids
 import app.ailiaili.core.designsystem.QuickActions
-import app.ailiaili.core.model.VideoItem
+import app.ailiaili.core.designsystem.aliAmbient
+import app.ailiaili.core.designsystem.aliControlFeedback
+import app.ailiaili.core.designsystem.aliMaterial
+import app.ailiaili.core.designsystem.aliPlaybackAccent
+import app.ailiaili.core.designsystem.aliSpring
+import app.ailiaili.core.designsystem.biliPressScale
+import app.ailiaili.core.designsystem.shellBottomClearance
 import app.ailiaili.core.model.PlayerScale
+import app.ailiaili.core.model.VideoItem
 import app.ailiaili.core.model.cdnThumb
 import app.ailiaili.core.model.formatClock
 import app.ailiaili.core.model.formatCount
+import app.ailiaili.core.model.formatRelativeTime
+import app.ailiaili.core.model.videoMomentUrl
 import app.ailiaili.core.player.VideoSurface
 import coil3.compose.AsyncImage
 import kotlinx.coroutines.launch
@@ -106,9 +110,12 @@ import kotlinx.coroutines.launch
 @Composable
 internal fun FeedCard(
     item: VideoItem,
+    modifier: Modifier,
     overlay: Boolean,
     active: Boolean,
     autoplay: Boolean,
+    manualStart: Boolean,
+    suspended: Boolean,
     muted: Boolean,
     volume: Float,
     onMute: () -> Unit,
@@ -116,12 +123,27 @@ internal fun FeedCard(
     onAuthor: (VideoItem) -> Unit,
     onComments: () -> Unit,
     onDismiss: (() -> Unit)?,
+    vm: HomeViewModel,
+    commentsOpen: Boolean,
     onPrevious: (() -> Unit)?,
     onNext: (() -> Unit)?,
     onRetryPage: (() -> Unit)?,
 ) {
     var retry by remember { mutableIntStateOf(0) }
-    val playback = if (active) rememberFeedPlayback(item, autoplay, volume, retry) else null
+    var requested by remember(active, manualStart) { mutableStateOf(false) }
+    val awaitingFocus = manualStart && !requested
+    val allowed = !suspended && (autoplay || manualStart && requested)
+    val playback = if (active) rememberFeedPlayback(item, allowed, volume, retry) else null
+    LaunchedEffect(playback, playback?.ready, vm.feedSpeed) {
+        if (!item.isLive && playback != null && playback.ready && playback.engine.playbackSpeed != vm.feedSpeed) {
+            playback.engine.setPlaybackSpeed(vm.feedSpeed)
+        }
+    }
+    val toggle = {
+        if (awaitingFocus) requested = true
+        if (!awaitingFocus || playback?.paused == true || playback?.ended == true) playback?.toggle()
+        Unit
+    }
     val openPlayer = {
         val position = if (!item.isLive && playback?.hasFrame == true && !playback.ended && !playback.failed &&
             !playback.engine.isSeekPending
@@ -130,55 +152,107 @@ internal fun FeedCard(
     }
     val navBottom = shellBottomClearance()
     if (overlay) {
-        Box(Modifier.fillMaxSize()) {
-            FeedStage(item, playback, autoplay, { retry++ }, openPlayer, Modifier.fillMaxSize(), overlay = true)
+        Box(modifier.fillMaxSize()) {
+            FeedStage(item, playback, allowed, awaitingFocus, toggle, { retry++ }, openPlayer, Modifier.fillMaxSize(), overlay = true)
             FeedOverlay(
                 item, playback, muted, onMute, openPlayer, onAuthor, onComments, onDismiss, onRetryPage,
-                Modifier.align(Alignment.BottomCenter), navBottom,
+                Modifier.align(Alignment.BottomCenter), navBottom, vm,
             )
         }
         return
     }
 
-    BoxWithConstraints(Modifier.fillMaxSize()) {
-        if (maxWidth >= 600.dp && maxHeight >= 300.dp) {
-            Row(
-                Modifier.fillMaxSize().padding(start = 12.dp, top = 4.dp, end = 8.dp, bottom = navBottom + 10.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                BoxWithConstraints(Modifier.weight(1f).fillMaxHeight().clip(MaterialTheme.shapes.large)) {
-                    val scale = feedStageScale(playback?.aspectRatio, maxWidth.value / maxHeight.value)
-                    FeedStage(item, playback, autoplay, { retry++ }, openPlayer, Modifier.fillMaxSize(), overlay = true, scale = scale)
-                    FeedWideOverlay(item, playback, muted, onMute, openPlayer, onAuthor, onComments, onDismiss)
+    BoxWithConstraints(modifier.fillMaxSize().padding(horizontal = 12.dp).padding(bottom = navBottom + 12.dp)) {
+        val scale = LocalDensity.current.fontScale.coerceAtLeast(1f)
+        val wide = maxWidth >= 600.dp * scale
+        val compact = maxWidth < 470.dp * scale
+        val showDate = maxWidth >= 690.dp * scale
+        val short = maxHeight < 390.dp * scale
+        val colors = MaterialTheme.colorScheme
+        Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(Modifier.weight(1f).fillMaxWidth().clip(MaterialTheme.shapes.large).background(AliColors.StageMedia)) {
+                BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+                    val ratio = playback?.aspectRatio ?: 0f
+                    val room = wide && ratio > 0f && maxHeight - maxWidth / ratio >= 80.dp
+                    val count = (maxWidth / 108.dp).toInt().coerceIn(5, 8)
+                    Column(Modifier.fillMaxSize()) {
+                        FeedStage(item, playback, allowed, awaitingFocus, toggle, { retry++ }, openPlayer, Modifier.weight(1f).fillMaxWidth())
+                        if (room && !item.isLive && playback != null && playback.hasFrame && !playback.failed) {
+                            FeedFilmstrip(vm.repo, item.bvid, playback, count)
+                        }
+                    }
                 }
-                Column(
-                    Modifier.aliMaterial(AliMaterial.Floating, MaterialTheme.shapes.medium).padding(vertical = 3.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                ) {
-                    AliStageIconButton(Icons.Filled.KeyboardArrowUp, "上一条", { onPrevious?.invoke() }, enabled = onPrevious != null)
-                    AliStageIconButton(Icons.Filled.KeyboardArrowDown, "下一条", { onNext?.invoke() }, enabled = onNext != null)
-                    if (onRetryPage != null) AliStageIconButton(Icons.Filled.Replay, "重试加载", onRetryPage)
-                }
+                FeedTransport(item, playback, awaitingFocus, toggle, onPrevious, onNext, onRetryPage,
+                    muted, onMute, vm.feedSpeed, { vm.feedSpeed = it }, openPlayer, wide, compact)
             }
-        } else {
-            Column(Modifier.fillMaxSize()) {
-                FeedStage(item, playback, autoplay, { retry++ }, openPlayer, Modifier.weight(1f).fillMaxWidth())
-                FeedMetadata(
-                    item, playback, muted, onMute, openPlayer, onAuthor, onComments, onDismiss, onRetryPage,
-                    Modifier.fillMaxWidth().padding(bottom = navBottom).padding(9.dp)
-                        .aliMaterial(AliMaterial.Playback, MaterialTheme.shapes.large).padding(horizontal = 12.dp, vertical = 7.dp),
-                )
+            Column(Modifier.fillMaxWidth().aliMaterial(AliMaterial.Panel, MaterialTheme.shapes.large)
+                .padding(horizontal = if (wide) 16.dp else 10.dp, vertical = if (short) 4.dp else 10.dp),
+                verticalArrangement = Arrangement.spacedBy(if (short) 0.dp else 6.dp)) {
+                FeedTitle(item.title, wide, onMedia = false, short = short)
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        FeedAuthor(item, onAuthor, Modifier.weight(1f, fill = false), onMedia = false)
+                        if (!short || wide) {
+                            val info = buildList {
+                                if (item.statsReady && item.viewCount > 0) add(formatCount(item.viewCount) + if (item.isLive) " 人气" else " 播放")
+                                if (!item.isLive && item.pubdate > 0L && showDate) add(formatRelativeTime(item.pubdate))
+                            }
+                            if (info.isNotEmpty()) Text(info.joinToString(" · "), maxLines = 1,
+                                style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
+                        }
+                    }
+                    if (wide || short || item.isLive) {
+                        FeedActionDock(item, playback, onComments, onDismiss, vm, commentsOpen, inline = wide && !short)
+                    }
+                }
+                if (!wide && !short && !item.isLive) FeedActionDock(item, playback, onComments, onDismiss, vm, commentsOpen, fill = true)
             }
         }
     }
 }
 
-private fun feedStageScale(videoRatio: Float?, stageRatio: Float): PlayerScale {
-    if (videoRatio == null || !videoRatio.isFinite() || !stageRatio.isFinite() || videoRatio < 1f || stageRatio < 1f) {
-        return PlayerScale.Fit
+@Composable
+private fun FeedTransport(
+    item: VideoItem, playback: FeedPlayback?, awaitingFocus: Boolean, toggle: () -> Unit,
+    previous: (() -> Unit)?, next: (() -> Unit)?, retry: (() -> Unit)?,
+    muted: Boolean, onMute: () -> Unit, speed: Float, onSpeed: (Float) -> Unit,
+    openPlayer: () -> Unit, wide: Boolean, compact: Boolean,
+) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (!compact) FeedIconButton(Icons.Filled.SkipPrevious, "上一条", previous)
+        FeedPlayButton(playback, awaitingFocus, toggle)
+        if (retry != null) FeedIconButton(Icons.Filled.Replay, "重试加载", retry)
+        if (!compact) FeedIconButton(Icons.Filled.SkipNext, "下一条", next)
+        if (item.isLive) Spacer(Modifier.weight(1f))
+        else Box(Modifier.weight(1f)) { FeedTimeline(playback, item.durationSec) }
+        FeedIconButton(
+            if (muted) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp,
+            if (muted) "打开声音" else "静音", onMute)
+        if (!compact && !item.isLive) FeedSpeed(speed, onSpeed)
+        if (wide) FeedTextButton(if (item.isLive) "进入直播间" else "完整播放", openPlayer)
+        else FeedIconButton(Icons.Filled.Fullscreen, "打开完整播放器", openPlayer)
     }
-    return if (minOf(videoRatio, stageRatio) / maxOf(videoRatio, stageRatio) >= .82f) PlayerScale.Crop else PlayerScale.Fit
+}
+
+@Composable
+private fun FeedSpeed(speed: Float, onSelect: (Float) -> Unit) {
+    var expanded by remember { mutableStateOf(false) }
+    fun label(value: Float) = value.toString().removeSuffix(".0") + "×"
+    Box {
+        FeedTextButton(label(speed)) { expanded = true }
+        AliStageMenu(expanded, { expanded = false }) {
+            Text("片流倍速", Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelMedium)
+            for (rate in listOf(.75f, 1f, 1.25f, 1.5f, 1.75f, 2f)) {
+                AliStageMenuOption(if (rate == 1f) "1× 原速" else label(rate), speed == rate) {
+                    expanded = false
+                    onSelect(rate)
+                }
+            }
+        }
+    }
 }
 
 @Composable
@@ -186,6 +260,8 @@ private fun FeedStage(
     item: VideoItem,
     playback: FeedPlayback?,
     autoplay: Boolean,
+    awaitingFocus: Boolean,
+    onToggle: () -> Unit,
     onRetry: () -> Unit,
     onVideo: () -> Unit,
     modifier: Modifier,
@@ -193,6 +269,8 @@ private fun FeedStage(
     scale: PlayerScale = PlayerScale.Fit,
 ) {
     val backdrop = if (overlay) Modifier.aliAmbient(onMedia = true) else Modifier.background(AliColors.StageMedia)
+    val stageInteraction = remember { MutableInteractionSource() }
+    val accent = aliPlaybackAccent()
     Box(modifier.then(backdrop), contentAlignment = Alignment.Center) {
         if (playback != null) {
             VideoSurface(playback.engine, Modifier.fillMaxSize(), scale)
@@ -207,136 +285,93 @@ private fun FeedStage(
         }
         if (playback?.failed == true) {
             Column(
-                Modifier.padding(16.dp).aliMaterial(AliMaterial.Panel, MaterialTheme.shapes.large, elevated = true),
+                Modifier.fillMaxSize().background(Color.Black.copy(alpha = .48f)),
                 horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
             ) {
-                FeedNotice("视频暂时无法播放", null, "重试", onRetry)
-                TextButton(onClick = onVideo) { Text("打开完整播放器") }
+                AliVideoText("视频暂时无法播放", style = MaterialTheme.typography.titleMedium)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    AliVideoAction("重试", Icons.Rounded.Refresh, onRetry, compact = true)
+                    AliVideoAction("打开完整播放器", Icons.AutoMirrored.Rounded.OpenInNew, onVideo, compact = true)
+                }
             }
         } else if (playback != null) {
             val label = when {
                 playback.ended -> "重新播放"
-                playback.paused -> "播放"
+                playback.paused || awaitingFocus -> "播放"
                 else -> "暂停"
             }
             Box(
-                Modifier.fillMaxSize().clickable(
-                    interactionSource = null,
-                    indication = null,
-                    role = Role.Button,
-                    onClickLabel = label,
-                    onClick = playback::toggle,
-                ).semantics { contentDescription = "视频画面" },
+                Modifier.fillMaxSize()
+                    .aliControlFeedback(stageInteraction, focusColor = accent, surfaceFeedback = false)
+                    .clickable(
+                        interactionSource = stageInteraction,
+                        indication = null,
+                        role = Role.Button,
+                        onClickLabel = label,
+                        onClick = onToggle,
+                    ).semantics { contentDescription = "视频画面" },
                 contentAlignment = Alignment.Center,
             ) {
-                val showPlay = playback.paused || playback.ended
+                val showPlay = playback.paused || playback.ended || awaitingFocus
                 AnimatedVisibility(
                     visible = showPlay,
-                    enter = fadeIn() + scaleIn(initialScale = .88f),
-                    exit = fadeOut() + scaleOut(targetScale = .88f),
+                    enter = fadeIn(aliSpring(AliSpring.Gentle)) + scaleIn(aliSpring(AliSpring.Bouncy), initialScale = .88f),
+                    exit = fadeOut(aliSpring(AliSpring.Gentle)) + scaleOut(aliSpring(AliSpring.Gentle), targetScale = .88f),
                 ) {
-                    Box(
-                        Modifier.size(68.dp).aliMaterial(AliMaterial.Playback, CircleShape, elevated = true),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            if (playback.ended) Icons.Filled.Replay else Icons.Filled.PlayArrow,
-                            null,
-                            Modifier.size(34.dp),
-                            tint = AliColors.StageInk,
-                        )
-                    }
+                    AliVideoGlyph(
+                        if (playback.ended) Icons.Rounded.Replay else Icons.Rounded.PlayArrow,
+                        Modifier.size(44.dp),
+                    )
                 }
                 if (!showPlay && !playback.hasFrame && autoplay) {
-                    CircularProgressIndicator(Modifier.size(30.dp), color = aliPlaybackAccent(), trackColor = AliColors.StagePanel)
+                    CircularProgressIndicator(Modifier.size(30.dp), color = accent, trackColor = AliColors.StagePanel)
                 }
             }
         }
         if (item.isLive && !overlay) {
-            Text(
-                "直播",
-                Modifier.align(Alignment.TopStart).padding(10.dp)
-                    .background(AliColors.StagePanel, CircleShape).padding(horizontal = 8.dp, vertical = 4.dp),
-                style = MaterialTheme.typography.labelMedium,
-                fontWeight = FontWeight.Bold,
-                color = AliColors.StageInk,
-            )
+            FeedLiveBadge(Modifier.align(Alignment.TopStart).padding(10.dp))
         }
     }
 }
 
 @Composable
-private fun FeedMetadata(
-    item: VideoItem,
-    playback: FeedPlayback?,
-    muted: Boolean,
-    onMute: () -> Unit,
-    onVideo: () -> Unit,
-    onAuthor: (VideoItem) -> Unit,
-    onComments: () -> Unit,
-    onDismiss: (() -> Unit)?,
-    onRetryPage: (() -> Unit)?,
-    modifier: Modifier,
-) {
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(3.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            FeedAuthor(item, onAuthor, Modifier.weight(1f))
-            FeedMediaButtons(muted, onMute, onVideo)
-        }
-        FeedTitle(item.title, wide = false)
-        if (!item.isLive) {
-            FeedTimeline(playback, item.durationSec)
-        }
-        FeedActionDock(item, playback, onComments, onDismiss)
-        if (onRetryPage != null) TextButton(onClick = onRetryPage) { Text("重试加载", color = aliPlaybackAccent()) }
+private fun FeedLiveBadge(modifier: Modifier = Modifier) {
+    Row(
+        modifier.aliMaterial(AliMaterial.Playback, CircleShape).padding(horizontal = 9.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
+    ) {
+        Box(Modifier.size(6.dp).background(aliPlaybackAccent(), CircleShape))
+        Text(
+            "直播中",
+            color = AliColors.StageInk,
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1,
+        )
     }
 }
 
 @Composable
-private fun FeedWideOverlay(
-    item: VideoItem,
-    playback: FeedPlayback?,
-    muted: Boolean,
-    onMute: () -> Unit,
-    onVideo: () -> Unit,
-    onAuthor: (VideoItem) -> Unit,
-    onComments: () -> Unit,
-    onDismiss: (() -> Unit)?,
-) {
-    Box(Modifier.fillMaxSize().drawWithCache {
-        onDrawBehind { drawRect(Color.Black.copy(alpha = .28f)) }
-    }) {
-        Column(
-            Modifier.align(Alignment.BottomStart).padding(start = 18.dp, end = 84.dp, bottom = 62.dp).widthIn(max = 540.dp),
-            verticalArrangement = Arrangement.spacedBy(3.dp),
-        ) {
-            if (item.isLive) Text("直播中", color = AliColors.StageInk, style = MaterialTheme.typography.labelMedium)
-            FeedAuthor(item, onAuthor)
-            FeedTitle(item.title, wide = true)
-        }
-        if (!item.isLive || onDismiss != null) {
-            Box(Modifier.align(Alignment.BottomEnd).padding(end = 12.dp, bottom = 61.dp)) {
-                FeedActionDock(item, playback, onComments, onDismiss, vertical = true, floating = true)
-            }
-        }
-        Row(
-            Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            FeedPlayButton(playback)
-            if (item.isLive) {
-                Spacer(Modifier.weight(1f))
-                FeedIconButton(
-                    if (muted) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp,
-                    if (muted) "打开声音" else "静音", onMute,
-                )
-                TextButton(onClick = onVideo) { Text("进入直播间", color = AliColors.StageInk) }
-            } else {
-                Box(Modifier.weight(1f)) { FeedTimeline(playback, item.durationSec) }
-                FeedMediaButtons(muted, onMute, onVideo)
-            }
-        }
-    }
+private fun FeedTextButton(label: String, onClick: () -> Unit) {
+    val interaction = remember { MutableInteractionSource() }
+    val accent = aliPlaybackAccent()
+    Text(
+        label,
+        modifier = Modifier.heightIn(min = 44.dp).clip(MaterialTheme.shapes.small)
+            .biliPressScale(interaction, .96f)
+            .aliControlFeedback(interaction, focusColor = accent, surfaceFeedback = false)
+            .clickable(
+                interactionSource = interaction,
+                indication = null,
+                role = Role.Button,
+                onClick = onClick,
+            ).padding(horizontal = 14.dp, vertical = 10.dp),
+        color = AliColors.StageInk,
+        style = MaterialTheme.typography.labelLarge,
+        maxLines = 1,
+    )
 }
 
 @Composable
@@ -352,36 +387,26 @@ private fun FeedOverlay(
     onRetryPage: (() -> Unit)?,
     modifier: Modifier,
     navBottom: Dp,
+    vm: HomeViewModel,
 ) {
     Column(
-        modifier.fillMaxWidth().drawWithCache {
-            onDrawBehind { drawRect(AliColors.StageMedia.copy(alpha = .6f)) }
-        }.padding(start = 15.dp, end = 9.dp, bottom = navBottom + if (item.isLive) 12.dp else 0.dp),
+        modifier.fillMaxWidth().padding(horizontal = 10.dp).padding(bottom = navBottom + 8.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         Row(
             Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.Bottom,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                if (item.isLive) {
-                    Text(
-                        "直播",
-                        Modifier.background(AliColors.StagePanel, CircleShape)
-                            .padding(horizontal = 7.dp, vertical = 3.dp),
-                        color = AliColors.StageInk,
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.Bold,
-                    )
-                }
+            Column(Modifier.weight(1f).background(AliColors.StageMedia.copy(alpha = .63f), MaterialTheme.shapes.large)
+                .padding(horizontal = 12.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                if (item.isLive) FeedLiveBadge()
                 FeedAuthor(item, onAuthor)
                 FeedTitle(item.title, wide = false)
                 FeedMediaButtons(muted, onMute, onVideo, spacious = true)
-                if (onRetryPage != null) {
-                    TextButton(onClick = onRetryPage) { Text("重试加载", color = aliPlaybackAccent()) }
-                }
+                if (onRetryPage != null) FeedTextButton("重试加载", onRetryPage)
             }
-            FeedActionDock(item, playback, onComments, onDismiss, vertical = true)
+            FeedActionDock(item, playback, onComments, onDismiss, vm, false, vertical = true)
         }
         if (!item.isLive) FeedTimeline(playback, item.durationSec, overlay = true)
     }
@@ -392,17 +417,26 @@ private fun FeedAuthor(
     item: VideoItem,
     onAuthor: (VideoItem) -> Unit,
     modifier: Modifier = Modifier,
+    onMedia: Boolean = true,
 ) {
-    val author = modifier.heightIn(min = 44.dp).clip(RoundedCornerShape(8.dp))
+    val author = modifier.heightIn(min = if (onMedia) 44.dp else 34.dp).clip(MaterialTheme.shapes.extraSmall)
+    val interaction = remember { MutableInteractionSource() }
+    val accent = if (onMedia) aliPlaybackAccent() else MaterialTheme.colorScheme.primary
     Row(
-        if (item.ownerMid > 0) author.clickable(role = Role.Button, onClickLabel = "打开 UP 主空间") { onAuthor(item) }
+        if (item.ownerMid > 0) author.biliPressScale(interaction, .97f)
+            .aliControlFeedback(interaction, focusColor = accent, surfaceFeedback = false)
+            .clickable(
+                interactionSource = interaction,
+                indication = null,
+                role = Role.Button,
+                onClickLabel = "打开 UP 主空间",
+            ) { onAuthor(item) }
         else author,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
-            Modifier.size(30.dp).clip(CircleShape).background(AliColors.Ink)
-                .border(1.dp, AliColors.StageInk.copy(alpha = .26f), CircleShape),
+            Modifier.size(if (onMedia) 30.dp else 24.dp).clip(CircleShape).background(AliColors.Ink),
             contentAlignment = Alignment.Center,
         ) {
             if (item.ownerFace.isBlank()) {
@@ -418,7 +452,7 @@ private fun FeedAuthor(
         }
         Text(
             item.author.ifBlank { "视频作者" },
-            color = AliColors.StageInk,
+            color = if (onMedia) AliColors.StageInk else MaterialTheme.colorScheme.onSurfaceVariant,
             style = MaterialTheme.typography.labelLarge,
             fontWeight = FontWeight.SemiBold,
             maxLines = 1,
@@ -428,17 +462,23 @@ private fun FeedAuthor(
 }
 
 @Composable
-private fun FeedTitle(title: String, wide: Boolean) {
+private fun FeedTitle(title: String, wide: Boolean, onMedia: Boolean = true, short: Boolean = false) {
     var expanded by remember { mutableStateOf(false) }
+    val interaction = remember { MutableInteractionSource() }
     Text(
         title,
-        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(6.dp)).clickable(
-            role = Role.Button, onClickLabel = if (expanded) "收起标题" else "展开标题",
-        ) { expanded = !expanded },
-        color = AliColors.StageInk,
-        style = if (wide) MaterialTheme.typography.titleLarge else MaterialTheme.typography.titleMedium,
+        modifier = Modifier.fillMaxWidth().clip(MaterialTheme.shapes.extraSmall)
+            .aliControlFeedback(interaction, focusColor = if (onMedia) aliPlaybackAccent() else MaterialTheme.colorScheme.primary, surfaceFeedback = false)
+            .clickable(
+                interactionSource = interaction,
+                indication = null,
+                role = Role.Button,
+                onClickLabel = if (expanded) "收起标题" else "展开标题",
+            ) { expanded = !expanded },
+        color = if (onMedia) AliColors.StageInk else MaterialTheme.colorScheme.onSurface,
+        style = if (wide || onMedia) MaterialTheme.typography.titleMedium else MaterialTheme.typography.titleSmall,
         fontWeight = FontWeight.SemiBold,
-        maxLines = if (expanded) 5 else if (wide) 3 else 2,
+        maxLines = if (short) 1 else if (expanded) 5 else 2,
         overflow = TextOverflow.Ellipsis,
     )
 }
@@ -463,26 +503,17 @@ private fun FeedMediaButtons(
 
 @Composable
 private fun FeedTimeline(playback: FeedPlayback?, durationSec: Int, overlay: Boolean = false) {
-    PreviewTimeline(playback, durationSec) { current, duration, seeking, slider ->
-        val showClock = !overlay || seeking || playback?.paused == true || playback?.ended == true
-        if (overlay) {
-            Box(Modifier.fillMaxWidth().height(36.dp)) {
-                if (showClock) {
-                    FeedClock(current, Modifier.align(Alignment.TopStart))
-                    FeedClock(duration, Modifier.align(Alignment.TopEnd))
-                }
-                slider(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(24.dp))
-            }
-        } else {
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                FeedClock(current)
-                slider(Modifier.weight(1f).height(34.dp))
-                FeedClock(duration)
-            }
+    PreviewTimeline(playback, durationSec) { current, duration, _, slider ->
+        val backing = if (overlay) Modifier.background(AliColors.StageMedia.copy(alpha = .63f), MaterialTheme.shapes.medium)
+            .padding(horizontal = 10.dp) else Modifier
+        Row(
+            Modifier.fillMaxWidth().then(backing),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            FeedClock(current)
+            slider(Modifier.weight(1f).height(if (overlay) 40.dp else 34.dp))
+            FeedClock(duration)
         }
     }
 }
@@ -493,13 +524,13 @@ private fun FeedClock(time: Long, modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun FeedPlayButton(playback: FeedPlayback?, showCaption: Boolean = false) {
+private fun FeedPlayButton(playback: FeedPlayback?, awaitingFocus: Boolean, onToggle: () -> Unit) {
     val (icon, label) = when {
         playback?.ended == true -> Icons.Filled.Replay to "重播"
-        playback?.paused == true -> Icons.Filled.PlayArrow to "播放"
+        playback?.paused == true || awaitingFocus -> Icons.Filled.PlayArrow to "播放"
         else -> Icons.Filled.Pause to "暂停"
     }
-    FeedIconButton(icon, label, playback?.takeUnless { it.failed }?.let { it::toggle }, caption = label.takeIf { showCaption }, accent = true)
+    FeedIconButton(icon, label, if (playback != null && !playback.failed) onToggle else null, accent = true)
 }
 
 @Composable
@@ -508,10 +539,15 @@ private fun FeedActionDock(
     playback: FeedPlayback?,
     onComments: () -> Unit,
     onDismiss: (() -> Unit)?,
+    vm: HomeViewModel,
+    commentsOpen: Boolean,
     vertical: Boolean = false,
-    floating: Boolean = false,
+    fill: Boolean = false,
+    inline: Boolean = false,
 ) {
-    val session by AppGraph.repo.session.collectAsState()
+    val queue = vm.queue
+    val repo = vm.repo
+    val session by repo.session.collectAsState()
     val scope = rememberCoroutineScope()
     val clipboard = LocalClipboardManager.current
     var liked by remember(session.dedeUserId) { mutableStateOf<Boolean?>(null) }
@@ -521,10 +557,9 @@ private fun FeedActionDock(
     var open by remember { mutableStateOf(false) }
     LaunchedEffect(playback != null, session.dedeUserId, session.loggedIn) {
         if (playback != null && session.loggedIn && !item.isLive && liked == null && item.aid > 0) {
-            AppGraph.repo.hasLiked(item.aid).onSuccess { if (liked == null) liked = it }
+            repo.hasLiked(item.aid).onSuccess { if (liked == null) liked = it }
         }
     }
-    val spacious = vertical && !floating
     val copyLink = {
         val url = if (item.isLive) "https://live.bilibili.com/${item.roomId}"
         else "https://www.bilibili.com/video/${item.bvid}"
@@ -532,7 +567,6 @@ private fun FeedActionDock(
         QuickActions.showToast("已复制链接")
     }
     val actions: @Composable () -> Unit = {
-        if (!vertical) FeedPlayButton(playback, showCaption = true)
         if (!item.isLive) {
             val count = (item.likeCount + changedBy).coerceAtLeast(0L)
             FeedIconButton(
@@ -547,16 +581,16 @@ private fun FeedActionDock(
                         scope.launch {
                             val previous = liked ?: run {
                                 if (resolvedAid <= 0) {
-                                    resolvedAid = AppGraph.repo.video(item.bvid).getOrNull()?.aid ?: 0L
+                                    resolvedAid = repo.video(item.bvid).getOrNull()?.aid ?: 0L
                                 }
-                                if (resolvedAid > 0) AppGraph.repo.hasLiked(resolvedAid).getOrNull() else null
+                                if (resolvedAid > 0) repo.hasLiked(resolvedAid).getOrNull() else null
                             }
-                            if (AppGraph.repo.session.value.dedeUserId == uid) {
+                            if (repo.session.value.dedeUserId == uid) {
                                 if (previous == null) {
                                     QuickActions.showToast("无法取得点赞状态，请重试")
                                 } else {
-                                    AppGraph.repo.like(item.bvid, !previous).onSuccess {
-                                        if (AppGraph.repo.session.value.dedeUserId == uid) {
+                                    repo.like(item.bvid, !previous).onSuccess {
+                                        if (repo.session.value.dedeUserId == uid) {
                                             changedBy += if (previous) -1 else 1
                                             liked = !previous
                                         }
@@ -569,9 +603,13 @@ private fun FeedActionDock(
                 }),
                 caption = if (count > 0) formatCount(count) else "点赞",
                 accent = liked == true,
-                spacious = spacious,
+                spacious = vertical, inline = inline,
             )
-            FeedIconButton(Icons.AutoMirrored.Filled.Comment, "评论", onComments, caption = "评论", spacious = spacious)
+            FeedIconButton(
+                Icons.AutoMirrored.Filled.Comment, "评论", onComments,
+                caption = item.replyCount?.let { formatCount(it).ifEmpty { "0" } } ?: "—",
+                accent = commentsOpen, spacious = vertical, inline = inline,
+            )
             val inLater = resolvedAid > 0 && resolvedAid in LocalWatchLaterAids.current
             FeedIconButton(
                 if (inLater) Icons.Filled.Bookmark else Icons.Filled.BookmarkBorder,
@@ -581,54 +619,62 @@ private fun FeedActionDock(
                     if (!session.loggedIn) QuickActions.showToast("稍后再看需要先登录")
                     else if (resolvedAid > 0) mark(item.copy(aid = resolvedAid))
                     else scope.launch {
-                        AppGraph.repo.video(item.bvid).onSuccess {
+                        repo.video(item.bvid).onSuccess {
                             resolvedAid = it.aid
                             mark(item.copy(aid = resolvedAid))
                         }
                             .onFailure { QuickActions.showToast(it.message ?: "无法加入稍后再看") }
                     }
                 },
-                caption = "稍后",
+                caption = if (inLater) "已加入" else "稍后",
                 accent = inLater,
-                spacious = spacious,
+                spacious = vertical, inline = inline,
             )
+            val chosen = queue.items.any { it.bvid == item.bvid }
+            FeedIconButton(if (chosen) Icons.Filled.CheckCircle else Icons.Filled.AddCircleOutline,
+                if (chosen) "移出临时队列" else "加入临时队列", { queue.toggle(item) },
+                caption = if (chosen) "已选" else "选片", accent = chosen, spacious = vertical, inline = inline)
         }
-        if (vertical) {
-            FeedIconButton(Icons.Filled.Share, "复制链接", copyLink, caption = if (floating) "链接" else "复制链接", spacious = spacious)
-        }
-        if (!vertical || onDismiss != null) {
-            Box {
-                FeedIconButton(Icons.Filled.MoreHoriz, "视频菜单", { open = true }, caption = "更多", spacious = spacious)
-                AliStageMenu(open, onDismissRequest = { open = false }) {
-                    if (!vertical) {
-                        DropdownMenuItem(
-                            text = { Text("复制链接") },
-                            leadingIcon = { Icon(Icons.Filled.ContentCopy, null) },
-                            onClick = { open = false; copyLink() },
-                        )
-                    }
-                    if (onDismiss != null) {
-                        DropdownMenuItem(
-                            text = { Text("不感兴趣") },
-                            leadingIcon = { Icon(Icons.Filled.NotInterested, null) },
-                            onClick = { open = false; onDismiss() },
-                        )
+        if (item.isLive) {
+            FeedIconButton(Icons.Filled.Share, "复制链接", copyLink, caption = "复制", spacious = vertical, inline = inline)
+        } else Box {
+            FeedIconButton(Icons.Filled.MoreHoriz, "视频菜单", { open = true }, caption = "更多", spacious = vertical, inline = inline)
+            AliStageMenu(open, onDismissRequest = { open = false }) {
+                HomeMenuEntry("复制链接", Icons.Filled.ContentCopy) { open = false; copyLink() }
+                if (playback != null && playback.hasFrame && !playback.failed) {
+                    HomeMenuEntry("复制此刻链接", Icons.Filled.Schedule, !playback.engine.isSeekPending) {
+                        open = false
+                        val time = playback.engine.currentPosition.coerceAtLeast(0L)
+                        scope.launch {
+                            val part = if (item.cid <= 0L) 1 else repo.pages(item.bvid).getOrNull()
+                                ?.firstOrNull { it.cid == item.cid }?.page
+                            if (part == null) QuickActions.showToast("无法确认分 P，请重试")
+                            else {
+                                clipboard.setText(AnnotatedString(videoMomentUrl(item.bvid, part, time)))
+                                QuickActions.showToast("已复制 ${formatClock(time)} 的链接")
+                            }
+                        }
                     }
                 }
+                if (queue.items.isNotEmpty()) HomeMenuEntry("编排队列 · ${queue.items.size}", Icons.Filled.CheckCircle) {
+                    open = false
+                    queue.editing = true
+                }
+                if (onDismiss != null) HomeMenuEntry("不感兴趣", Icons.Filled.NotInterested) { open = false; onDismiss() }
             }
         }
     }
     if (vertical) {
         Column(
-            if (floating) Modifier else Modifier.aliMaterial(AliMaterial.Playback, CircleShape).padding(horizontal = 2.dp, vertical = 6.dp),
+            Modifier.aliMaterial(AliMaterial.Playback, CircleShape).padding(horizontal = 2.dp, vertical = 6.dp),
             verticalArrangement = Arrangement.spacedBy(3.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             content = { actions() },
         )
     } else {
         Row(
-            Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
+            if (fill) Modifier.fillMaxWidth() else Modifier,
+            horizontalArrangement = if (fill) Arrangement.SpaceEvenly else Arrangement.spacedBy(5.dp),
             verticalAlignment = Alignment.CenterVertically,
             content = { actions() },
         )
@@ -643,39 +689,41 @@ private fun FeedIconButton(
     caption: String? = null,
     accent: Boolean = false,
     spacious: Boolean = false,
+    inline: Boolean = false,
 ) {
     val interaction = remember { MutableInteractionSource() }
     val hovered by interaction.collectIsHoveredAsState()
-    val focusColor = aliPlaybackAccent()
+    val onMedia = spacious || caption == null
+    val colors = MaterialTheme.colorScheme
+    val focusColor = if (onMedia) aliPlaybackAccent() else colors.primary
     val tint = when {
+        !onMedia && onClick == null -> colors.onSurface.copy(alpha = .38f)
+        !onMedia && accent -> colors.onPrimaryContainer
+        !onMedia -> if (hovered) colors.onSurface else colors.onSurfaceVariant
         onClick == null -> AliColors.StageMuted.copy(alpha = .45f)
         accent -> focusColor
         hovered -> Color.White
         else -> AliColors.StageInk
     }
-    val width = if (spacious && caption != null) 54.dp else 44.dp
-    Column(
-        Modifier.width(width).heightIn(min = 44.dp)
-            .clip(MaterialTheme.shapes.small)
-            .aliControlFeedback(interaction, focusColor = focusColor, surfaceFeedback = false)
-            .clickable(
-                interactionSource = interaction,
-                indication = null,
-                enabled = onClick != null,
-                role = Role.Button,
-            ) { onClick?.invoke() },
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center,
-    ) {
-        Icon(icon, label, Modifier.size(21.dp).biliPressScale(interaction, .95f), tint = tint)
-        if (caption != null) {
-            Text(
-                caption,
-                modifier = Modifier.padding(top = if (spacious) 2.dp else 0.dp),
-                color = tint,
-                style = MaterialTheme.typography.labelSmall,
-                maxLines = 1,
-            )
+    val button = Modifier.heightIn(min = 44.dp).clip(MaterialTheme.shapes.small)
+        .then(if (accent && !onMedia) Modifier.aliMaterial(AliMaterial.Accent, MaterialTheme.shapes.small) else Modifier)
+        .aliControlFeedback(interaction, focusColor = focusColor, surfaceFeedback = !onMedia)
+        .clickable(interaction, indication = null, enabled = onClick != null, role = Role.Button) { onClick?.invoke() }
+    val glyph: @Composable () -> Unit = {
+        Icon(icon, label, Modifier.size(if (inline) 19.dp else 21.dp).biliPressScale(interaction, .95f), tint = tint)
+    }
+    if (inline && caption != null) {
+        Row(button.padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+            glyph()
+            Text(caption, color = tint, style = MaterialTheme.typography.labelMedium, maxLines = 1)
+        }
+    } else {
+        Column(button.width(if (spacious && caption != null) 54.dp else 44.dp),
+            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+            glyph()
+            if (caption != null) Text(caption, Modifier.padding(top = if (spacious) 2.dp else 0.dp),
+                color = tint, style = MaterialTheme.typography.labelSmall, maxLines = 1)
         }
     }
 }

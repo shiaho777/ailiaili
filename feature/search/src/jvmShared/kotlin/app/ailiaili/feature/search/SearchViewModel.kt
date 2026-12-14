@@ -7,6 +7,7 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.ailiaili.core.data.AppGraph
+import app.ailiaili.core.data.PinnedSearch
 import app.ailiaili.core.model.ContentKind
 import app.ailiaili.core.model.SearchPage
 import app.ailiaili.core.model.UrlHit
@@ -28,6 +29,24 @@ internal data class SearchQuery(
     val kind: ContentKind,
     val order: SearchOrder,
 )
+
+internal fun SearchQuery.toPin() = PinnedSearch(keyword, kind, order.value)
+
+internal fun PinnedSearch.toQuery() = SearchQuery(
+    keyword, kind,
+    SearchOrder.entries.firstOrNull { kind == ContentKind.Video && it.value == order } ?: SearchOrder.Relevance,
+)
+
+internal data class SearchTrends(
+    val words: List<String> = emptyList(),
+    val loading: Boolean = false,
+    val failed: Boolean = false,
+) {
+    fun receive(result: Result<List<String>>) = result.fold(
+        onSuccess = { SearchTrends(it) },
+        onFailure = { copy(loading = false, failed = true) },
+    )
+}
 
 internal data class SearchResults(
     val query: SearchQuery,
@@ -62,14 +81,19 @@ internal data class SearchResults(
     }
 }
 
+object SearchEntry {
+    var fresh by mutableStateOf(false)
+}
+
 class SearchViewModel(initial: String) : ViewModel() {
-    var draft by mutableStateOf(initial)
-        private set
+    internal val editor = SearchEditor(initial) { changeKeyword("") }
+    val draft get() = editor.value.text
     var kind by mutableStateOf(AppGraph.repo.settings.value.lastSearchKind)
         private set
     internal var order by mutableStateOf(SearchOrder.Relevance)
         private set
-    var hot by mutableStateOf<List<String>>(emptyList())
+    var recordHistory by mutableStateOf(true)
+    internal var trends by mutableStateOf(SearchTrends())
         private set
     private var keyword by mutableStateOf("")
     private val pages = mutableStateMapOf<SearchQuery, SearchResults>()
@@ -91,19 +115,24 @@ class SearchViewModel(initial: String) : ViewModel() {
 
     fun takeInitialLink(): String? = initialLink.also { initialLink = null }
 
-    fun editDraft(value: String) {
-        draft = value
-        if (value.isEmpty()) changeKeyword("")
+    internal fun openPin(pin: PinnedSearch) {
+        val saved = pin.toQuery()
+        if (saved.kind != kind) {
+            kind = saved.kind
+            AppGraph.repo.updateSettings { it.copy(lastSearchKind = saved.kind) }
+        }
+        if (kind == ContentKind.Video) order = saved.order
+        search(saved.keyword)
     }
 
     fun search(word: String) {
         val keyword = word.trim()
         if (keyword.isEmpty()) {
-            editDraft("")
+            editor.fill("")
             return
         }
-        draft = keyword
-        AppGraph.searchHistory.add(keyword)
+        editor.fill(keyword)
+        if (recordHistory) AppGraph.searchHistory.add(keyword)
         changeKeyword(keyword)
         load(results ?: SearchResults(query), page = 1)
     }
@@ -123,12 +152,16 @@ class SearchViewModel(initial: String) : ViewModel() {
 
     fun refresh() {
         val current = results
-        if (current == null) loadHotSearch() else load(current, page = 1)
+        if (current == null) loadHotSearch(fresh = true) else load(current, page = 1)
     }
 
-    private fun loadHotSearch() {
+    private fun loadHotSearch(fresh: Boolean = false) {
         if (hotJob?.isActive == true) return
-        hotJob = viewModelScope.launch { AppGraph.repo.hotSearch().onSuccess { hot = it } }
+        trends = trends.copy(loading = true, failed = false)
+        hotJob = viewModelScope.launch {
+            val result = AppGraph.repo.hotSearch(fresh)
+            if (isActive) trends = trends.receive(result)
+        }
     }
 
     fun retry() {
