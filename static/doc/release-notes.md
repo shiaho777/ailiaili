@@ -4,12 +4,89 @@ Use these notes to prepare [GitHub Releases](https://github.com/shiaho777/ailiai
 
 ## Unreleased branch changes
 
+- Review the destination site and copy a link before opening it outside the app. If the browser cannot open it, the dialog stays available for retry.
+- Use solid colors across dialogs, menus, loading covers, playback controls and preview artwork. Adjust custom theme colors with three labeled sliders or a hex value.
+
+- Compare six interaction counts per 1,000 views in the video data panel. Refresh the figures without restarting playback and copy individual counts, the BV ID or the full summary.
+
+- The comment composer blends into the discussion panel. Find emotes by name, preview the comment you’re replying to and expand the editor to insert the current playback time on the video page. Overlong comments now show a warning and keep the full draft.
+
+- Browse the docked Feed directory alongside playback. Filter by duration, queue matches and return from comments without losing your search. Switch videos beside the play button, adjust Feed speed and seek using preview frames when space allows. The comment button shows the total alongside likes and updates when the discussion loads.
+- Search and jump within the Feed directory, read comments alongside the video, and filter loaded discussions. Select videos from Feed or the grid into one queue. Review the order in a separate scrolling pane, batch add picks, undo edits and play from any row.
+
+- Search Bilibili or find items on the current page from the Home search bar. Select the active channel again to return to the top without refreshing. Browse Continue Watching with arrows or a horizontal swipe and compare remaining time on aligned cards.
+
+- Edit recent or trending searches before submitting, pin a query with its category and sort order, pause local search history for one visit or undo a batch deletion. The two lists scroll independently on wide screens. Refreshing the ranking keeps the previous list visible if the request fails.
+
+- Review the balance after a coin contribution, create folders while saving a video, share a QR code with a custom start time, and choose download parts, danmaku and subtitles from the player.
+
+- Compact the creator and action row, show exact video counts and per-part download status, and preview coin costs before confirming. Copy timed links and browse resources and chapter shortcuts from the description.
+
+- Browse all returned recommendations with sorting, duration filters and search. Open reply threads inside the player, search loaded comments and replies, jump to timestamps and keep separate drafts for each recipient.
+
+- Outline danmaku text in the player and settings preview. The translucent black background is off by default. Saved background preferences are preserved.
+
+- Keep the upper player icons readable on bright scenes with a fine outline on each icon. A uniform shade behind the bottom controls fades with them.
+
+- Keep separate search and scroll positions across creator profile tabs. Resume videos from the profile, preview posts and collections, search public folders and play filtered results in order or on shuffle. Refresh the current view and retry failed pages without losing earlier results.
+
+- Dismiss the previous timestamp with the playback bar. Show danmaku placement and color choices directly in the editor when space allows.
+
+- Keep playback controls in place while adjusting volume. Add a two-column tools menu, speed presets with fine adjustment and remaining time, and a shortcut to danmaku settings. Keep drafts when the composer closes, skip redundant stream reloads and preserve pause when changing video or audio quality.
+
+- Replace the boxed replay and error prompts with direct controls on the video. Show the next title and a countdown ring during autoplay, and place short playback notices above the controls.
+
+- Show the volume percentage beside the speaker on wide desktop players. Limit large scroll events to one 5% volume step and filter rapid trackpad events.
+- Fix silent playback at low volume on macOS. Realign split tracks on resume after paused seeks and retry missing audio even when the first audio buffer never arrived.
+
+- Show brief play and pause symbols without a backdrop. After a large seek, select the previous timestamp above the timeline to return. Keep the buffering indicator separate from playback feedback and reopen desktop video if the clock stalls after seeking while paused.
+
+- Load VLC dependencies in order on macOS and show initialization failures with a retry action. Recover stalled desktop video at the current position when the clock advances without new frames.
+
+- Combine local search and content rules in Home’s Find panel. Preview the number of matches before applying global rules. Remove the paste-link shortcut from Home and Feed.
+- Open Messages directly from the sidebar or bottom bar. The unread badge stays visible when the sidebar is collapsed. The inbox switches to two panes when there is space for a conversation.
+- Browse replies, mentions and likes in Messages. Start conversations by UID or profile link, filter drafts, search chat history and open shared videos. Read receipts wait for the conversation to be focused at the newest message.
+- Use theater mode on desktop and open comments or searchable video parts alongside playback. Jump by timestamp, offset or percentage, preview the remaining time at the current speed and return after a large seek. The timeline follows the pointer and marks saved notes.
+- Move danmaku, quality, speed and subtitle controls to the bottom bar. Keep the upper center clear, reveal corner controls near the top edge and shorten the idle delay on desktop.
+
+- Revisit recent Home recommendation batches, build a temporary queue across channels and switch between grid and Feed at the current video. Group unfinished parts by video and sort by time remaining. Find loaded videos and rooms, filter Popular by duration and jump to original rank ranges.
+- Switch categories without leaving the feed. Mix pinned categories, keep the source labels and retry only failed categories. Search and sort loaded videos, filter by length or limit to one video per creator, then queue the results.
+- Browse photos inline and open original posts from reposts. Search loaded comments and replies, isolate a thread, keep separate drafts for each recipient and resume reading when switching comment order.
+- Fix missing comments on image posts and misdirected replies on reposts. Keep the original post visible while reading comments on wide screens, and retry failed pages without losing earlier replies.
+- Browse Activity by creator, media type, local stars or unread status. Queue matching videos, undo bulk read changes and open new updates when ready.
+
+- Browse History by viewing date, remaining time and notes. Search several terms together, inspect adjacent records without losing the search, resume the selected part or start over. Confirm cloud deletions and keep older pages accessible after removing records.
+- Build a local travel playlist from saved videos, unfinished videos, Watch Later or pasted links. Fill a time budget using remaining runtime, queue only missing parts and play saved files in order with optional autoplay.
+- Start downloads in Offline from video links or unfinished videos. Search long part lists, prioritize waiting tasks, browse saved videos alongside the queue, and use playback progress and file sizes to review a cleanup selection before deleting.
+- Open Favorites directly with independently scrolling folder and video panes on wide screens and folder tabs on phones. Fill whole rows across request boundaries as the Favorites grid changes width. Keep per-folder positions, shuffle search results, play timed selections in either view and confirm removals. Show pinned folders first in the player and add search for longer folder lists.
+- Mine now has independent scrolling panes on wide screens and a creator picker on narrow screens. Replace the shortcut grid with creator filtering. Group progress, notes and offline copies by video part, find videos with up to ten minutes remaining, and keep list positions when switching tabs or closing search. Keep pinned folders, download controls, timestamped note review and local access during account loading.
+- Resume up to eight unfinished videos or parts on Home. Show time remaining and keep dismissed items out of the list until reopened.
+- Save timestamped notes from online videos, jump back from the player and search saved notes in History. Search subtitle lines online and offline, with jumps adjusted for subtitle delay.
+- Pin searches with their category and video order. Keep pins and notes local to each account.
+- Plan Watch Later sessions around remaining runtime, playback speed and autoplay countdowns. Keep manual picks while refreshing suggestions and resume each selected part. Add videos by link after preview, pin locally, sort, review finished items for removal and send selections to the travel playlist.
+
+- Show the destination and ask for confirmation before opening external links in Settings. The MiSans link opens Xiaomi’s font homepage.
+
+- Organize Settings by task with a sidebar on wide screens, a scrolling tab bar on narrow screens and inline search. Jump directly to a control, including nested danmaku settings.
+- Preview appearance modes, fonts and danmaku styling. Adjust subtitle size and position. Adjust seek steps and hold speed in Playback. Search shortcuts by action or key and filter to customized bindings.
+- Validate the proxy and danmaku patterns before saving. Save each text setting independently so edits no longer cancel other pending changes.
+- Show video and cover storage separately. Ask before clearing covers, signing out, importing settings or resetting shortcuts. Preview diagnostics before copying. Check backup settings before importing and select JSON backups with the Android file picker.
+
+- Theme colors now tint pages, sidebars, cards and dialogs in light and dark modes. Choose Soft, Standard or Rich to adjust the background tint independently of selected controls.
+- Choose Ivory, Pale Blue, Pale Green, Pale Pink or Smoky Purple from icon previews. Custom supports dragging, hex entry and Android system colors where available. Switching to a preset keeps the last custom color.
+- Match the in-app icon to the theme and update the desktop window, tray, Mac Dock and supported Android Recents icons on save. Use the ivory icon for desktop packages and the Android launcher.
+- Remove the in-app reduced-motion toggle.
+- New installs and Restore defaults now use Ivory. Existing settings with an empty accent also use Ivory. Choose Pale Blue in Appearance to keep the previous look. Dark mode reverses the selection colors. The former mist-blue preset now falls back to the default palette.
+- Collapse the sidebar, reach Favorites directly, and choose large or compact covers on wide Home screens. Narrow windows group library destinations and Settings under More.
+- Open the menu beside a video title for quick actions. Search Watch Later directly and use Find settings to jump to a control.
+- Keep the video, creator and actions together in wide landscape playback. Switch between recommendations, comments and collections without losing the reading position. Long collections open at the current episode.
+
 - Hold either seek key for 2× playback by default and release to restore the previous speed. Use a short desktop presentation buffer while retaining network read-ahead for on-demand media.
 
 - Preview videos by hovering over desktop grid covers. The preview includes pause, mute and a seek bar, and stops when the pointer leaves. Card and feed previews start with sound on and remember explicit mute changes.
 
 - Filter lists by title and creator using inclusion keywords alongside existing block rules. Each field accepts alternatives. When both inclusion fields are filled, a video must match both.
-- Center the Home search toolbar and underlined channel row together on wide windows. Show the search shortcut on wide desktop windows and put secondary actions in the menu on narrow screens.
+- Align Home search and channels with the grid. Show the search shortcut on wide desktop windows and put secondary actions in the menu on narrow screens.
 
 - Keep the playback queue beside the video on wide screens and open it in a bottom sheet on narrow screens. Selecting from the sidebar keeps it open.
 - Use the same resume range for Home, series, and the player. Show the saved time on the episode button and start the next episode or replay from the beginning.
@@ -27,7 +104,7 @@ Use these notes to prepare [GitHub Releases](https://github.com/shiaho777/ailiai
 
 - Open private conversations at the latest message and keep the reading position during refresh. Select and copy text, insert emoji at the cursor, and retry a failed emoji panel. The compact composer groups emoji and image actions.
 - Keep download batch actions relevant to the selected filter. Show transferred bytes even when the total is unknown, and play the saved video directly while retrying missing subtitles or danmaku.
-- Start the player transition immediately. Honor reduced motion in wheel scrolling, jump-to-top actions, download progress and shared loading states. Improve success and warning badge contrast in light and dark themes.
+- Start the player transition immediately. Improve success and warning badge contrast in light and dark themes.
 
 - Use the same keyboard focus marks on navigation, cards, settings rows and player controls. Remove redundant rings on feed actions and keep the long-press progress cue.
 - Keep typing after clearing a search field. Live filters update as you type without a submit button. Following and follower lists show matching profiles with avatars and keep partial results visible while loading or retrying.
@@ -48,7 +125,7 @@ Use these notes to prepare [GitHub Releases](https://github.com/shiaho777/ailiai
 
 - Label the Home view switch, keep channel names readable at larger font sizes, and group narrow-screen shortcuts beside search.
 - Group danmaku appearance and timing controls in the player. Move audio-only listening into playback options and put expandable video tags below the introduction. On narrow screens, show elapsed and total time at the ends of the seek bar.
-- Respect reduced motion in list item and media action animations. Audio-only playback uses a static indicator when paused, buffering, or using reduced motion.
+- Audio-only playback uses a static indicator when paused or buffering.
 
 - Keep the loaded Home feeds and their scroll positions when switching channels.
 - Fix desktop Settings search results for keyboard shortcuts.
@@ -81,12 +158,11 @@ Use these notes to prepare [GitHub Releases](https://github.com/shiaho777/ailiai
 - Keep Android downloads waiting when the device loses its default network, and resume queued tasks after connectivity returns.
 - Show matching recent and trending queries as you type, allow deleting a single recent query, and preview the destination of pasted links. Give titles in Continue Watching more room on narrow screens by placing the play button over the cover.
 - Add a dismissible Continue Watching card to Home and let the player copy links to the current part and timestamp. Open those links from Home or search.
-- Use cool white in light mode and Chromium-inspired neutral grays in dark mode. Use blue for primary actions, selection, and progress. Custom accents apply to those elements while surfaces stay neutral.
 - Let immersive feed navigation, search, and comments follow the app theme.
 - Open Home in the grid by default. Give the optional immersive feed a single wide video stage with floating actions and separate previous and next controls.
 - Keep video grid cards aligned by moving recommendation labels onto the cover and giving the author line a consistent height.
 - Fix desktop videos resuming after repeated pause requests when switching windows.
-- Apply the cool-white and mist-blue icon palette to shared surfaces. Expand navigation on wide windows and use the same selection treatment in the floating dock and section tabs. Simplify video cards and float the full-player controls directly over the video, with a single-row transport on wide stages.
+- Expand navigation on wide windows and use the same selection treatment in the floating dock and section tabs. Simplify video cards and float the full-player controls directly over the video, with a single-row transport on wide stages.
 - Default to the system appearance on new installs. Simplify navigation, tabs, and overlays with compact selection indicators.
 - Redesign the full player with neutral dark overlays, a slim timeline, and fullscreen beside playback and volume controls. Move screenshots to the playback options menu.
 - Add a persistent download queue with multi-part selection, pause, resume, retry, and separate video and audio progress. Keep previous offline files available until their replacement has been saved, and validate range responses before resuming.
@@ -102,13 +178,13 @@ Use these notes to prepare [GitHub Releases](https://github.com/shiaho777/ailiai
 - Keep desktop double-click fullscreen independent of play and pause. Cancel an interactive seek when the drag ends outside the video and restore normal speed if a press-and-hold is interrupted.
 - Open downloaded videos and separate audio tracks on desktop using file URLs accepted by VLC, including names with spaces or non-ASCII characters.
 
-- Use Xiaomi's MiSans Regular for the interface and danmaku. General settings offer the system font and imported fonts.
+- Use Xiaomi's MiSans Regular for the interface and danmaku. Appearance settings offer the system font and imported fonts.
 
 - Simplify surfaces and navigation, make the browsing grid cover-first, and use series artwork in the detail header. Give tab switches a short fade and detail routes a directional transition. Restore scroll position when returning to a Settings tab.
 
-- Float the bottom navigation and Settings tabs over the page and extend the portrait feed behind the dock. Keep the last item and playback controls reachable.
+- Float the bottom navigation over the page and extend the portrait feed behind the dock. Keep the last item and playback controls reachable.
 
-- Add rounded layered surfaces, sliding tab indicators, floating navigation, and focus and press feedback across the feed, player, search, detail pages, and dialogs. Match these surfaces to the current theme and respect reduced motion.
+- Add rounded layered surfaces, sliding tab indicators, floating navigation, and focus and press feedback across the feed, player, search, detail pages, and dialogs. Match these surfaces to the current theme.
 
 - Use the feed’s shared styling for creator spaces, activity and comment details, series, QR sign-in, dialogs, menus, and image previews. Open posts directly from creator spaces and jump to the comment composer from a post or reply.
 - Extend the feed’s visual style to categories, settings, private messages, favorites, history, and their detail screens. Add category and folder search, unread filtering, and a list view for categories. Restore section tabs and filters after returning from detail pages.
@@ -116,10 +192,10 @@ Use these notes to prepare [GitHub Releases](https://github.com/shiaho777/ailiai
 - Let video fill the portrait feed viewport with floating channel tabs, video actions, and a full-width seek bar. Add direct link copying and comment sorting, and compact the desktop feed header.
 - Introduce an immersive home feed with vertical paging, muted autoplay, inline comments, and playback handoff. Keep grid browsing accessible from the feed header.
 - Include the Java module required by VLC video rendering in packaged desktop builds.
-- Add home shortcuts for links, history, and offline videos and a reduced-motion setting.
+- Add home shortcuts for links, history, and offline videos.
 - Fix Android offline playback by opening local tracks with a file data source and reading playback state on the playback thread during cache cleanup.
 - Keep searches scoped to the submitted keyword, wrap sorting controls on narrow screens, and retry failed pagination without discarding results. Keep the current home feed visible if a refresh fails.
-- Use a cool-white app icon with the ailiaili wordmark and a mist-blue television motif across Android and desktop. Use the wordmark as the Android themed icon.
+- Use the ailiaili wordmark as the Android themed icon.
 - Improve quality switching, seek recovery, and live danmaku connection fallback. Fix Android player initialization with the current Media3 load-control API.
 - Add cancelable autoplay, in-player episode selection, chapter navigation, and adjustable hold-to-speed controls.
 - Add full-folder favorites search and playback, paginated history search, series follows, and follow-list search.
