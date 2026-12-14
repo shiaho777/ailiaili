@@ -43,7 +43,7 @@ fun SettingsRoute(
     onLogout: () -> Unit,
     onOpenCache: () -> Unit,
     onOpenAuthor: () -> Unit = {},
-    onOpenDisclaimer: () -> Unit = {},
+    onOpenGuide: () -> Unit = {},
 ) {
     val repo = AppGraph.repo
     val prefs by repo.settings.collectAsState()
@@ -62,8 +62,11 @@ fun SettingsRoute(
     var section by rememberSaveable { mutableStateOf(SettingsSection.Look) }
     var target by remember { mutableStateOf<SettingTarget?>(null) }
     SettingsSearchLayout(prefs, session.loggedIn, desktop, tray, windows, choose = {
-        section = it.section
-        target = it
+        if (it == SettingTarget.Guide) onOpenGuide()
+        else {
+            section = it.section
+            target = it
+        }
     }) {
         SettingsWorkspace(
             section, desktop, target,
@@ -94,7 +97,7 @@ fun SettingsRoute(
                             }
                         }
                     },
-                    onOpenAuthor = onOpenAuthor, onOpenDisclaimer = onOpenDisclaimer,
+                    onOpenAuthor = onOpenAuthor, onOpenGuide = onOpenGuide,
                 )
             }
         }

@@ -186,7 +186,6 @@ fun main() {
                 }
                 AppRoot()
                 if (feedback) ExternalLinkDialog("反馈问题", APP_ISSUES_URL, { feedback = false })
-                UpdatePrompt(settings.autoCheckUpdate, settings.skippedVersion)
             }
         }
     }

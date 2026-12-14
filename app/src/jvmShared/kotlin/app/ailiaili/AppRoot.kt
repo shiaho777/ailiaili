@@ -16,12 +16,8 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ViewList
 import androidx.compose.material.icons.automirrored.outlined.ViewList
@@ -128,6 +124,7 @@ import app.ailiaili.core.data.isDesktopHost
 import app.ailiaili.core.designsystem.desktopShortcut
 import app.ailiaili.core.model.DesktopShortcut
 import app.ailiaili.core.model.DISCLAIMER_VERSION
+import app.ailiaili.feature.settings.StartupGuide
 import app.ailiaili.core.model.StartupPage
 import app.ailiaili.core.model.CacheEntry
 import app.ailiaili.core.model.MessageCounts
@@ -537,6 +534,14 @@ internal fun playerOnTop(stack: List<Dest>): Boolean = stack.lastOrNull()?.isPla
 @Composable
 fun AppRoot(openDownloads: Boolean = false, onDownloadsOpened: () -> Unit = {}) {
     ProvideWindowForm {
+        PlatformThemeEffects(MaterialTheme.colorScheme.surface.luminance() < .5f)
+        val settings by AppGraph.repo.settings.collectAsState()
+        if (!settings.disclaimerAccepted) {
+            StartupGuide(DISCLAIMER, onDismiss = ::exitApp, onAccept = {
+                AppGraph.repo.updateSettings { it.copy(acceptedDisclaimerVersion = DISCLAIMER_VERSION) }
+            })
+            return@ProvideWindowForm
+        }
         val session by AppGraph.repo.session.collectAsState()
         val membership by AppGraph.repo.watchLaterMembership.collectAsState()
         val aids = membership.aids.takeIf { session.loggedIn && membership.accountKey == session.accountKey }.orEmpty()
@@ -558,17 +563,16 @@ private fun AppShell(openDownloads: Boolean, onDownloadsOpened: () -> Unit) {
     val haptic = LocalHapticFeedback.current
     val settings by AppGraph.repo.settings.collectAsState()
     LaunchedEffect(Unit) { AppGraph.repo.settings.collect { ContentFilter.load(it) } }
-    var rereadDisclaimer by remember { mutableStateOf(false) }
+    var guideOpen by rememberSaveable { mutableStateOf(false) }
     var immersiveHome by rememberSaveable { mutableStateOf(false) }
     val (base, overlay) = playerLayers(vm.stack)
     val stageVisible = base == Dest.Home && immersiveHome
     val playerVisible = playerOnTop(vm.stack)
     val chrome = if (base.showsShellChrome() && !stageVisible && !playerVisible) BiliChrome.Axis else BiliChrome.None
-    val disclaimerOpen = settings.acceptedDisclaimerVersion < DISCLAIMER_VERSION || rereadDisclaimer
     val session by AppGraph.repo.session.collectAsState()
     var counts by remember(session.accountKey, session.loggedIn) { mutableStateOf<MessageCounts?>(null) }
     var unreadRevision by remember { mutableIntStateOf(0) }
-    val showUnread = !disclaimerOpen && !playerVisible && (chrome == BiliChrome.Axis || stageVisible)
+    val showUnread = !guideOpen && !playerVisible && (chrome == BiliChrome.Axis || stageVisible)
     LaunchedEffect(session.accountKey, session.loggedIn, showUnread, unreadRevision) {
         if (!session.loggedIn || !showUnread) return@LaunchedEffect
         while (isActive) {
@@ -602,10 +606,9 @@ private fun AppShell(openDownloads: Boolean, onDownloadsOpened: () -> Unit) {
     // 音频继续），只是降到内容下层且不可交互；返回时立刻恢复画面。
     val playerAlive = overlay != null
     val baseSemantics = if (playerVisible) Modifier.clearAndSetSemantics {} else Modifier
-    PlatformThemeEffects(MaterialTheme.colorScheme.surface.luminance() < .5f)
 
     BackHandler(enabled = vm.stack.size > 1 && !playerVisible) { vm.pop() }
-    BackHandler(enabled = stageVisible && !playerAlive && !disclaimerOpen) { immersiveHome = false }
+    BackHandler(enabled = stageVisible && !playerAlive && !guideOpen) { immersiveHome = false }
 
     val sectionState = rememberSaveableStateHolder()
     val body: @Composable () -> Unit = {
@@ -637,14 +640,14 @@ private fun AppShell(openDownloads: Boolean, onDownloadsOpened: () -> Unit) {
                         onPush = vm::push,
                         onPop = vm::pop,
                         onChannel = vm::channel,
-                        onRereadDisclaimer = { rereadDisclaimer = true },
+                        onOpenGuide = { guideOpen = true },
                         onOpenDynamic = { vm.channel(Dest.Dynamic) },
                         homeImmersive = immersiveHome,
                         counts = counts,
                         onInboxRead = { unreadRevision++ },
                         onHomeImmersive = { immersiveHome = it },
                         contentVisible = dest == base && !playerVisible,
-                        homeActive = dest == base && !playerAlive && heldOverlay == null && !disclaimerOpen,
+                        homeActive = dest == base && !playerAlive && heldOverlay == null && !guideOpen,
                     )
                 }
                 val blur = aliTransitionBlur(max = 3.dp)
@@ -699,7 +702,7 @@ private fun AppShell(openDownloads: Boolean, onDownloadsOpened: () -> Unit) {
                                     onPush = vm::push,
                                     onPop = vm::pop,
                                     onChannel = vm::channel,
-                                    onRereadDisclaimer = { rereadDisclaimer = true },
+                                    onOpenGuide = { guideOpen = true },
                                     onOpenDynamic = { vm.channel(Dest.Dynamic) },
                                     playbackHistory = if (playerVisible && overlay === dest) PlayerHistoryControls(
                                         canGoBack = vm.canMovePlayback(dest, -1),
@@ -746,7 +749,7 @@ private fun AppShell(openDownloads: Boolean, onDownloadsOpened: () -> Unit) {
         }
     }
     val cardPreview: (@Composable (VideoItem, Modifier) -> Unit)? =
-        if (isDesktopHost() && !playerAlive && heldOverlay == null && !stageVisible && !disclaimerOpen) {
+        if (isDesktopHost() && !playerAlive && heldOverlay == null && !stageVisible && !guideOpen) {
             { item, modifier -> HoverVideoPreview(item, modifier) }
         } else null
     CompositionLocalProvider(
@@ -759,15 +762,14 @@ private fun AppShell(openDownloads: Boolean, onDownloadsOpened: () -> Unit) {
             Modifier
                 .fillMaxSize()
                 .pageMouseButtons { direction ->
-                    if (!disclaimerOpen) {
+                    if (!guideOpen) {
                         if (direction < 0 && stageVisible && !playerAlive) immersiveHome = false
                         else vm.movePage(direction)
                     }
                 }
                 .onPreviewKeyEvent { event ->
                     if (
-                        !playerVisible && base !is Dest.Search && !rereadDisclaimer &&
-                        settings.acceptedDisclaimerVersion >= DISCLAIMER_VERSION &&
+                        !playerVisible && base !is Dest.Search && !guideOpen &&
                         event.type == KeyEventType.KeyDown && event.key == Key.K &&
                         (event.isCtrlPressed xor event.isMetaPressed) && !event.isAltPressed && !event.isShiftPressed &&
                         isDesktopHost()
@@ -779,7 +781,7 @@ private fun AppShell(openDownloads: Boolean, onDownloadsOpened: () -> Unit) {
                     val bare = !event.isCtrlPressed && !event.isShiftPressed &&
                         !event.isAltPressed && !event.isMetaPressed
                     if (!bare || event.type != KeyEventType.KeyDown || isRefreshShortcut(event)) return@onPreviewKeyEvent false
-                    if (!stageVisible || playerAlive || disclaimerOpen) return@onPreviewKeyEvent false
+                    if (!stageVisible || playerAlive || guideOpen) return@onPreviewKeyEvent false
                     when (event.key) {
                         Key.Escape -> {
                             if (feedPaging?.invoke(FeedCommand.Back) != true) immersiveHome = false
@@ -791,7 +793,7 @@ private fun AppShell(openDownloads: Boolean, onDownloadsOpened: () -> Unit) {
                     }
                 }
                 .onKeyEvent { event ->
-                    if (disclaimerOpen) return@onKeyEvent false
+                    if (guideOpen) return@onKeyEvent false
                     if (isRefreshShortcut(event)) {
                         PageRefresh.refreshCurrent()
                         return@onKeyEvent true
@@ -862,35 +864,9 @@ private fun AppShell(openDownloads: Boolean, onDownloadsOpened: () -> Unit) {
         }
     }
 
-    if (settings.acceptedDisclaimerVersion < DISCLAIMER_VERSION || rereadDisclaimer) {
-        val accepted = settings.acceptedDisclaimerVersion >= DISCLAIMER_VERSION
-        AliStageDialog(
-            onDismissRequest = {
-                if (accepted) rereadDisclaimer = false else exitApp()
-            },
-            title = { Text("免责声明") },
-            text = {
-                Column(Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState())) {
-                    Text(DISCLAIMER.trim(), style = MaterialTheme.typography.bodyMedium)
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-                    if (!accepted) {
-                        AppGraph.repo.updateSettings { it.copy(acceptedDisclaimerVersion = DISCLAIMER_VERSION) }
-                    }
-                    rereadDisclaimer = false
-                }) { Text(if (accepted) "关闭" else "同意并继续") }
-            },
-            dismissButton = if (accepted) {
-                null
-            } else {
-                {
-                    TextButton(onClick = { exitApp() }) { Text("不同意") }
-                }
-            },
-        )
+    UpdatePrompt(settings.autoCheckUpdate, settings.skippedVersion, defer = guideOpen)
+    if (guideOpen) {
+        StartupGuide(DISCLAIMER, onDismiss = { guideOpen = false })
     }
 }
 
@@ -924,7 +900,7 @@ private fun Route(
     onPush: (Dest) -> Unit,
     onPop: () -> Unit,
     onChannel: (Dest) -> Unit = {},
-    onRereadDisclaimer: () -> Unit,
+    onOpenGuide: () -> Unit,
     onOpenDynamic: () -> Unit,
     homeImmersive: Boolean = true,
     counts: MessageCounts? = null,
@@ -1071,7 +1047,7 @@ private fun Route(
             onLogout = {},
             onOpenCache = { onChannel(Dest.Cache) },
             onOpenAuthor = { onPush(Dest.Space(697238372L)) },
-            onOpenDisclaimer = onRereadDisclaimer,
+            onOpenGuide = onOpenGuide,
         )
         is Dest.Search -> SearchRoute(
             dest.keyword,

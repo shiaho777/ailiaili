@@ -74,7 +74,8 @@ internal enum class SettingTarget(val section: SettingsSection, val label: Strin
     Extras(Storage, "同时缓存字幕和弹幕", "离线 下载"),
     Backup(Storage, "导入和导出设置", "备份 恢复 JSON"),
     Keys(Shortcuts, "电脑快捷键", "键盘 改键 小窗 刷新 F5"),
-    About(Info, "关于 ailiaili", "版本 更新 诊断 反馈 开源 许可 声明");
+    Guide(Info, "首次启动说明", "新手 入门 欢迎 使用声明 免责声明 非官方声明 隐私 使用须知"),
+    About(Info, "关于 ailiaili", "版本 更新 诊断 反馈 开源 许可");
 
     fun matches(query: String, desktop: Boolean, loggedIn: Boolean, tray: Boolean, windows: Boolean): Boolean {
         val available = when (this) {
