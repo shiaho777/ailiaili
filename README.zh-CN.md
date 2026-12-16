@@ -1,14 +1,39 @@
 <div align="center">
-  <img src="core/designsystem/src/commonMain/composeResources/drawable/app_icon.png" width="96" height="96" alt="米白底上的小电视和深色 ailiaili 字标">
-  <h1>ailiaili</h1>
-  <p>支持 Android、Windows、macOS 和 Linux 的第三方哔哩哔哩客户端。<br>按可用时间安排片单，用字幕找回一句台词，带上视频离线观看。</p>
-  <p><a href="https://github.com/shiaho777/ailiaili/actions/workflows/ci.yml"><img src="https://github.com/shiaho777/ailiaili/actions/workflows/ci.yml/badge.svg?branch=main" alt="main 分支的构建和测试状态"></a></p>
-  <p><a href="#下载">下载</a> · <a href="#截图">截图</a> · <a href="#功能">使用指南</a> · <a href="#常见问题">常见问题</a> · <a href="#从源码构建">构建</a> · <a href="#贡献与反馈">反馈</a> · <a href="README.md">English</a></p>
+  <h1><img src="static/branding/sky.svg" width="100%" alt="ailiaili"></h1>
+  <p><strong>支持 Android、Windows、macOS 和 Linux 的第三方哔哩哔哩客户端</strong></p>
+  <p>按时间挑片，搜台词跳到想看的那一秒，出发前把片单下载到手机。</p>
+  <p>
+    <a href="https://github.com/shiaho777/ailiaili/releases/latest"><img src="https://img.shields.io/github/v/release/shiaho777/ailiaili?style=flat-square&amp;label=Release&amp;color=377dac" alt="最新版本"></a>
+    <a href="https://github.com/shiaho777/ailiaili/actions/workflows/ci.yml"><img src="https://github.com/shiaho777/ailiaili/actions/workflows/ci.yml/badge.svg?branch=main" alt="主分支构建与测试"></a>
+    <a href="LICENSE"><img src="https://img.shields.io/badge/License-GPL--3.0-8068a2?style=flat-square" alt="GPL-3.0"></a>
+  </p>
+  <p>
+    <strong><a href="https://github.com/shiaho777/ailiaili/releases/latest">下载</a></strong> · <a href="#下载">安装</a> · <a href="#功能">指南</a> · <a href="#常见问题">FAQ</a> · <a href="README.md">English</a>
+  </p>
 </div>
+
+## 截图
+
+构建 146 · 点击截图查看原图
+
+**macOS · 深色模式**
+
+<p align="center">
+  <a href="static/screenshot/home.jpg"><img src="static/screenshot/home.jpg" width="49%" alt="桌面首页，左侧为频道和资料库，右侧为四列推荐视频"></a>
+  <a href="static/screenshot/player.jpg"><img src="static/screenshot/player.jpg" width="49%" alt="桌面播放器，左侧为视频画面和播放控件，右侧为相关推荐"></a>
+</p>
+
+**Android · 浅色模式**
+
+<p align="center">
+  <a href="static/screenshot/android-home.png"><img src="static/screenshot/android-home.png" width="31%" alt="首页的继续观看卡片和双列推荐"></a>
+  <a href="static/screenshot/android-search.png"><img src="static/screenshot/android-search.png" width="31%" alt="搜索结果中的视频、直播、番剧和用户分类"></a>
+  <a href="static/screenshot/android-player.png"><img src="static/screenshot/android-player.png" width="31%" alt="竖屏播放器下方的视频简介和互动按钮"></a>
+</p>
 
 ## 下载
 
-**[下载最新版本](https://github.com/shiaho777/ailiaili/releases/latest)** · [发行说明](static/doc/release-notes.md)
+**[下载最新版本](https://github.com/shiaho777/ailiaili/releases/latest)** · [发行说明](static/doc/release-notes.md) · [从源码构建](#从源码构建)
 
 ### 支持平台
 
@@ -19,6 +44,7 @@
 | macOS（Apple 芯片） | DMG | 先安装同架构的 VLC，再打开 DMG，将 ailiaili 拖入「应用程序」。 |
 | Linux | [在本机构建 DEB](#从源码构建) | 安装与应用架构一致的 VLC。 |
 
+> [!IMPORTANT]
 > **Android 预览版用户请先备份**
 >
 > CI 预览版与正式版签名不同。卸载前，在设置里搜索「备份」，选择「导出设置」，并另行保存需要的本地数据。卸载会删除离线视频。后续同签名的正式版可直接覆盖安装。
@@ -33,15 +59,9 @@
 
 </details>
 
-## 截图
-
-| 首页 · 推荐网格 | 播放器 · 视频详情 |
-| :---: | :---: |
-| [![宽屏首页的展开侧栏与视频卡片网格](static/screenshot/home.jpg)](static/screenshot/home.jpg) | [![宽屏播放器的画面、悬浮控制栏与视频详情](static/screenshot/player.jpg)](static/screenshot/player.jpg) |
-
 ## 功能
 
-- **选片连播**　只有半小时？在「稍后再看 → 这次看」输入 30 分钟，先选想看的视频，再让应用补齐剩余时间。
+- **选片连播**　在「稍后再看 → 这次看」输入 30 分钟，先选想看的视频，再让应用补齐剩余时间。
 - **定位片段**　在「字幕 → 查找台词」搜一句话，点结果跳到那一刻。选择「分享 → 复制此刻」即可分享带时间点的链接。
 - **离线观看**　在「离线 → 随身片单」选好视频和分 P，确认下载。缓存的字幕在断网时也能搜索。
 
@@ -252,6 +272,8 @@
 
 ## 常见问题
 
+[反馈问题](#贡献与反馈) · [查看已有反馈](https://github.com/shiaho777/ailiaili/issues)
+
 <details>
 <summary>桌面端打不开视频，或进度在走但画面不动怎么办？</summary>
 
@@ -321,3 +343,5 @@
 [MiSans 字体](https://hyperos.mi.com/font/zh/)由小米提供，遵循 MiSans 字体许可协议。
 
 感谢 [BiliDesk](https://github.com/ABING1111/BiliDesk)、Kotlin、Compose Multiplatform、Media3、LibVLC、OkHttp、Coil 及这些项目的贡献者。
+
+<p align="center"><a href="#截图">返回截图</a> · <a href="#下载">下载安装</a> · <a href="#功能">使用指南</a></p>

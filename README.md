@@ -1,14 +1,39 @@
 <div align="center">
-  <img src="core/designsystem/src/commonMain/composeResources/drawable/app_icon.png" width="96" height="96" alt="A dark ailiaili wordmark over a TV on an ivory background">
-  <h1>ailiaili</h1>
-  <p>An unofficial Bilibili client for Android, Windows, macOS, and Linux.<br>Build a queue for the time you have, find a scene by its subtitles and take videos offline.</p>
-  <p><a href="https://github.com/shiaho777/ailiaili/actions/workflows/ci.yml"><img src="https://github.com/shiaho777/ailiaili/actions/workflows/ci.yml/badge.svg?branch=main" alt="Build and test status for main"></a></p>
-  <p><a href="#download">Download</a> · <a href="#screenshots">Screenshots</a> · <a href="#features">User guide</a> · <a href="#faq">FAQ</a> · <a href="#build-from-source">Build</a> · <a href="#contribute-and-get-help">Get help</a> · <a href="README.zh-CN.md">简体中文</a></p>
+  <h1><img src="static/branding/sky.svg" width="100%" alt="ailiaili"></h1>
+  <p><strong>An unofficial Bilibili client for Android, Windows, macOS and Linux</strong></p>
+  <p>Plan a queue, jump to a line of dialogue and take your playlist offline.</p>
+  <p>
+    <a href="https://github.com/shiaho777/ailiaili/releases/latest"><img src="https://img.shields.io/github/v/release/shiaho777/ailiaili?style=flat-square&amp;label=Release&amp;color=377dac" alt="Latest release"></a>
+    <a href="https://github.com/shiaho777/ailiaili/actions/workflows/ci.yml"><img src="https://github.com/shiaho777/ailiaili/actions/workflows/ci.yml/badge.svg?branch=main" alt="Build and test status for main"></a>
+    <a href="LICENSE"><img src="https://img.shields.io/badge/License-GPL--3.0-8068a2?style=flat-square" alt="GPL-3.0"></a>
+  </p>
+  <p>
+    <strong><a href="https://github.com/shiaho777/ailiaili/releases/latest">Download</a></strong> · <a href="#download">Install</a> · <a href="#features">Guide</a> · <a href="#faq">FAQ</a> · <a href="README.zh-CN.md">简体中文</a>
+  </p>
 </div>
+
+## Screenshots
+
+Build 146 · Select an image for the full view.
+
+**macOS · Dark mode**
+
+<p align="center">
+  <a href="static/screenshot/home.jpg"><img src="static/screenshot/home.jpg" width="49%" alt="Home with navigation on the left and four columns of recommended videos"></a>
+  <a href="static/screenshot/player.jpg"><img src="static/screenshot/player.jpg" width="49%" alt="Desktop player with playback controls and recommendations beside the video"></a>
+</p>
+
+**Android · Light mode**
+
+<p align="center">
+  <a href="static/screenshot/android-home.png"><img src="static/screenshot/android-home.png" width="31%" alt="Home with a resume card and two columns of videos"></a>
+  <a href="static/screenshot/android-search.png"><img src="static/screenshot/android-search.png" width="31%" alt="Search results with tabs for videos, live streams, series and users"></a>
+  <a href="static/screenshot/android-player.png"><img src="static/screenshot/android-player.png" width="31%" alt="Portrait player with the description and video actions below the picture"></a>
+</p>
 
 ## Download
 
-**[Get the latest release](https://github.com/shiaho777/ailiaili/releases/latest)** · [Release notes](static/doc/release-notes.md)
+**[Get the latest release](https://github.com/shiaho777/ailiaili/releases/latest)** · [Release notes](static/doc/release-notes.md) · [Build from source](#build-from-source)
 
 ### Supported platforms
 
@@ -19,6 +44,7 @@
 | macOS on Apple silicon | DMG | Install VLC for the same architecture, open the DMG and drag ailiaili into Applications. |
 | Linux | [Build a DEB on Linux](#build-from-source) | Install VLC for the same architecture as the app. |
 
+> [!IMPORTANT]
 > **Switching from an Android preview? Back up your data first.**
 >
 > CI previews and releases use different signing keys. Before uninstalling the preview, search Settings for 备份, select Export settings (导出设置) and save any other local data you need separately. Uninstalling deletes offline videos. Future releases signed with the same key can update in place.
@@ -33,15 +59,9 @@
 
 </details>
 
-## Screenshots
-
-| Home · Recommended videos | Player · Video details |
-| :---: | :---: |
-| [![Wide home layout with expanded navigation and a grid of video cards](static/screenshot/home.jpg)](static/screenshot/home.jpg) | [![Wide player layout showing video, floating playback controls, and details](static/screenshot/player.jpg)](static/screenshot/player.jpg) |
-
 ## Features
 
-- **Plan a queue.** Have 30 minutes? Open Watch Later → 这次看, enter 30 minutes, pick a few videos and let the app fill the remaining time.
+- **Plan a queue.** Open Watch Later → 这次看, enter 30 minutes, pick a few videos and let the app fill the remaining time.
 - **Find a moment.** Search Subtitles → Find dialogue (查找台词) for a phrase. Select a result to jump to it, then use Share → 复制此刻 to copy a timed link.
 - **Watch offline.** In Offline → Travel playlist (随身片单), choose videos and parts, then confirm the download. Downloaded subtitles stay searchable offline.
 
@@ -253,6 +273,8 @@ In Settings → Shortcuts, search by action or key, change a binding or filter t
 
 ## FAQ
 
+[Report a problem](#contribute-and-get-help) · [Browse issues](https://github.com/shiaho777/ailiaili/issues)
+
 <details>
 <summary>What if desktop playback fails to start or the picture freezes?</summary>
 
@@ -322,3 +344,5 @@ Source code is licensed under [GPL-3.0](LICENSE). ailiaili is an unofficial, non
 [MiSans](https://hyperos.mi.com/font/zh/) is provided by Xiaomi under the MiSans Font License Agreement.
 
 Thanks to [BiliDesk](https://github.com/ABING1111/BiliDesk), Kotlin, Compose Multiplatform, Media3, LibVLC, OkHttp, Coil, and the contributors to these projects.
+
+<p align="center"><a href="#screenshots">Screenshots</a> · <a href="#download">Installation</a> · <a href="#features">User guide</a></p>
