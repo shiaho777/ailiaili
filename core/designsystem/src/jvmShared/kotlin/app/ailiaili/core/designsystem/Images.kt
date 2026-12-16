@@ -4,35 +4,35 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import app.ailiaili.core.model.USER_AGENT
 import app.ailiaili.core.model.ioDispatcher
+import app.ailiaili.core.network.HttpStream
 import app.ailiaili.core.network.SharedHttp
 import coil3.ImageLoader
 import coil3.Uri
 import coil3.compose.setSingletonImageLoaderFactory
 import coil3.decode.DataSource
 import coil3.decode.ImageSource
-import coil3.fetch.FetchResult
+import coil3.disk.DiskCache
 import coil3.fetch.Fetcher
 import coil3.fetch.SourceFetchResult
 import coil3.request.Options
-import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
+import okio.Buffer
+import okio.ForwardingSource
+import okio.Source
 import okio.buffer
 import okio.source
 
-/** 封面磁盘缓存上限：Coil 的 LRU 会自动把总量压在这条线以下，不再无限膨胀。 */
 private const val COVER_DISK_MAX_BYTES = 256L * 1024 * 1024
+private const val THUMBNAIL_MAX_BYTES = 2L * 1024 * 1024
+private const val THUMBNAIL_MAX_AGE_MS = 24L * 60 * 60 * 1000
 
-/**
- * 图片加载走流式 fetcher：
- * - 不再把整张图先读进 ByteArray 再交给 Coil；
- * - 保留 B 站图片必需的 Referer / UA；
- * - 磁盘缓存有硬上限（LRU 自动淘汰），内存缓存按进程预算收紧；
- * - 启动时按「最后访问时间」修剪历史遗留的无主缓存目录。
- */
 @Composable
 fun InstallBiliImages() {
     setSingletonImageLoaderFactory { context ->
         ImageLoader.Builder(context)
+            .fetcherCoroutineContext(ioDispatcher)
             .components { add(BiliImageFetcher.Factory()) }
             .memoryCache {
                 coil3.memory.MemoryCache.Builder()
@@ -40,7 +40,7 @@ fun InstallBiliImages() {
                     .build()
             }
             .diskCache {
-                coil3.disk.DiskCache.Builder()
+                DiskCache.Builder()
                     .directory(
                         app.ailiaili.core.data.imageCacheDirs().first().absolutePath.toPath(),
                     )
@@ -50,72 +50,142 @@ fun InstallBiliImages() {
             .build()
     }
     LaunchedEffect(Unit) {
-        withContext(ioDispatcher) { trimCoverCaches() }
-    }
-}
-
-/**
- * 启动时的一次性修剪：
- * - 当前磁盘缓存目录超上限时按最久未访问淘汰（正常交给 Coil LRU，这里兜底旧版本遗留）；
- * - 其余历史缓存目录（旧版 Coil 默认目录）整体清掉，避免双倍占用。
- */
-private fun trimCoverCaches() {
-    runCatching {
-        val dirs = app.ailiaili.core.data.imageCacheDirs()
-        val active = dirs.firstOrNull() ?: return
-        val files = if (active.exists()) active.walkFiles().filter { it.isFile() } else emptyList()
-        var total = files.sumOf { it.length() }
-        if (total > COVER_DISK_MAX_BYTES) {
-            files.sortedBy { it.lastModified() }.forEach { file ->
-                if (total <= COVER_DISK_MAX_BYTES * 9 / 10) return@forEach
-                val size = file.length()
-                runCatching { file.deleteRecursively() }
-                total -= size
+        withContext(ioDispatcher) {
+            app.ailiaili.core.data.imageCacheDirs().drop(1).forEach { legacy ->
+                runCatching { if (legacy.exists()) legacy.deleteRecursively() }
             }
-        }
-        dirs.drop(1).forEach { legacy ->
-            if (legacy.exists()) runCatching { legacy.deleteRecursively() }
         }
     }
 }
 
 private fun String.toPath(): okio.Path = with(okio.Path.Companion) { this@toPath.toPath() }
 
-private class BiliImageFetcher(
-    private val url: String,
+internal class BiliImageFetcher(
+    private val uri: Uri,
     private val options: Options,
+    private val diskCache: () -> DiskCache?,
+    private val open: (String) -> HttpStream = { url ->
+        SharedHttp.default.openStream(
+            url,
+            mapOf("User-Agent" to USER_AGENT, "Referer" to "https://www.bilibili.com/"),
+        )
+    },
 ) : Fetcher {
-    override suspend fun fetch(): FetchResult? = withContext(ioDispatcher) {
+    override suspend fun fetch(): SourceFetchResult? {
+        val url = uri.toString()
+        val key = options.diskCacheKey ?: url
+        val policy = options.diskCachePolicy
+        val cache = if ((policy.readEnabled || policy.writeEnabled) && uri.isPublicThumbnail()) {
+            runCatching { diskCache() }.getOrNull()
+        } else null
+        if (cache != null && policy.readEnabled) {
+            cache.readThumbnail(key)?.let { return it }
+        }
+        if (!options.networkCachePolicy.readEnabled) return null
+        val stream = open(url)
         try {
-            val stream = SharedHttp.default.openStream(
-                url,
-                mapOf(
-                    "User-Agent" to USER_AGENT,
-                    "Referer" to "https://www.bilibili.com/",
-                ),
+            currentCoroutineContext().ensureActive()
+            val source = if (cache != null && policy.writeEnabled) cache.cacheThumbnail(key, stream) else stream.source()
+            return SourceFetchResult(
+                source = ImageSource(source = source.buffer(), fileSystem = options.fileSystem),
+                mimeType = stream.contentType,
+                dataSource = DataSource.NETWORK,
             )
-            try {
-                SourceFetchResult(
-                    source = ImageSource(source = stream.source().buffer(), fileSystem = options.fileSystem),
-                    mimeType = null,
-                    dataSource = DataSource.NETWORK,
-                )
-            } catch (t: Throwable) {
-                stream.close()
-                throw t
-            }
-        } catch (c: CancellationException) {
-            throw c
-        } catch (_: Throwable) {
-            null
+        } catch (t: Throwable) {
+            stream.close()
+            throw t
         }
     }
 
     class Factory : Fetcher.Factory<Uri> {
         override fun create(data: Uri, options: Options, imageLoader: ImageLoader): Fetcher? {
-            val scheme = data.scheme ?: return null
-            if (scheme != "http" && scheme != "https") return null
-            return BiliImageFetcher(data.toString(), options)
+            if (data.scheme != "http" && data.scheme != "https") return null
+            return BiliImageFetcher(data, options, { imageLoader.diskCache })
+        }
+    }
+}
+
+private val thumbnailPath = Regex("/bfs/(archive|face|bangumi|season|live|emote)/[a-zA-Z0-9._-]+@[0-9]+w_[0-9]+h")
+
+private fun Uri.isPublicThumbnail(): Boolean =
+    scheme == "https" && authority?.endsWith(".hdslb.com") == true && query == null && fragment == null &&
+        thumbnailPath.matches(path.orEmpty())
+
+private fun DiskCache.readThumbnail(key: String): SourceFetchResult? = runCatching {
+    val snapshot = openSnapshot(key) ?: return null
+    try {
+        val valid = fileSystem.source(snapshot.metadata).buffer().use {
+            it.readLong() > System.currentTimeMillis() && it.readLong() == fileSystem.metadata(snapshot.data).size
+        }
+        if (!valid) {
+            snapshot.close()
+            return null
+        }
+        SourceFetchResult(
+            source = ImageSource(file = snapshot.data, fileSystem = fileSystem, diskCacheKey = key, closeable = snapshot),
+            mimeType = null,
+            dataSource = DataSource.DISK,
+        )
+    } catch (t: Throwable) {
+        snapshot.close()
+        throw t
+    }
+}.getOrNull()
+
+private fun DiskCache.cacheThumbnail(key: String, stream: HttpStream): Source {
+    val upstream = stream.source()
+    val now = System.currentTimeMillis()
+    if (stream.cacheUntilMillis <= now || stream.contentType?.startsWith("image/") != true ||
+        stream.contentLength > THUMBNAIL_MAX_BYTES || stream.contentLength == 0L
+    ) return upstream
+    val editor = runCatching { openEditor(key) }.getOrNull() ?: return upstream
+    val output = runCatching { fileSystem.sink(editor.data).buffer() }.getOrElse {
+        runCatching { editor.abort() }
+        return upstream
+    }
+    return object : ForwardingSource(upstream) {
+        private var bytes = 0L
+        private var writing = true
+
+        override fun read(sink: Buffer, byteCount: Long): Long {
+            val count = super.read(sink, byteCount)
+            if (!writing) return count
+            if (count > 0) {
+                bytes += count
+                if (bytes > THUMBNAIL_MAX_BYTES) {
+                    abort()
+                } else {
+                    runCatching {
+                        sink.copyTo(output.buffer, sink.size - count, count)
+                        output.emitCompleteSegments()
+                    }.onFailure { abort() }
+                }
+            }
+            if (writing && (count == -1L || bytes == stream.contentLength)) {
+                if (bytes > 0 && (stream.contentLength < 0 || bytes == stream.contentLength)) {
+                    runCatching {
+                        output.close()
+                        fileSystem.sink(editor.metadata).buffer().use {
+                            it.writeLong(minOf(stream.cacheUntilMillis, now + THUMBNAIL_MAX_AGE_MS))
+                            it.writeLong(bytes)
+                        }
+                        editor.commit()
+                        writing = false
+                    }.onFailure { abort() }
+                } else abort()
+            }
+            return count
+        }
+
+        private fun abort() {
+            writing = false
+            runCatching { output.close() }
+            runCatching { editor.abort() }
+        }
+
+        override fun close() {
+            if (writing) abort()
+            super.close()
         }
     }
 }
