@@ -53,7 +53,7 @@ import app.ailiaili.core.designsystem.rememberExternalLinkOpener
 import app.ailiaili.core.designsystem.AvatarPreviewDialog
 import app.ailiaili.core.designsystem.smoothWheelScroll
 import app.ailiaili.core.designsystem.RegisterPageRefresh
-import app.ailiaili.core.designsystem.accountViewModel
+import app.ailiaili.core.designsystem.pageViewModel
 import app.ailiaili.core.designsystem.rememberCommentDeletion
 import app.ailiaili.core.designsystem.visibleComments
 import app.ailiaili.core.model.Comment
@@ -222,7 +222,7 @@ fun CommentDetailRoute(
     onBack: () -> Unit,
     onSpace: (Long) -> Unit,
     onVideo: (VideoItem) -> Unit,
-    vm: CommentDetailViewModel = accountViewModel(key = "cd-$aid-$rootRpid") {
+    vm: CommentDetailViewModel = pageViewModel(key = "cd-$aid-$rootRpid") {
         CommentDetailViewModel(aid, rootRpid, seed)
     },
 ) {

@@ -35,7 +35,7 @@ fun SpaceRoute(
     onLogin: () -> Unit,
     visible: Boolean,
     recent: StateFlow<List<ResumePlayback>> = AppGraph.playbackMemory.recent,
-    vm: SpaceViewModel = accountViewModel("space-$mid") { SpaceViewModel(mid) },
+    vm: SpaceViewModel = pageViewModel("space-$mid") { SpaceViewModel(mid) },
 ) {
     val session by vm.session.collectAsState()
     val self = session.dedeUserId?.toLongOrNull() == mid

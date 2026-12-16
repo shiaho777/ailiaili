@@ -98,8 +98,9 @@ fun MineRoute(
                         profile = MineProfile(ProfileState.Expired, saved)
                     } else {
                         profile = profile.copy(status = ProfileState.Ready, user = state)
-                        AppGraph.repo.rememberCurrentAccount()
-                        AppGraph.accounts.updateProfile(state.mid.toString(), state.name, state.face)
+                        AppGraph.repo.rememberCurrentAccount(state).onFailure {
+                            QuickActions.showToast("账号信息保存失败，请检查存储空间")
+                        }
                         val stats = AppGraph.repo.navStat().getOrNull() ?: AppGraph.repo.relationStat(state.mid)
                             .getOrNull()?.let { NavStat(it.first, it.second, -1) }
                         ensureActive()

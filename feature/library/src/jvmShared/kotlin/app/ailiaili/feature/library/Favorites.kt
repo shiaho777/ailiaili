@@ -139,7 +139,7 @@ fun FavoritesRoute(
                     action = { BiliPrimaryButton({ create = true }) { Text("创建第一个收藏夹") } })
             } else LoadBox(loading && directory.folders.isEmpty(), error, directory.folders.isEmpty(), "没有收藏夹", refresh) {
                 FavoriteBrowser(directory, pins) { folder, wide ->
-                    val vm = accountViewModel("fav-${folder.id}") { FavoriteVideosViewModel(folder.id) }
+                    val vm = pageViewModel("fav-${folder.id}") { FavoriteVideosViewModel(folder.id) }
                     FavoriteContent(
                         folder, vm, wide, settings.favoriteGrid, visible, onVideo, onAuthor, onPlayAll,
                         toggleGrid = { AppGraph.repo.updateSettings { it.copy(favoriteGrid = !it.favoriteGrid) } },

@@ -67,7 +67,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.ailiaili.core.data.AppGraph
 import app.ailiaili.core.data.BiliRepository
-import app.ailiaili.core.data.PickedImage
+import app.ailiaili.core.data.ImportTooLarge
+import app.ailiaili.core.designsystem.QuickActions
 import app.ailiaili.core.designsystem.AliMaterial
 import app.ailiaili.core.designsystem.AliStageBody
 import app.ailiaili.core.designsystem.AliStageDialog
@@ -98,45 +99,42 @@ import app.ailiaili.core.designsystem.smoothWheelScroll
 import app.ailiaili.core.model.MessageCounts
 import app.ailiaili.core.model.MsgItem
 import app.ailiaili.core.model.MsgSession
+import app.ailiaili.core.model.Session
 import app.ailiaili.core.model.NoticeKind
 import app.ailiaili.core.model.UrlHit
 import coil3.compose.AsyncImage
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-internal sealed interface OutgoingMessage {
-    data class Text(val value: String) : OutgoingMessage
-    data class Image(val file: PickedImage) : OutgoingMessage
-}
-
-internal class FailedMessage(val message: OutgoingMessage, val reason: String)
-
 class ChatViewModel(
     private val talkerId: Long,
     private val repo: BiliRepository = AppGraph.repo,
-    private val onDraft: (Long, String) -> Unit = { _, _ -> },
+    private val inbox: InboxViewModel? = null,
 ) : ViewModel() {
-    internal var failures by mutableStateOf(emptyList<FailedMessage>())
-        private set
+    private val outbox = inbox?.outbox ?: MessageOutbox(repo, viewModelScope)
+    internal val failures get() = outbox.failures(talkerId)
     private val account = repo.session.value.accountKey
-    private fun activeAccount() = account != null && account == repo.session.value.accountKey
+    private fun currentSender() = repo.session.value.takeIf { account != null && account == it.accountKey }
+    private fun activeAccount() = currentSender() != null
     internal val history = MessagePager(viewModelScope, MsgItem::seqno, true, ::activeAccount) { cursor ->
         repo.msgHistory(talkerId, cursor)
     }
     val items get() = history.items
-    private var fieldValue by mutableStateOf(TextFieldValue())
+    private var fieldValue by mutableStateOf(inbox?.drafts?.get(talkerId).orEmpty().let {
+        TextFieldValue(it, TextRange(it.length))
+    })
     var input: TextFieldValue
         get() = fieldValue
         set(value) {
             fieldValue = value
-            onDraft(talkerId, value.text)
+            inbox?.updateDraft(talkerId, value.text)
         }
     var draft: String
         get() = input.text
         set(value) { input = TextFieldValue(value, TextRange(value.length)) }
     val loading get() = history.loading
     val error get() = history.error
-    var sending by mutableStateOf(false)
+    val sending get() = outbox.sending(talkerId)
     var emotes by mutableStateOf<List<Pair<String, String>>>(emptyList())
         private set
     var emotesLoading by mutableStateOf(false)
@@ -145,7 +143,8 @@ class ChatViewModel(
         private set
     private var emotesLoaded = false
     var emoteOpen by mutableStateOf(false)
-    var uploading by mutableStateOf(false)
+    private var picking by mutableStateOf(false)
+    val uploading get() = picking || outbox.uploading(talkerId)
     internal var acknowledgedSeqno by mutableLongStateOf(0L)
         private set
     fun reload() = history.refresh()
@@ -159,36 +158,26 @@ class ChatViewModel(
 
     fun send() {
         val text = draft.trim()
-        if (text.isEmpty() || sending || uploading || !activeAccount()) return
+        if (text.isEmpty() || sending || uploading) return
+        val sender = currentSender() ?: return
         draft = ""
-        deliver(OutgoingMessage.Text(text))
+        deliver(OutgoingMessage.Text(text), sender)
     }
 
     internal fun retry(failure: FailedMessage) {
-        if (sending || uploading || failure !in failures || !activeAccount()) return
+        if (sending || uploading || failure !in failures) return
+        val sender = currentSender() ?: return
         dismiss(failure)
-        deliver(failure.message)
+        deliver(failure.message, sender)
     }
 
     internal fun dismiss(failure: FailedMessage) {
-        failures = failures - failure
+        outbox.dismiss(talkerId, failure)
     }
 
-    private fun deliver(message: OutgoingMessage) {
-        sending = message is OutgoingMessage.Text
-        uploading = message is OutgoingMessage.Image
-        viewModelScope.launch {
-            val result = when (message) {
-                is OutgoingMessage.Text -> repo.sendMsg(talkerId, message.value)
-                is OutgoingMessage.Image -> repo.sendMsgImage(talkerId, message.file.bytes, message.file.name)
-            }
-            sending = false
-            uploading = false
-            if (!activeAccount()) return@launch
-            result.onSuccess { reload() }.onFailure {
-                failures = failures + FailedMessage(message, it.message ?: "发送失败")
-            }
-        }
+    private fun deliver(message: OutgoingMessage, sender: Session) {
+        val accepted = outbox.deliver(talkerId, message, sender) { if (activeAccount()) reload() }
+        if (!accepted) QuickActions.showToast("待发送图片已达上限，请先重试或移除未发送的图片")
     }
 
     fun toggleEmotes() {
@@ -217,11 +206,23 @@ class ChatViewModel(
 
     fun sendImage() {
         if (sending || uploading) return
-        uploading = true
+        val sender = currentSender() ?: return
+        picking = true
         viewModelScope.launch {
-            val picked = runCatching { app.ailiaili.core.data.pickImage() }.getOrNull()
-            uploading = false
-            if (picked != null && activeAccount()) deliver(OutgoingMessage.Image(picked))
+            val picked = try {
+                app.ailiaili.core.data.pickImage()
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: ImportTooLarge) {
+                QuickActions.showToast(e.message.orEmpty())
+                null
+            } catch (_: Exception) {
+                QuickActions.showToast("无法读取图片，请重新选择")
+                null
+            } finally {
+                picking = false
+            }
+            if (picked != null && activeAccount()) deliver(OutgoingMessage.Image(picked), sender)
         }
     }
 }
@@ -548,8 +549,8 @@ fun ChatRoute(
     onRead: () -> Unit = {},
     inbox: InboxViewModel = rememberInbox(),
 ) {
-    val vm = app.ailiaili.core.designsystem.accountViewModel(key = "chat-$talkerId") {
-        ChatViewModel(talkerId, onDraft = inbox::updateDraft)
+    val vm = app.ailiaili.core.designsystem.pageViewModel(key = "chat-$talkerId") {
+        ChatViewModel(talkerId, inbox = inbox)
     }
     var preview by remember(vm) { mutableStateOf<String?>(null) }
     var searching by remember(vm) { mutableStateOf(false) }

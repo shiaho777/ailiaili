@@ -33,7 +33,7 @@ fun FavVideosRoute(
         LibrarySignIn(title, "登录后查看这个收藏夹。", Icons.Filled.Folder, onBack, onLogin)
         return
     }
-    val vm = accountViewModel("fav-$mediaId") { FavoriteVideosViewModel(mediaId) }
+    val vm = pageViewModel("fav-$mediaId") { FavoriteVideosViewModel(mediaId) }
     val settings by AppGraph.repo.settings.collectAsState()
     if (visible) RegisterPageRefresh { vm.load(refresh = true) }
     Column(Modifier.fillMaxSize().padding(bottom = shellBottomClearance())) {

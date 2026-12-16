@@ -56,7 +56,7 @@ import app.ailiaili.core.designsystem.LocalWheelSpeed
 import app.ailiaili.core.designsystem.LocalWindowForm
 import app.ailiaili.core.designsystem.QuickActions
 import app.ailiaili.core.designsystem.RegisterPageRefresh
-import app.ailiaili.core.designsystem.accountViewModel
+import app.ailiaili.core.designsystem.pageViewModel
 import app.ailiaili.core.designsystem.rememberCommentComposerFocus
 import app.ailiaili.core.designsystem.rememberCommentDeletion
 import app.ailiaili.core.designsystem.smoothWheelScroll
@@ -78,7 +78,7 @@ fun DynamicDetailRoute(
     onAuthor: (Long) -> Unit,
     onVideo: (VideoItem) -> Unit,
     onNavigate: (UrlHit) -> Unit,
-    vm: DynamicDetailViewModel = accountViewModel(key = "dyn-$id") { DynamicDetailViewModel(id, seed) },
+    vm: DynamicDetailViewModel = pageViewModel(key = "dyn-$id") { DynamicDetailViewModel(id, seed) },
 ) {
     RegisterPageRefresh(vm::reload)
     val clipboard = LocalClipboardManager.current
