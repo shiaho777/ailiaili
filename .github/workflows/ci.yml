@@ -51,9 +51,9 @@ jobs:
       - uses: android-actions/setup-android@v4
         with:
           packages: "platforms;android-37.0 build-tools;${{ env.ANDROID_BUILD_TOOLS }}"
-      - name: Assemble debug
-        run: ./gradlew :androidApp:assembleDebug --no-daemon --max-workers=2
-      - name: Verify APK (sha256 + package/version)
+      - name: Lint and assemble debug
+        run: ./gradlew :androidApp:lintDebug :androidApp:assembleDebug --no-daemon --max-workers=2
+      - name: Verify APK (sha256, package, version and playback service)
         run: |
           APK=androidApp/build/outputs/apk/debug/androidApp-debug.apk
           test -f "$APK"
@@ -64,6 +64,9 @@ jobs:
           test -n "$VERSION_NAME"
           test -n "$VERSION_CODE"
           "$AAPT" dump badging "$APK" > badging.txt
+          "$AAPT" dump xmltree "$APK" --file AndroidManifest.xml > manifest.txt
+          grep -Fq '"app.ailiaili.core.player.PlaybackService"' manifest.txt
+          grep -Fq '"android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK"' manifest.txt
           head -2 badging.txt
           grep -Fq "package: name='app.ailiaili' versionCode='$VERSION_CODE' versionName='$VERSION_NAME'" badging.txt
       - name: Upload APK + evidence

@@ -92,7 +92,7 @@ object UrlParser {
         }
         keywordFind.find(text)?.let { m ->
             val word = runCatching {
-                URLDecoder.decode(m.groupValues[1].replace('+', ' '), StandardCharsets.UTF_8)
+                URLDecoder.decode(m.groupValues[1].replace('+', ' '), StandardCharsets.UTF_8.name())
             }.getOrDefault(m.groupValues[1])
             if (word.isNotBlank()) return UrlHit.Keyword(word)
         }

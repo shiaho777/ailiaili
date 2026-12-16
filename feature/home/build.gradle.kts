@@ -1,12 +1,15 @@
 plugins {
     alias(libs.plugins.kotlin.multiplatform)
-    alias(libs.plugins.android.library)
+    alias(libs.plugins.android.kmp)
     alias(libs.plugins.jetbrains.compose)
     alias(libs.plugins.kotlin.compose)
 }
 
 kotlin {
-    androidTarget {
+    android {
+        namespace = "app.ailiaili.feature.home"
+        compileSdk = 37
+        minSdk = 26
         compilerOptions {
             jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
         }
@@ -35,11 +38,11 @@ kotlin {
                 implementation(project(":core:designsystem"))
                 implementation(project(":core:player"))
 
-                implementation(compose.runtime)
-                implementation(compose.foundation)
+                implementation(libs.compose.runtime)
+                implementation(libs.compose.foundation)
                 implementation(libs.material3)
-                implementation(compose.ui)
-                implementation(compose.materialIconsExtended)
+                implementation(libs.compose.ui)
+                implementation(libs.compose.material.icons.extended)
                 implementation(libs.lifecycle.viewmodel)
                 implementation(libs.lifecycle.runtime)
                 implementation(libs.coil.compose)
@@ -53,11 +56,10 @@ kotlin {
                 implementation(libs.coroutines.android)
             }
         }
-        @OptIn(org.jetbrains.compose.ExperimentalComposeLibrary::class)
         val jvmTest by getting {
             dependencies {
                 implementation(kotlin("test"))
-                implementation(compose.uiTest)
+                implementation(libs.compose.ui.test)
                 implementation(compose.desktop.currentOs)
             }
         }
@@ -68,15 +70,5 @@ kotlin {
             }
         }
 
-    }
-}
-
-android {
-    namespace = "app.ailiaili.feature.home"
-    compileSdk = 37
-    defaultConfig { minSdk = 26 }
-    compileOptions {
-        sourceCompatibility = JavaVersion.VERSION_17
-        targetCompatibility = JavaVersion.VERSION_17
     }
 }

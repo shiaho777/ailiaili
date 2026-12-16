@@ -1,6 +1,6 @@
 plugins {
     alias(libs.plugins.kotlin.multiplatform)
-    alias(libs.plugins.android.library)
+    alias(libs.plugins.android.kmp)
 }
 
 // 版本号单一来源在 gradle.properties（appVersion）。生成 AppVersion 常量供
@@ -26,7 +26,10 @@ val generateAppVersion by tasks.registering {
 }
 
 kotlin {
-    androidTarget {
+    android {
+        namespace = "app.ailiaili.core.model"
+        compileSdk = 37
+        minSdk = 26
         compilerOptions {
             jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
         }
@@ -58,15 +61,5 @@ kotlin {
             }
         }
 
-    }
-}
-
-android {
-    namespace = "app.ailiaili.core.model"
-    compileSdk = 37
-    defaultConfig { minSdk = 26 }
-    compileOptions {
-        sourceCompatibility = JavaVersion.VERSION_17
-        targetCompatibility = JavaVersion.VERSION_17
     }
 }
