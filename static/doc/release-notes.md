@@ -2,7 +2,9 @@
 
 [GitHub Releases](https://github.com/shiaho777/ailiaili/releases) lists published builds. Earlier development milestones are preserved below for reference.
 
-## 未发布
+## [v0.1.0](https://github.com/shiaho777/ailiaili/releases/tag/v0.1.0) · 2026-12-14
+
+### 2026-12-16 · 构建 146
 
 - 切换账号或退出登录时释放旧账号的页面和任务。搜索、个人空间和番剧详情合计保留最近 8 个页面的界面状态。
 - 取消页面数据请求时同步中止网络读取。退出播放和预览时及时解除监听，修复桌面端旧播放器退出后新播放器可能失去媒体键控制的问题。
@@ -39,8 +41,6 @@
 - 播放进度和缓冲更新时减少控制栏重组，直播不再轮询点播进度。限制拖动预览图缓存，降低连续浏览长视频时的内存占用。
 - 修复直播弹幕列表滚动后屏幕上的弹幕提前消失或重新出现的问题。后台定期保存播放位置，减少分 P 和历史列表的刷新次数。
 - 批量暂停下载只更新一次队列。续传前校验响应范围和长度，异常响应不会覆盖原文件。下载完成或失败后释放不用的文件锁。
-
-## [v0.1.0](https://github.com/shiaho777/ailiaili/releases/tag/v0.1.0) · 2026-12-14
 
 ### 2026-12-15 · 构建 145
 
