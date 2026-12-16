@@ -41,7 +41,7 @@ class DownloadService : Service() {
             val started = runCatching {
                 ServiceCompat.startForeground(
                     this, NOTIFICATION_ID, notification(initial ?: DownloadNotice(null, 0, null)),
-                    ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC,
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC else 0,
                 )
             }.isSuccess
             if (!started) {

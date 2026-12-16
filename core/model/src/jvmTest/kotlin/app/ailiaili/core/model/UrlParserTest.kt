@@ -5,6 +5,11 @@ import kotlin.test.assertEquals
 
 class UrlParserTest {
     @Test
+    fun decodesChineseKeywordsSpacesAndEncodedPlusSigns() {
+        assertEquals(UrlHit.Keyword("猫 C++"), UrlParser.parse("https://search.bilibili.com/all?keyword=%E7%8C%AB+C%2B%2B"))
+    }
+
+    @Test
     fun momentLinksRoundTripAtSecondPrecision() {
         val bvid = "BV1xx411c7mD"
         assertEquals(UrlHit.Video(bvid, 3, 62_000), UrlParser.parse(videoMomentUrl(bvid, 3, 62_500)))
