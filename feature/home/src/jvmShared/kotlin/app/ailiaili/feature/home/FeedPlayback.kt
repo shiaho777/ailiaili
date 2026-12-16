@@ -9,15 +9,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import app.ailiaili.core.data.AppGraph
-import app.ailiaili.core.data.isDesktopHost
 import app.ailiaili.core.model.VideoItem
 import app.ailiaili.core.model.ioDispatcher
 import app.ailiaili.core.player.PlaybackListener
 import app.ailiaili.core.player.PlayerEngine
+import app.ailiaili.core.player.ReleasePlayerOnDispose
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 internal fun togglePreviewMute() {
@@ -71,14 +69,14 @@ internal class FeedPlayback {
             if (item.isLive) {
                 val stream = repository.livePlay(item.roomId).getOrThrow()
                 check(stream.url.isNotBlank())
-                if (failed) return
+                if (released || failed) return
                 engine.playLive(stream.url)
             } else {
                 cid = item.cid.takeIf { it > 0 } ?: repository.video(item.bvid).getOrThrow().cid
                 check(cid > 0)
                 val stream = repository.playAt(item.bvid, cid, qn = 64, forceDash = false).getOrThrow()
                 check(stream.videoUrl.isNotBlank())
-                if (failed) return
+                if (released || failed) return
                 if (stream.width > 0 && stream.height > 0) aspectRatio = stream.width.toFloat() / stream.height
                 engine.play(stream)
             }
@@ -101,12 +99,12 @@ internal class FeedPlayback {
     }
 
     fun toggle() {
-        if (failed) return
+        if (released || failed) return
         if (ended) seek(0) else paused = !paused
     }
 
     fun updatePlaying(allowed: Boolean) {
-        if (!ready) return
+        if (released || !ready) return
         if (allowed && !paused && !ended && !failed) engine.play() else engine.pause()
     }
 
@@ -119,8 +117,6 @@ internal class FeedPlayback {
         released = true
         engine.removeListener(listener)
         engine.freeze()
-        if (isDesktopHost()) CoroutineScope(ioDispatcher).launch { engine.release() }
-        else engine.release()
     }
 }
 
@@ -132,6 +128,7 @@ internal fun rememberFeedPlayback(
     retry: Int,
 ): FeedPlayback {
     val playback = remember(item.stableKey, retry) { FeedPlayback() }
+    ReleasePlayerOnDispose(playback.engine)
     val latestAllowed by rememberUpdatedState(allowed)
     var activated by remember(playback) { mutableStateOf(allowed) }
     DisposableEffect(playback) {

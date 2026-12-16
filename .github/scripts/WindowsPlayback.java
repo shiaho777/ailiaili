@@ -27,14 +27,12 @@ public class WindowsPlayback {
         try {
             writeClip(file);
             player.prepare();
+            int initialGeneration = player.getFrameGeneration();
             BuildersKt.runBlocking(EmptyCoroutineContext.INSTANCE, (scope, continuation) ->
                 player.playFiles(file.toString(), null, 0, continuation));
             long deadline = System.nanoTime() + 20_000_000_000L;
-            var first = player.peekImage();
             while (System.nanoTime() < deadline) {
-                var frame = player.peekImage();
-                if (first == null) first = frame;
-                if (frame != null && first != frame && player.getCurrentPosition() >= 500) {
+                if (player.getFrameGeneration() - initialGeneration >= 2 && player.getCurrentPosition() >= 500) {
                     System.out.println("Decoded successive frames at " + player.getCurrentPosition() + " ms");
                     return;
                 }

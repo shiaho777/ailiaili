@@ -1,6 +1,8 @@
 package app.ailiaili.core.player
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.RememberObserver
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import app.ailiaili.core.model.PlayInfo
 import app.ailiaili.core.model.PlayerScale
@@ -67,6 +69,7 @@ expect class PlayerEngine(preview: Boolean = false) {
     suspend fun playLive(url: String)
     suspend fun playFiles(videoPath: String, audioPath: String?, positionMs: Long = 0L)
     fun release()
+    internal fun dispose()
 
     /**
      * 截取当前视频画面并保存到系统图片目录。
@@ -75,6 +78,20 @@ expect class PlayerEngine(preview: Boolean = false) {
      */
     suspend fun snapshot(displayName: String): String?
 }
+
+internal class PlayerLifetime(private val engine: PlayerEngine) : RememberObserver {
+    override fun onRemembered() = Unit
+    override fun onForgotten() = engine.dispose()
+    override fun onAbandoned() = engine.dispose()
+}
+
+@Composable
+fun ReleasePlayerOnDispose(engine: PlayerEngine) {
+    remember(engine) { PlayerLifetime(engine) }
+}
+
+@Composable
+expect fun rememberPlayerEngine(configure: PlayerEngine.() -> Unit): PlayerEngine
 
 @Composable
 expect fun VideoSurface(engine: PlayerEngine, modifier: Modifier = Modifier, scale: PlayerScale = PlayerScale.Fit)

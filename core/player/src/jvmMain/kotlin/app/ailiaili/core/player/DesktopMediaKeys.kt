@@ -3,6 +3,7 @@ package app.ailiaili.core.player
 import com.sun.jna.platform.win32.Kernel32
 import com.sun.jna.platform.win32.User32
 import com.sun.jna.platform.win32.WinUser
+import java.util.concurrent.atomic.AtomicReference
 
 /**
  * 桌面全局媒体键（播放/暂停、上一曲、下一曲、停止）。
@@ -22,8 +23,16 @@ object DesktopMediaKeys {
         fun onMediaKey(action: Int)
     }
 
-    @Volatile
-    var handler: Handler? = null
+    private val current = AtomicReference<Handler?>()
+    internal val handler: Handler? get() = current.get()
+
+    internal fun bind(handler: Handler) {
+        current.set(handler)
+    }
+
+    internal fun unbind(handler: Handler) {
+        current.compareAndSet(handler, null)
+    }
 
     @Volatile
     private var started = false

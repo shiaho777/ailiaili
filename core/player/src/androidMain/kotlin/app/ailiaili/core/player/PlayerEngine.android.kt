@@ -6,9 +6,12 @@ import android.os.Looper
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.media3.common.MediaItem
+import androidx.media3.common.MediaMetadata
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.Player
 import androidx.media3.datasource.DefaultHttpDataSource
@@ -63,6 +66,7 @@ actual class PlayerEngine actual constructor(private val preview: Boolean) {
     private var audioUrl: String? = null
     private var videoUrl: String? = null
     private val listeners = linkedSetOf<PlaybackListener>()
+    private var released = false
     private var previewAudioFocus = false
     private var seeking = false
     private val bridge = object : Player.Listener {
@@ -118,6 +122,14 @@ actual class PlayerEngine actual constructor(private val preview: Boolean) {
             player.volume = value
         }
 
+    internal var restoredPlayWhenReady: Boolean? = null
+
+    private fun startPlayback() {
+        player.playWhenReady = restoredPlayWhenReady ?: true
+        restoredPlayWhenReady = null
+        startMediaSession()
+    }
+
     private var live = false
 
     private var loadedTag = ""
@@ -136,8 +148,19 @@ actual class PlayerEngine actual constructor(private val preview: Boolean) {
     /** Android 的媒体键由 MediaSessionService 统一处理，无需额外登记。 */
     actual fun setMediaKeyNav(nav: ((Int) -> Unit)?) = Unit
 
+    private fun mediaItem(uri: android.net.Uri, mime: String? = null): MediaItem {
+        val builder = MediaItem.Builder().setUri(uri)
+        if (mime != null) builder.setMimeType(mime)
+        if (!preview) {
+            builder.setMediaMetadata(
+                MediaMetadata.Builder().setTitle(mediaTitle.ifBlank { "哔哩哔哩" }).setArtist(mediaArtist).build(),
+            )
+        }
+        return builder.build()
+    }
+
     private fun startMediaSession() {
-        if (!preview) AndroidMediaIntegration.onPlayStarted(AndroidHost.context, player, mediaTitle, mediaArtist)
+        if (!preview && !released) PlaybackService.start(AndroidHost.context, player)
     }
 
     /**
@@ -176,7 +199,7 @@ actual class PlayerEngine actual constructor(private val preview: Boolean) {
     }
 
     actual fun addListener(listener: PlaybackListener) {
-        listeners.add(listener)
+        if (!released) listeners.add(listener)
     }
 
     actual fun removeListener(listener: PlaybackListener) {
@@ -228,7 +251,7 @@ actual class PlayerEngine actual constructor(private val preview: Boolean) {
             url.contains(".flv") -> MimeTypes.VIDEO_FLV
             else -> null
         }
-        val item = MediaItem.Builder().setUri(url).apply { if (mime != null) setMimeType(mime) }.build()
+        val item = mediaItem(android.net.Uri.parse(url), mime)
         val props = mutableMapOf(
             "Referer" to "https://live.bilibili.com/",
             "Origin" to "https://live.bilibili.com",
@@ -243,15 +266,14 @@ actual class PlayerEngine actual constructor(private val preview: Boolean) {
             .setAllowCrossProtocolRedirects(true)
         player.setMediaSource(DefaultMediaSourceFactory(liveHttp).createMediaSource(item))
         player.prepare()
-        player.playWhenReady = true
-        startMediaSession()
+        startPlayback()
     }
 
     actual suspend fun playFiles(videoPath: String, audioPath: String?, positionMs: Long) {
         loadedTag = videoPath
         live = false
         applyBufferPolicy()
-        val video = localProgressive.createMediaSource(MediaItem.fromUri(android.net.Uri.fromFile(java.io.File(videoPath))))
+        val video = localProgressive.createMediaSource(mediaItem(android.net.Uri.fromFile(java.io.File(videoPath))))
         val source = if (audioPath.isNullOrBlank()) {
             video
         } else {
@@ -262,21 +284,29 @@ actual class PlayerEngine actual constructor(private val preview: Boolean) {
         }
         player.setMediaSource(source, positionMs)
         player.prepare()
-        player.playWhenReady = true
-        startMediaSession()
+        startPlayback()
     }
+
+    internal actual fun dispose() = release()
 
     actual fun release() {
         // Media3 强制要求 release 在创建 player 的线程（主线程）执行。
         // 调用方即使从 IO 线程进来，也切回主线程，避免 “Player is accessed on the wrong thread” 崩溃。
         if (Looper.myLooper() == Looper.getMainLooper()) {
-            runCatching { player.release() }
-            if (!preview) AndroidMediaIntegration.onReleased(AndroidHost.context)
-        } else {
-            Handler(Looper.getMainLooper()).post {
-                runCatching { player.release() }
-                if (!preview) AndroidMediaIntegration.onReleased(AndroidHost.context)
+            if (released) return
+            released = true
+            listeners.clear()
+            player.removeListener(bridge)
+            val view = attachedView
+            attachedView = null
+            if (view?.player === player) view.player = null
+            try {
+                if (!preview) PlaybackService.stop(AndroidHost.context, player)
+            } finally {
+                player.release()
             }
+        } else {
+            Handler(Looper.getMainLooper()).post { release() }
         }
     }
 
@@ -315,7 +345,7 @@ actual class PlayerEngine actual constructor(private val preview: Boolean) {
     private fun attach(videoUrl: String, positionMs: Long) {
         live = false
         applyBufferPolicy()
-        val video = progressive.createMediaSource(MediaItem.fromUri(videoUrl))
+        val video = progressive.createMediaSource(mediaItem(android.net.Uri.parse(videoUrl)))
         val audio = audioUrl
         val source = if (audio.isNullOrBlank()) {
             video
@@ -325,18 +355,16 @@ actual class PlayerEngine actual constructor(private val preview: Boolean) {
         player.setMediaSource(source)
         player.prepare()
         if (positionMs > 0) player.seekTo(positionMs)
-        player.playWhenReady = true
-        startMediaSession()
+        startPlayback()
     }
 
     private fun attachSingle(url: String, positionMs: Long) {
         live = false
         applyBufferPolicy()
-        player.setMediaSource(progressive.createMediaSource(MediaItem.fromUri(url)))
+        player.setMediaSource(progressive.createMediaSource(mediaItem(android.net.Uri.parse(url))))
         player.prepare()
         if (positionMs > 0) player.seekTo(positionMs)
-        player.playWhenReady = true
-        startMediaSession()
+        startPlayback()
     }
 }
 
@@ -399,10 +427,16 @@ private class SwitchableLoadControl(initial: AndroidBufferSpec) : LoadControl {
 }
 
 @Composable
+actual fun rememberPlayerEngine(configure: PlayerEngine.() -> Unit): PlayerEngine =
+    rememberSaveable(
+        saver = Saver<PlayerEngine, Boolean>(
+            save = { it.restoredPlayWhenReady ?: (it.player.mediaItemCount == 0 || it.player.playWhenReady) },
+            restore = { ready -> PlayerEngine().apply(configure).apply { restoredPlayWhenReady = ready } },
+        ),
+    ) { PlayerEngine().apply(configure) }
+
+@Composable
 actual fun VideoSurface(engine: PlayerEngine, modifier: Modifier, scale: PlayerScale) {
-    androidx.compose.runtime.DisposableEffect(engine) {
-        onDispose { engine.attachedView = null }
-    }
     AndroidView(
         factory = { ctx ->
             PlayerView(ctx).apply {
@@ -427,6 +461,10 @@ actual fun VideoSurface(engine: PlayerEngine, modifier: Modifier, scale: PlayerS
             if (view.resizeMode != resize) view.resizeMode = resize
             clearSubtitleBackdrop(view)
             engine.attachedView = view
+        },
+        onRelease = { view ->
+            if (engine.attachedView === view) engine.attachedView = null
+            view.player = null
         },
         modifier = modifier,
     )

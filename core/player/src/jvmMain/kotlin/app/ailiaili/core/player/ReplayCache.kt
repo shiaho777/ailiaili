@@ -22,12 +22,14 @@ internal class ReplayCache private constructor(private val server: HttpServer, p
         Thread(task, "ailiaili-replay-cache").apply { isDaemon = true }
     }
     private val tracks = mutableMapOf<String, ReplayTrack>()
+    private var closed = false
 
     init {
         server.executor = workers
         server.start()
     }
 
+    @Synchronized
     fun retain(sources: Set<String>) {
         val retired = tracks.keys.filter { it !in sources }
         for (source in retired) {
@@ -37,7 +39,9 @@ internal class ReplayCache private constructor(private val server: HttpServer, p
         }
     }
 
+    @Synchronized
     fun wrap(source: String, prebufferFraction: Double = 0.0): String {
+        if (closed) return source
         val uri = runCatching { URI(source) }.getOrNull() ?: return source
         if (uri.scheme !in setOf("https", "http") || uri.host.isNullOrBlank()) return source
         val track = tracks[source] ?: runCatching {
@@ -54,7 +58,10 @@ internal class ReplayCache private constructor(private val server: HttpServer, p
         return "http://127.0.0.1:${server.address.port}${track.path}"
     }
 
+    @Synchronized
     override fun close() {
+        if (closed) return
+        closed = true
         server.stop(0)
         workers.shutdownNow()
         tracks.values.forEach(ReplayTrack::close)
@@ -131,11 +138,8 @@ private class ReplayTrack(
             val range = exchange.requestHeaders.getFirst("Range")
             val known = synchronized(lock) { sourceInfo.takeIf { writable } }
             val request = known?.let { requestRange(range, it.length) }
-            val cachedEnd = request?.let { portion ->
-                synchronized(lock) { stored.floorEntry(portion.first)?.value?.coerceAtMost(portion.last + 1) }
-            }
-            if (method == "GET" && known != null && request != null && cachedEnd != null && cachedEnd > request.first) {
-                serveCached(exchange, range, known, request, cachedEnd)
+            if (known != null && request != null && (method == "HEAD" || overlaps(request))) {
+                serveCached(exchange, range, known, request)
             } else {
                 proxyOrigin(exchange, method, range)
             }
@@ -153,9 +157,17 @@ private class ReplayTrack(
             val size = upstream.contentLengthLong
             val interval = contentRange(upstream.getHeaderField("Content-Range"))
             val payload = when {
-                !upstream.hasIdentityBody() -> null
-                status == 206 && interval != null && (size < 0 || size == interval.last - interval.first + 1) -> interval
-                status == 200 && size > 0 -> ContentRange(0, size - 1, size)
+                status == 206 -> {
+                    val requested = interval?.let { requestRange(range, it.size) }
+                    if (interval == null || requested == null || interval.first != requested.first ||
+                        interval.last > requested.last || !upstream.hasIdentityBody() ||
+                        (size >= 0 && size != interval.last - interval.first + 1)
+                    ) throw IOException("Invalid upstream range")
+                    interval
+                }
+                status == 200 && upstream.getHeaderField("Content-Range") != null ->
+                    throw IOException("Unexpected range in full response")
+                status == 200 && size > 0 && upstream.hasIdentityBody() -> ContentRange(0, size - 1, size)
                 else -> null
             }
             val cacheable = payload?.let { establishOrigin(upstream, it.size) } == true
@@ -174,29 +186,65 @@ private class ReplayTrack(
         }
     }
 
-    private fun serveCached(exchange: HttpExchange, range: String?, known: SourceInfo, request: LongRange, cachedEnd: Long) {
+    private fun overlaps(request: LongRange): Boolean = synchronized(lock) {
+        (stored.floorEntry(request.last)?.value ?: 0L) > request.first
+    }
+
+    private fun serveCached(exchange: HttpExchange, range: String?, known: SourceInfo, request: LongRange) {
+        val length = request.last - request.first + 1
         exchange.responseHeaders.set("Content-Type", known.contentType)
         exchange.responseHeaders.set("Accept-Ranges", "bytes")
         if (range != null) exchange.responseHeaders.set("Content-Range", "bytes ${request.first}-${request.last}/${known.length}")
-        exchange.sendResponseHeaders(if (range == null) 200 else 206, request.last - request.first + 1)
+        val status = if (range == null) 200 else 206
+        if (exchange.requestMethod == "HEAD") {
+            exchange.responseHeaders.set("Content-Length", length.toString())
+            exchange.sendResponseHeaders(status, -1)
+            return
+        }
+        exchange.sendResponseHeaders(status, length)
         val output = exchange.responseBody
         val bytes = ByteArray(64 * 1024)
+        val end = request.last + 1
         var cursor = request.first
-        while (cursor < cachedEnd) {
-            val read = file.read(ByteBuffer.wrap(bytes, 0, minOf(bytes.size.toLong(), cachedEnd - cursor).toInt()), cursor)
-            if (read <= 0) throw IOException("Replay cache ended early")
-            output.write(bytes, 0, read)
-            cursor += read
+        var gaps = 0
+        while (cursor < end) {
+            val (cachedEnd, next) = synchronized(lock) {
+                if (!writable) throw IOException("Replay track retired")
+                minOf(stored.floorEntry(cursor)?.value ?: 0L, end) to minOf(stored.higherKey(cursor) ?: end, end)
+            }
+            if (cachedEnd > cursor) {
+                while (cursor < cachedEnd) {
+                    val count = minOf(bytes.size.toLong(), cachedEnd - cursor).toInt()
+                    val read = file.read(ByteBuffer.wrap(bytes, 0, count), cursor)
+                    if (read <= 0) throw IOException("Replay cache ended early")
+                    output.write(bytes, 0, read)
+                    cursor += read
+                }
+            } else {
+                val until = if (++gaps >= 8) end else next
+                output.flush()
+                fetchRange(output, known, cursor, until - 1)
+                cursor = until
+            }
         }
-        if (cursor > request.last) return
-        output.flush()
-        val upstream = open("GET", "bytes=$cursor-${request.last}")
+    }
+
+    private fun fetchRange(output: OutputStream, known: SourceInfo, start: Long, last: Long) {
+        val upstream = open("GET", "bytes=$start-$last")
         try {
+            known.validator?.takeUnless { it.startsWith("W/") }?.let { upstream.setRequestProperty("If-Range", it) }
             val interval = contentRange(upstream.getHeaderField("Content-Range"))
             val size = upstream.contentLengthLong
-            if (upstream.responseCode != 206 || interval?.first != cursor || interval.last != request.last ||
+            if (upstream.responseCode == 200 || upstream.responseCode == 416) {
+                synchronized(lock) {
+                    writable = false
+                    stored.clear()
+                }
+                throw IOException("Replay source no longer supports this range")
+            }
+            if (upstream.responseCode != 206 || interval?.first != start || interval.last != last ||
                 interval.size != known.length || !upstream.hasIdentityBody() ||
-                (size >= 0 && size != request.last - cursor + 1) || !establishOrigin(upstream, interval.size)
+                (size >= 0 && size != last - start + 1) || !establishOrigin(upstream, interval.size)
             ) throw IOException("Upstream did not return the requested range")
             upstream.inputStream.use { copyUpstream(it, output, interval) }
         } finally {
@@ -218,7 +266,7 @@ private class ReplayTrack(
         val validator = upstream.getHeaderField("ETag") ?: upstream.getHeaderField("Last-Modified")
         val previous = sourceInfo
         if (previous != null && (previous.length != size ||
-                previous.validator != null && validator != null && previous.validator != validator)
+                previous.validator != validator)
         ) {
             writable = false
             stored.clear()
@@ -244,7 +292,10 @@ private class ReplayTrack(
                 priming = false
                 input.readNBytes(buffer, 0, initial)
             } else input.read(buffer, 0, available)
-            if (count <= 0) return
+            if (count <= 0) {
+                if (interval != null) throw IOException("Replay source ended early")
+                return
+            }
             if (interval != null && position < maxStoredOffset) {
                 store(buffer, minOf(count.toLong(), maxStoredOffset - position).toInt(), position)
             }
