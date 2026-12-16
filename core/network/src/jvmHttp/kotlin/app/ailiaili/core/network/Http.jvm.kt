@@ -31,10 +31,11 @@ actual class HttpEngine actual constructor(
      * 解析失败（用户填了非法地址）按直连兜底，不让整个网络层瘫痪。
      * newBuilder 复用连接池与调度器；代理不同的连接在池里按地址区分。
      */
-    @Volatile private var proxyKey: String = app.ailiaili.core.model.effectiveProxy()
-    @Volatile private var activeClient: OkHttpClient = buildProxied(baseClient, proxyKey)
-    @Volatile private var activeDownload: OkHttpClient =
-        activeClient.newBuilder().callTimeout(0, TimeUnit.MILLISECONDS).build()
+    private class Clients(val key: String, val api: OkHttpClient) {
+        val download by lazy { api.newBuilder().callTimeout(0, TimeUnit.MILLISECONDS).build() }
+    }
+
+    @Volatile private var active: Clients? = null
 
     private fun buildProxied(base: OkHttpClient, raw: String): OkHttpClient {
         val addr = runCatching { app.ailiaili.core.model.parseProxyAddress(raw) }.getOrNull()
@@ -44,19 +45,17 @@ actual class HttpEngine actual constructor(
             .build()
     }
 
-    private fun client(): OkHttpClient {
+    private fun clients(): Clients {
         val key = app.ailiaili.core.model.effectiveProxy()
-        if (key != proxyKey) {
-            synchronized(this) {
-                if (key != proxyKey) {
-                    proxyKey = key
-                    activeClient = buildProxied(baseClient, key)
-                    activeDownload = activeClient.newBuilder().callTimeout(0, TimeUnit.MILLISECONDS).build()
-                }
-            }
+        active?.takeIf { it.key == key }?.let { return it }
+        return synchronized(this) {
+            val latest = app.ailiaili.core.model.effectiveProxy()
+            active?.takeIf { it.key == latest }
+                ?: Clients(latest, buildProxied(baseClient, latest)).also { active = it }
         }
-        return activeClient
     }
+
+    private fun client(): OkHttpClient = clients().api
 
     private companion object {
         val sharedPool = okhttp3.ConnectionPool(12, 5, TimeUnit.MINUTES)
@@ -67,10 +66,7 @@ actual class HttpEngine actual constructor(
     }
 
     /** 大文件下载不能受 API 的 callTimeout 限制。 */
-    private fun downloadClient(): OkHttpClient {
-        client()
-        return activeDownload
-    }
+    private fun downloadClient(): OkHttpClient = clients().download
 
 
 
@@ -145,6 +141,26 @@ actual class HttpEngine actual constructor(
         }
     }
 
+    private class RetryDownload(val failure: Exception) : Exception(failure)
+
+    private inline fun <T> networkRead(read: () -> T): T = try {
+        read()
+    } catch (failure: java.io.IOException) {
+        if (failure is javax.net.ssl.SSLException || Thread.currentThread().isInterrupted) throw failure
+        throw RetryDownload(failure)
+    }
+
+    private fun waitForRetry(attempt: Int, cancellation: DownloadCancellation?) {
+        val delayMs = 250L shl attempt
+        if (cancellation == null) {
+            Thread.sleep(delayMs)
+        } else {
+            val wake = java.util.concurrent.CountDownLatch(1)
+            cancellation.withRequest(wake::countDown) { wake.await(delayMs, TimeUnit.MILLISECONDS) }
+            cancellation.check()
+        }
+    }
+
     actual fun downloadTo(
         url: String,
         headers: Map<String, String>,
@@ -154,22 +170,22 @@ actual class HttpEngine actual constructor(
     ) {
         val target = File(filePath)
         target.parentFile?.mkdirs()
-        val gate = downloadGates.getOrPut(target.absolutePath) { Any() }
-        synchronized(gate) {
+        downloadTargets.withLock(target.canonicalPath) {
             cancellation?.check()
             val temp = File("$filePath.part")
             val meta = File("$filePath.part.meta")
             val saved = runCatching { meta.readLines() }.getOrDefault(emptyList())
-            val savedTotal = saved.getOrNull(1)?.toLongOrNull() ?: 0L
-            val validator = saved.getOrNull(2).orEmpty()
+            var savedTotal = saved.getOrNull(1)?.toLongOrNull() ?: 0L
+            var validator = saved.getOrNull(2).orEmpty()
             val sameSource = saved.firstOrNull() == url
             val strongValidator = validator.length > 2 && validator.startsWith('"') && validator.endsWith('"')
             val source = saved.firstOrNull()?.toHttpUrlOrNull()?.newBuilder()?.query(null)?.fragment(null)?.build()
             val current = url.toHttpUrlOrNull()?.newBuilder()?.query(null)?.fragment(null)?.build()
             val renewedSource = strongValidator && source != null && source == current
-            val offset = temp.length().takeIf {
+            var offset = temp.length().takeIf {
                 (sameSource || renewedSource && it < savedTotal) && (savedTotal <= 0 || it <= savedTotal)
             } ?: 0L
+            var resumable = offset > 0L
             fun transfer(start: Long): Boolean {
                 val builder = Request.Builder().url(url).get()
                 headers.forEach { (key, value) -> builder.header(key, value) }
@@ -180,11 +196,17 @@ actual class HttpEngine actual constructor(
                 }
                 val call = downloadClient().newCall(builder.build())
                 val consume = {
-                    call.execute().use { response ->
+                    networkRead { call.execute() }.use { response ->
+                        if (response.code in retryableDownloadCodes && response.header("Retry-After") == null) {
+                            throw RetryDownload(IllegalStateException("下载失败 HTTP ${response.code}"))
+                        }
                         if (response.code == 416 && start > 0) {
                             false
                         } else {
-                            check(response.isSuccessful) { "下载失败 HTTP ${response.code}" }
+                            check(response.code == 200 || response.code == 206) { "下载失败 HTTP ${response.code}" }
+                            check(response.header("Content-Encoding").let { it == null || it.equals("identity", true) }) {
+                                "下载响应使用了不支持的编码"
+                            }
                             val body = checkNotNull(response.body) { "下载响应为空" }
                             val range = response.header("Content-Range")?.let(downloadRange::matchEntire)
                             val suppliedValidator = response.header("ETag")?.takeUnless { it.startsWith("W/") }
@@ -192,11 +214,15 @@ actual class HttpEngine actual constructor(
                             val partial = response.code == 206
                             val end = range?.groupValues?.get(2)?.toLongOrNull()
                             val total = if (partial) range?.groupValues?.get(3)?.toLongOrNull() ?: -1L else body.contentLength()
-                            val validRange = !partial || range?.groupValues?.get(1)?.toLongOrNull() == start &&
-                                end != null && end >= start && end == total - 1 &&
-                                (savedTotal <= 0 || start == 0L || total == savedTotal) &&
-                                (start == 0L || validator == suppliedValidator ||
-                                    sameSource && (validator.isEmpty() || suppliedValidator.isEmpty()))
+                            val validRange = if (!partial) {
+                                response.header("Content-Range") == null
+                            } else {
+                                range?.groupValues?.get(1)?.toLongOrNull() == start &&
+                                    end != null && end >= start && end == total - 1 &&
+                                    (body.contentLength() < 0 || body.contentLength() == total - start) &&
+                                    (savedTotal <= 0 || start == 0L || total == savedTotal) &&
+                                    (start == 0L || validator == suppliedValidator || sameSource && validator.isEmpty())
+                            }
                             if (!validRange && start > 0) false else {
                                 check(validRange) { "下载响应的字节范围无效" }
                                 val base = if (partial) start else 0L
@@ -205,7 +231,10 @@ actual class HttpEngine actual constructor(
                                 }
                                 val free = target.parentFile?.usableSpace ?: 0L
                                 if (free > 0L && total - base > free) throw DownloadStorageException()
-                                meta.writeText("$url\n$total\n${suppliedValidator.ifEmpty { if (base > 0) validator else "" }}")
+                                savedTotal = total
+                                validator = suppliedValidator
+                                resumable = validator.isNotEmpty()
+                                meta.writeText("$url\n$total\n$validator")
                                 var written = base
                                 body.byteStream().use { input ->
                                     java.io.FileOutputStream(temp, base > 0).use { output ->
@@ -213,15 +242,20 @@ actual class HttpEngine actual constructor(
                                         onProgress(written, total)
                                         while (true) {
                                             cancellation?.check()
-                                            val count = input.read(buffer)
+                                            val count = networkRead { input.read(buffer) }
                                             if (count < 0) break
+                                            if (total >= 0 && count > total - written) {
+                                                meta.delete()
+                                                error("下载响应超出声明的文件长度")
+                                            }
                                             output.write(buffer, 0, count)
                                             written += count
                                             onProgress(written, total)
                                         }
                                     }
                                 }
-                                check(written > 0 && (total <= 0 || written == total)) { "下载文件长度不完整" }
+                                if (total > 0 && written < total) throw RetryDownload(java.io.EOFException("下载文件长度不完整"))
+                                check(written > 0) { "下载文件为空" }
                                 true
                             }
                         }
@@ -231,7 +265,25 @@ actual class HttpEngine actual constructor(
             }
 
             if (offset <= 0L || offset != savedTotal) {
-                if (!transfer(offset)) check(transfer(0)) { "下载无法重新开始" }
+                var retries = 0
+                while (true) {
+                    cancellation?.check()
+                    try {
+                        if (!transfer(offset)) {
+                            resumable = false
+                            cancellation?.check()
+                            check(transfer(0)) { "下载无法重新开始" }
+                        }
+                        break
+                    } catch (retry: RetryDownload) {
+                        cancellation?.check()
+                        if (retries >= 2) throw retry.failure
+                        waitForRetry(retries++, cancellation)
+                        offset = temp.length().takeIf {
+                            resumable && validator.isNotEmpty() && (savedTotal <= 0L || it < savedTotal)
+                        } ?: 0L
+                    }
+                }
             }
             cancellation?.check()
             try {
@@ -246,11 +298,9 @@ actual class HttpEngine actual constructor(
         }
     }
 
+    private val retryableDownloadCodes = setOf(408, 502, 503, 504)
     private val downloadRange = Regex("bytes (\\d+)-(\\d+)/(\\d+)")
 
-    /** 同目标下载互斥。条目数最多等于历史下载目标数，内存可忽略；
-     *  不能在下载结束时移除：还在排队的第二个下载会拿到新锁失去互斥。 */
-    private val downloadGates = java.util.concurrent.ConcurrentHashMap<String, Any>()
 
     actual fun openStream(url: String, headers: Map<String, String>): InputStream {
         val builder = Request.Builder().url(url).get()
@@ -301,3 +351,5 @@ actual fun md5Hex(text: String): String {
         v.toString(16).padStart(2, '0')
     }
 }
+
+private val downloadTargets = app.ailiaili.core.model.PathLocks()

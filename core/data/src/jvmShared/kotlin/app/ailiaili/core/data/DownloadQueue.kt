@@ -51,6 +51,7 @@ data class DownloadTask(
     val error: String? = null,
     val bytesPerSecond: Long = 0,
     val savedVideoPath: String? = null,
+    val exportPending: Boolean = false,
 )
 
 class DownloadQueue internal constructor(
@@ -59,6 +60,8 @@ class DownloadQueue internal constructor(
     private val transfer: (DownloadRequest, PlayInfo, DownloadCancellation, (DownloadPhase, Long, Long) -> Unit) -> CacheEntry?,
     private val removePartial: (DownloadRequest) -> Unit,
     private val savedEntry: (DownloadRequest, String) -> CacheEntry? = { _, _ -> null },
+    private val exportDestination: (DownloadRequest) -> String? = { it.destination?.takeIf { path -> path.startsWith("content://") } },
+    private val exportFiles: suspend (List<CacheExportFile>, String) -> Int = ::exportCacheFiles,
     private val saveExtras: suspend (DownloadRequest, CacheEntry) -> Unit = { _, _ -> },
 ) {
     private val scope = CoroutineScope(SupervisorJob() + ioDispatcher)
@@ -102,12 +105,25 @@ class DownloadQueue internal constructor(
 
     fun pauseAll() = synchronized(gate) {
         waitingKey = null
-        queue.value.filter { it.phase.canPause }.forEach(::pauseRow)
+        var token: DownloadCancellation? = null
+        queue.value = queue.value.map { row ->
+            if (!row.phase.canPause) return@map row
+            val running = active?.takeIf { it.first == row.request.key }
+            if (running != null) token = running.second
+            row.paused(running != null)
+        }
+        token?.cancel()
+        Unit
     }
+
+    private fun DownloadTask.paused(running: Boolean) = copy(
+        phase = if (running) DownloadPhase.Pausing else DownloadPhase.Paused,
+        bytesPerSecond = 0,
+    )
 
     private fun pauseRow(row: DownloadTask) {
         val token = active?.takeIf { it.first == row.request.key }?.second
-        replace(row.copy(phase = if (token == null) DownloadPhase.Paused else DownloadPhase.Pausing))
+        replace(row.paused(token != null))
         token?.cancel()
     }
 
@@ -122,24 +138,37 @@ class DownloadQueue internal constructor(
         startWorker()
     }
 
-    fun setNetwork(state: DownloadNetwork) = synchronized(gate) {
+    fun setNetwork(state: DownloadNetwork): Unit = synchronized(gate) {
         if (networkState.value == state) return
         networkState.value = state
         if (state == DownloadNetwork.Available) {
             startWorker()
         } else {
             val key = active?.first
-            val row = queue.value.firstOrNull { it.request.key == key && it.phase.canPause }
-            if (row != null) {
+            val row = queue.value.firstOrNull { it.request.key == key } ?: return
+            if (row.phase.canPause) {
                 waitingKey = row.request.key
                 pauseRow(row)
+            } else if (row.phase == DownloadPhase.Finalizing && !row.exportPending &&
+                (row.request.includeDanmaku || row.request.includeSubtitles)
+            ) {
+                waitingKey = row.request.key
             }
         }
     }
 
-    fun resume(key: String) = synchronized(gate) {
+    fun resume(key: String): Unit = synchronized(gate) {
         val row = queue.value.firstOrNull { it.request.key == key && it.phase.canResume } ?: return
-        replace(row.copy(phase = DownloadPhase.Queued, error = null))
+        replace(row.copy(phase = DownloadPhase.Queued, error = null, bytesPerSecond = 0))
+        startWorker()
+    }
+
+    fun retryExport(key: String, destination: String) = synchronized(gate) {
+        require(destination.startsWith("content://"))
+        val row = queue.value.firstOrNull { it.request.key == key && it.exportPending && it.phase.canResume }
+            ?: return@synchronized
+        val next = row.copy(request = row.request.copy(destination = destination), phase = DownloadPhase.Queued, error = null)
+        publish(queue.value.map { if (it.request.key == key) next else it })
         startWorker()
     }
 
@@ -160,13 +189,13 @@ class DownloadQueue internal constructor(
     }
 
     private fun startWorker() {
-        if (draining || networkState.value != DownloadNetwork.Available) return
+        if (draining) return
         draining = true
         scope.launch {
             while (true) {
                 val (row, token) = synchronized(gate) {
                     val row = queue.value.firstOrNull {
-                        networkState.value == DownloadNetwork.Available && it.phase == DownloadPhase.Queued
+                        it.phase == DownloadPhase.Queued && (it.exportPending || networkState.value == DownloadNetwork.Available)
                     }
                     if (row == null) {
                         draining = false
@@ -174,29 +203,40 @@ class DownloadQueue internal constructor(
                     }
                     val token = DownloadCancellation()
                     active = row.request.key to token
-                    replace(row.copy(phase = DownloadPhase.Resolving))
+                    replace(row.copy(phase = if (row.exportPending) DownloadPhase.Finalizing else DownloadPhase.Resolving))
                     row to token
                 }
                 val result = runCatching {
                     val saved = row.savedVideoPath?.let { savedEntry(row.request, it) }
+                    if (row.exportPending && saved == null) throw MissingExportSource()
+                    val destination = exportDestination(row.request)
                     val mediaRow = if (saved == null && row.savedVideoPath != null) row.copy(savedVideoPath = null) else row
                     if (mediaRow !== row) synchronized(gate) {
                         publish(queue.value.map { if (it.request.key == row.request.key) it.copy(savedVideoPath = null) else it })
                     }
                     val entry = saved ?: downloadMedia(mediaRow, token)
                     val needsExtras = row.request.includeDanmaku || row.request.includeSubtitles
-                    check(entry != null || !needsExtras) { "找不到已缓存的视频" }
+                    check(entry != null || !needsExtras && destination == null) { "找不到已缓存的视频" }
                     if (entry != null) {
-                        if (needsExtras) {
-                            synchronized(gate) {
-                                val current = queue.value.first { it.request.key == row.request.key }
-                                val checkpoint = current.copy(phase = DownloadPhase.Finalizing, savedVideoPath = entry.videoPath)
-                                replace(checkpoint)
-                                publish(queue.value)
+                        if (!row.exportPending) {
+                            if (needsExtras) {
+                                checkpoint(row.request, entry, false)
+                                if (networkState.value != DownloadNetwork.Available) throw ExtrasInterrupted()
+                                try {
+                                    saveExtras(row.request, entry)
+                                } catch (failure: Exception) {
+                                    if (synchronized(gate) { waitingKey == row.request.key }) throw ExtrasInterrupted()
+                                    throw failure
+                                }
+                            } else if (networkState.value == DownloadNetwork.Available) {
+                                runCatching { saveExtras(row.request, entry) }
                             }
-                            saveExtras(row.request, entry)
-                        } else if (networkState.value == DownloadNetwork.Available) {
-                            runCatching { saveExtras(row.request, entry) }
+                        }
+                        if (destination != null) {
+                            if (!row.exportPending) checkpoint(row.request.copy(destination = destination), entry, true)
+                            val files = downloadExports(entry)
+                            val copied = exportFiles(files, destination)
+                            check(copied == files.size) { "导出未完成（$copied/${files.size}）" }
                         }
                     }
                 }
@@ -212,6 +252,17 @@ class DownloadQueue internal constructor(
                             }
                             revision.value++
                         }
+                        result.exceptionOrNull() is ExtrasInterrupted -> replace(current.copy(
+                            phase = DownloadPhase.Queued, error = null,
+                        ))
+                        result.exceptionOrNull() is MissingExportSource -> replace(current.copy(
+                            phase = DownloadPhase.Failed,
+                            error = "找不到原缓存文件，请移除任务后重新下载",
+                        ))
+                        current.exportPending -> replace(current.copy(
+                            phase = DownloadPhase.Failed,
+                            error = "视频已缓存，导出未完成。请检查目录权限和剩余空间，或重新选择目录。",
+                        ))
                         current.savedVideoPath != null -> replace(current.copy(
                             phase = DownloadPhase.Failed,
                             error = "视频已缓存，" + (result.exceptionOrNull()?.message ?: "附加内容保存失败"),
@@ -226,6 +277,17 @@ class DownloadQueue internal constructor(
                 }
             }
         }
+    }
+
+    private class ExtrasInterrupted : Exception()
+    private class MissingExportSource : Exception()
+
+    private fun checkpoint(request: DownloadRequest, entry: CacheEntry, export: Boolean) = synchronized(gate) {
+        val task = queue.value.first { it.request.key == request.key }
+        replace(task.copy(
+            request = request, phase = DownloadPhase.Finalizing, savedVideoPath = entry.videoPath, exportPending = export,
+        ))
+        publish(queue.value)
     }
 
     private suspend fun downloadMedia(row: DownloadTask, token: DownloadCancellation): CacheEntry? {
@@ -260,7 +322,13 @@ class DownloadQueue internal constructor(
     }
 
     private fun replace(task: DownloadTask) {
-        queue.value = queue.value.map { if (it.request.key == task.request.key) task else it }
+        val rows = queue.value
+        val index = rows.indexOfFirst { it.request.key == task.request.key }
+        if (index < 0) return
+        val next = if (task.phase == DownloadPhase.Video || task.phase == DownloadPhase.Audio || task.bytesPerSecond == 0L) {
+            task
+        } else task.copy(bytesPerSecond = 0)
+        if (rows[index] != next) queue.value = rows.toMutableList().apply { this[index] = next }
     }
 
     private fun removeFromQueue(key: String): Boolean = runCatching {
@@ -275,6 +343,7 @@ class DownloadQueue internal constructor(
                 .put("title", request.title).put("cover", request.cover).put("qn", request.qn)
                 .put("epId", request.epId).put("aid", request.aid)
                 .put("includeDanmaku", request.includeDanmaku).put("includeSubtitles", request.includeSubtitles)
+            if (row.exportPending) item.put("exportPending", true)
             row.savedVideoPath?.let { item.put("savedVideoPath", it) }
             request.destination?.let { item.put("destination", it) }
             data.put(item)
@@ -296,7 +365,11 @@ class DownloadQueue internal constructor(
                 )
                 val path = item.optString("savedVideoPath").takeIf { it.isNotBlank() }
                 if (path == null) DownloadTask(request, DownloadPhase.Paused)
-                else DownloadTask(request, DownloadPhase.Failed, error = "视频已缓存，附加内容待重试", savedVideoPath = path)
+                else {
+                    val export = item.optBoolean("exportPending") && request.destination?.startsWith("content://") == true
+                    val message = if (export) "视频已缓存，导出待重试" else "视频已缓存，附加内容待重试"
+                    DownloadTask(request, DownloadPhase.Failed, error = message, savedVideoPath = path, exportPending = export)
+                }
             }.getOrNull()
         }.distinctBy { it.request.key }
     }
