@@ -79,13 +79,20 @@ expect fun setFullscreen(on: Boolean)
  */
 expect fun pipSupported(): Boolean
 
-expect fun inPip(): Boolean
+expect val pipMode: kotlinx.coroutines.flow.StateFlow<Boolean>
+
+fun inPip(): Boolean = pipMode.value
+
+data class PipBounds(val left: Int, val top: Int, val right: Int, val bottom: Int) {
+    val width get() = right - left
+    val height get() = bottom - top
+    val valid get() = width > 0 && height > 0
+}
 
 /** 主动进入画中画；不支持或失败返回 false。 */
 expect fun enterPip(): Boolean
 
-/** 播放页登记播放状态查询（Home 键自动进 PiP 用）；传 null 注销。桌面空实现。 */
-expect fun registerPipPlayback(check: (() -> Boolean)?)
+expect fun updatePipPlayback(playing: Boolean, bounds: PipBounds?)
 
 /**
  * 发一条系统通知（开播提醒用）。桌面走托盘气泡钩子（Main 安装）；

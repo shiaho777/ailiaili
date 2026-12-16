@@ -58,19 +58,17 @@ class SessionStore(private val file: AppFile) {
     }
 
     fun save(session: Session) {
+        file.parentFile?.mkdirs()
+        val o = JSONObject()
+            .put("sessData", session.sessData)
+            .put("biliJct", session.biliJct)
+            .put("dedeUserId", session.dedeUserId)
+            .put("dedeUserIdCkMd5", session.dedeUserIdCkMd5)
+            .put("buvid3", session.buvid3)
+            .put("buvid4", session.buvid4)
+            .put("bNut", session.bNut)
+        file.writeTextAtomic(o.toString(2))
         current = session
-        runCatching {
-            file.parentFile?.mkdirs()
-            val o = JSONObject()
-                .put("sessData", session.sessData)
-                .put("biliJct", session.biliJct)
-                .put("dedeUserId", session.dedeUserId)
-                .put("dedeUserIdCkMd5", session.dedeUserIdCkMd5)
-                .put("buvid3", session.buvid3)
-                .put("buvid4", session.buvid4)
-                .put("bNut", session.bNut)
-            file.writeTextAtomic(o.toString(2))
-        }
     }
 }
 
@@ -110,31 +108,40 @@ class AccountStore(private val file: AppFile) {
         }.getOrDefault(emptyList())
     }
 
-    private fun persist() {
-        runCatching {
-            file.parentFile?.mkdirs()
-            val arr = JSONArray()
-            _accounts.value.forEach { a ->
-                arr.put(
-                    JSONObject()
-                        .put("uid", a.uid)
-                        .put("name", a.name)
-                        .put("face", a.face)
-                        .put("sessData", a.sessData)
-                        .put("biliJct", a.biliJct)
-                        .put("ckMd5", a.dedeUserIdCkMd5),
-                )
-            }
-            file.writeTextAtomic(arr.toString())
+    internal fun commit(next: List<app.ailiaili.core.model.SavedAccount>, saveSession: () -> Unit = {}) {
+        val previous = _accounts.value
+        if (previous == next) return saveSession()
+        persist(next)
+        try {
+            saveSession()
+        } catch (failure: Exception) {
+            runCatching { persist(previous) }.exceptionOrNull()?.let(failure::addSuppressed)
+            throw failure
         }
+        _accounts.value = next
+    }
+
+    private fun persist(next: List<app.ailiaili.core.model.SavedAccount>) {
+        file.parentFile?.mkdirs()
+        val arr = JSONArray()
+        next.forEach { a ->
+            arr.put(
+                JSONObject()
+                    .put("uid", a.uid)
+                    .put("name", a.name)
+                    .put("face", a.face)
+                    .put("sessData", a.sessData)
+                    .put("biliJct", a.biliJct)
+                    .put("ckMd5", a.dedeUserIdCkMd5),
+            )
+        }
+        file.writeTextAtomic(arr.toString())
     }
 
     /** 登录成功/切换后归档：同 uid 覆盖并置顶。 */
     fun upsert(account: app.ailiaili.core.model.SavedAccount) {
-        if (account.uid.isBlank() || account.sessData.isBlank()) return
-        _accounts.value = (listOf(account) + _accounts.value.filterNot { it.uid == account.uid })
-            .take(MAX_ACCOUNTS)
-        persist()
+        if (account.uid.isBlank() || account.sessData.isBlank() || account.biliJct.isBlank()) return
+        commit((listOf(account) + _accounts.value.filterNot { it.uid == account.uid }).take(MAX_ACCOUNTS))
     }
 
     /** 补齐展示信息（昵称/头像），不动凭据。 */
@@ -144,13 +151,11 @@ class AccountStore(private val file: AppFile) {
         if (idx < 0) return
         val old = list[idx]
         if (old.name == name && old.face == face) return
-        _accounts.value = list.toMutableList().also { it[idx] = old.copy(name = name, face = face) }
-        persist()
+        commit(list.toMutableList().also { it[idx] = old.copy(name = name, face = face) })
     }
 
     fun remove(uid: String) {
-        _accounts.value = _accounts.value.filterNot { it.uid == uid }
-        persist()
+        commit(_accounts.value.filterNot { it.uid == uid })
     }
 
     companion object {

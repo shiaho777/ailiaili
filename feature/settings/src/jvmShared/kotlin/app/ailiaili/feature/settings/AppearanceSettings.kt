@@ -128,7 +128,7 @@ private fun SettingsPane.FontSettings() {
                 val saved = withContext(ioDispatcher) {
                     val name = (file?.name ?: requireNotNull(picked).name).substringAfterLast('/').substringAfterLast('\\')
                     require(name.substringAfterLast('.').lowercase() in listOf("otf", "ttf", "ttc"))
-                    val bytes = file?.readBytes() ?: requireNotNull(picked).bytes
+                    val bytes = file?.let { readImportFile(it, ImportKind.Font) } ?: requireNotNull(picked).bytes
                     val folder = AppFile(appFontDir(), java.util.UUID.nameUUIDFromBytes(bytes).toString())
                     folder.mkdirs()
                     val dest = AppFile(folder, name)
@@ -143,6 +143,8 @@ private fun SettingsPane.FontSettings() {
                 picking = false
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
+            } catch (e: ImportTooLarge) {
+                QuickActions.showToast(e.message.orEmpty())
             } catch (_: Exception) {
                 QuickActions.showToast("无法加载此字体，请选择有效的字体文件")
             } finally { busy = false }

@@ -76,7 +76,11 @@ fun SettingsRoute(
             when (page) {
                 SettingsSection.Look -> pane.AppearanceSettings()
                 SettingsSection.General -> pane.GeneralSettings(tray, session.loggedIn, canNotify, { canNotify = it }) {
-                    scope.launch { repo.logout(); onLogout() }
+                    scope.launch {
+                        repo.logout().onSuccess { onLogout() }.onFailure {
+                            QuickActions.showToast("退出未完成，请检查当前账号和存储空间后重试")
+                        }
+                    }
                 }
                 SettingsSection.Video -> pane.PlaybackSettings(windows)
                 SettingsSection.Captions -> pane.CaptionSettings()

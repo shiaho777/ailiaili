@@ -1,7 +1,11 @@
 package app.ailiaili
 
 import android.Manifest
+import android.app.PictureInPictureParams
+import android.graphics.Rect
+import android.util.Rational
 import android.content.Intent
+import android.os.Build
 import android.os.Bundle
 import android.net.Uri
 import androidx.activity.ComponentActivity
@@ -13,26 +17,25 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.core.content.edit
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import app.ailiaili.core.data.AndroidHost
 import app.ailiaili.core.data.AppGraph
+import app.ailiaili.core.data.PipBounds
+import app.ailiaili.core.data.PipHost
 import app.ailiaili.core.data.DownloadNetwork
 import app.ailiaili.core.data.DownloadPhase
 import app.ailiaili.core.data.NotificationPermissionHost
-import app.ailiaili.core.data.PickedImage
 import app.ailiaili.core.designsystem.BiliTheme
 import app.ailiaili.core.designsystem.InstallBiliImages
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.CancellableContinuation
-import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
-import kotlin.coroutines.resume
 
-class MainActivity : ComponentActivity(), NotificationPermissionHost {
+class MainActivity : ComponentActivity(), NotificationPermissionHost, PipHost {
     private var pendingNotification: CompletableDeferred<Boolean>? = null
     private val notificationPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         pendingNotification?.complete(granted)
@@ -40,6 +43,7 @@ class MainActivity : ComponentActivity(), NotificationPermissionHost {
     }
 
     override suspend fun requestNotificationPermission(firstUseOnly: Boolean): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return true
         pendingNotification?.let { return it.await() }
         val prefs = getPreferences(MODE_PRIVATE)
         if (firstUseOnly && prefs.getBoolean("askedForNotifications", false)) return false
@@ -47,7 +51,7 @@ class MainActivity : ComponentActivity(), NotificationPermissionHost {
         pendingNotification = result
         try {
             notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
-            prefs.edit().putBoolean("askedForNotifications", true).apply()
+            prefs.edit { putBoolean("askedForNotifications", true) }
         } catch (e: IllegalStateException) {
             pendingNotification = null
             return false
@@ -56,83 +60,41 @@ class MainActivity : ComponentActivity(), NotificationPermissionHost {
     }
 
     private var showDownloads by mutableStateOf(false)
-    private var pendingPick: CancellableContinuation<PickedImage?>? = null
+    private class Picker {
+        private var pending: CompletableDeferred<Uri?>? = null
 
-    private val pickImage = registerForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
-        val continuation = pendingPick
-        pendingPick = null
-        if (continuation == null) return@registerForActivityResult
-        if (uri == null) {
-            continuation.resume(null)
-            return@registerForActivityResult
+        suspend fun pick(open: () -> Unit): Uri? {
+            if (pending != null) return null
+            val result = CompletableDeferred<Uri?>()
+            pending = result
+            try {
+                open()
+            } catch (_: Exception) {
+                finish(null)
+            }
+            return result.await()
         }
-        val picked = runCatching {
-            val bytes = contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: ByteArray(0)
-            val name = runCatching {
-                contentResolver.query(uri, null, null, null, null)?.use { cursor ->
-                    val idx = cursor.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME)
-                    if (idx >= 0 && cursor.moveToFirst()) cursor.getString(idx) else null
-                }
-            }.getOrNull() ?: "image.jpg"
-            PickedImage(name, bytes)
-        }.getOrNull()
-        continuation.resume(picked)
+
+        fun finish(uri: Uri?) {
+            val result = pending
+            pending = null
+            result?.complete(uri)
+        }
     }
 
-    private var pendingFont: CancellableContinuation<PickedImage?>? = null
-
-    private val pickFont = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        val continuation = pendingFont
-        pendingFont = null
-        if (continuation == null) return@registerForActivityResult
-        if (uri == null) {
-            continuation.resume(null)
-            return@registerForActivityResult
-        }
-        val picked = runCatching {
-            val bytes = contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: ByteArray(0)
-            val name = runCatching {
-                contentResolver.query(uri, null, null, null, null)?.use { cursor ->
-                    val idx = cursor.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME)
-                    if (idx >= 0 && cursor.moveToFirst()) cursor.getString(idx) else null
-                }
-            }.getOrNull() ?: "font.ttf"
-            PickedImage(name, bytes)
-        }.getOrNull()
-        continuation.resume(picked)
-    }
-
-    private var pendingBackup: CancellableContinuation<Uri?>? = null
-    private val pickBackup = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        val continuation = pendingBackup
-        pendingBackup = null
-        continuation?.resume(uri)
-    }
-
-    private var pendingDir: CancellableContinuation<String?>? = null
-
-    private val pickDirectory = registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
-        val continuation = pendingDir
-        pendingDir = null
-        if (continuation == null) return@registerForActivityResult
-        if (uri == null) {
-            continuation.resume(null)
-            return@registerForActivityResult
-        }
-        // 持久授权：重启后仍能往这个目录写导出文件。
-        runCatching {
-            contentResolver.takePersistableUriPermission(
-                uri,
-                Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
-            )
-        }
-        continuation.resume(uri.toString())
-    }
+    private val image = Picker()
+    private val font = Picker()
+    private val backup = Picker()
+    private val directory = Picker()
+    private val pickImage = registerForActivityResult(ActivityResultContracts.PickVisualMedia(), image::finish)
+    private val pickFont = registerForActivityResult(ActivityResultContracts.OpenDocument(), font::finish)
+    private val pickBackup = registerForActivityResult(ActivityResultContracts.OpenDocument(), backup::finish)
+    private val pickDirectory = registerForActivityResult(ActivityResultContracts.OpenDocumentTree(), directory::finish)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        showDownloads = intent.action == DownloadService.SHOW_DOWNLOADS
-        if (showDownloads) intent.action = null
+        showDownloads = savedInstanceState?.getBoolean(DownloadService.SHOW_DOWNLOADS)
+            ?: (intent.action == DownloadService.SHOW_DOWNLOADS)
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.RESUMED) {
                 combine(AppGraph.downloads.tasks, AppGraph.downloads.network, AppGraph.repo.settings) { tasks, network, settings ->
@@ -145,52 +107,28 @@ class MainActivity : ComponentActivity(), NotificationPermissionHost {
             }
         }
         AndroidHost.activity = this
+        AndroidHost.pipActive.value = isInPictureInPictureMode
         AndroidHost.backupPicker = {
-            suspendCancellableCoroutine { continuation ->
-                pendingBackup = continuation
-                continuation.invokeOnCancellation { pendingBackup = null }
-                runCatching {
-                    pickBackup.launch(arrayOf("application/json", "text/plain", "application/octet-stream"))
-                }.onFailure {
-                    pendingBackup = null
-                    continuation.resume(null)
-                }
-            }
+            backup.pick { pickBackup.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) }
         }
         AndroidHost.directoryPicker = {
-            suspendCancellableCoroutine { continuation ->
-                pendingDir = continuation
-                continuation.invokeOnCancellation { pendingDir = null }
-                runCatching { pickDirectory.launch(null) }
-                    .onFailure {
-                        pendingDir = null
-                        continuation.resume(null)
+            directory.pick { pickDirectory.launch(null) }?.let { uri ->
+                kotlinx.coroutines.withContext(app.ailiaili.core.model.ioDispatcher) {
+                    runCatching {
+                        contentResolver.takePersistableUriPermission(
+                            uri,
+                            Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION,
+                        )
                     }
+                    uri.toString()
+                }
             }
         }
         AndroidHost.fontPicker = {
-            suspendCancellableCoroutine { continuation ->
-                pendingFont = continuation
-                continuation.invokeOnCancellation { pendingFont = null }
-                runCatching {
-                    pickFont.launch(arrayOf("font/ttf", "font/otf", "application/x-font-ttf", "application/octet-stream"))
-                }.onFailure {
-                    pendingFont = null
-                    continuation.resume(null)
-                }
-            }
+            font.pick { pickFont.launch(arrayOf("font/ttf", "font/otf", "font/collection", "application/x-font-ttf", "application/octet-stream")) }
         }
         AndroidHost.imagePicker = {
-            suspendCancellableCoroutine { continuation ->
-                pendingPick = continuation
-                continuation.invokeOnCancellation { pendingPick = null }
-                runCatching {
-                    pickImage.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-                }.onFailure {
-                    pendingPick = null
-                    continuation.resume(null)
-                }
-            }
+            image.pick { pickImage.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) }
         }
         enableEdgeToEdge()
         setContent {
@@ -207,20 +145,44 @@ class MainActivity : ComponentActivity(), NotificationPermissionHost {
         AndroidHost.activity = this
     }
 
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putBoolean(DownloadService.SHOW_DOWNLOADS, showDownloads)
+        super.onSaveInstanceState(outState)
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         if (intent.action == DownloadService.SHOW_DOWNLOADS) showDownloads = true
     }
 
+    private var pipPlaying = false
+    private var pipBounds: PipBounds? = null
+
+    private fun pipParams(): PictureInPictureParams = PictureInPictureParams.Builder().apply {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) setAutoEnterEnabled(pipPlaying)
+        pipBounds?.let {
+            setSourceRectHint(Rect(it.left, it.top, it.right, it.bottom))
+            setAspectRatio(Rational(it.width, it.height).coerceIn(Rational(100, 238), Rational(238, 100)))
+        }
+    }.build()
+
+    override fun updatePip(playing: Boolean, bounds: PipBounds?) {
+        val source = bounds?.takeIf { it.valid }
+        val enabled = playing && source != null
+        if (pipPlaying == enabled && pipBounds == source) return
+        pipPlaying = enabled
+        pipBounds = source
+        runCatching { setPictureInPictureParams(pipParams()) }
+    }
+
+    override fun enterPlayerPip(): Boolean = runCatching {
+        enterPictureInPictureMode(pipParams())
+    }.getOrDefault(false)
+
     override fun onUserLeaveHint() {
         super.onUserLeaveHint()
-        // 播放中按 Home 自动进小窗。是否正在播由播放页登记的钩子回答；
-        // 没在播就不进 PiP，避免把普通页面缩成小窗。
-        if (AndroidHost.pipActive) return
-        if (AndroidHost.pipShouldEnter?.invoke() == true) {
-            runCatching {
-                enterPictureInPictureMode(android.app.PictureInPictureParams.Builder().build())
-            }
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S && pipPlaying && !isInPictureInPictureMode) {
+            enterPlayerPip()
         }
     }
 
@@ -229,27 +191,26 @@ class MainActivity : ComponentActivity(), NotificationPermissionHost {
         newConfig: android.content.res.Configuration,
     ) {
         super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
-        AndroidHost.pipActive = isInPictureInPictureMode
+        if (AndroidHost.activity === this) AndroidHost.pipActive.value = isInPictureInPictureMode
     }
 
     override fun onDestroy() {
         // 静态持有必须随销毁清空：否则进程存活期间泄漏整个 Activity，
         // openUrl/亮度调节还可能作用于已销毁的窗口。只清自己安装的引用。
-        if (AndroidHost.activity === this) AndroidHost.activity = null
-        AndroidHost.imagePicker = null
-        AndroidHost.fontPicker = null
-        AndroidHost.backupPicker = null
-        pendingBackup?.cancel()
-        pendingBackup = null
-        AndroidHost.directoryPicker = null
-        pendingNotification?.cancel()
+        if (AndroidHost.activity === this) {
+            AndroidHost.pipActive.value = false
+            AndroidHost.activity = null
+            AndroidHost.imagePicker = null
+            AndroidHost.fontPicker = null
+            AndroidHost.backupPicker = null
+            AndroidHost.directoryPicker = null
+        }
+        pendingNotification?.complete(false)
         pendingNotification = null
-        pendingPick?.cancel()
-        pendingPick = null
-        pendingFont?.cancel()
-        pendingFont = null
-        pendingDir?.cancel()
-        pendingDir = null
+        image.finish(null)
+        font.finish(null)
+        backup.finish(null)
+        directory.finish(null)
         super.onDestroy()
     }
 }

@@ -75,11 +75,11 @@ actual fun notifyUser(title: String, message: String): Boolean {
 
 actual fun pipSupported(): Boolean = false
 
-actual fun inPip(): Boolean = false
+actual val pipMode: kotlinx.coroutines.flow.StateFlow<Boolean> = kotlinx.coroutines.flow.MutableStateFlow(false)
 
 actual fun enterPip(): Boolean = false
 
-actual fun registerPipPlayback(check: (() -> Boolean)?) = Unit
+actual fun updatePipPlayback(playing: Boolean, bounds: PipBounds?) = Unit
 
 actual suspend fun saveTextFile(suggestedName: String, text: String): String? = withContext(Dispatchers.Main) {
     val chooser = JFileChooser().apply {
@@ -88,10 +88,12 @@ actual suspend fun saveTextFile(suggestedName: String, text: String): String? = 
     }
     if (chooser.showSaveDialog(null) != JFileChooser.APPROVE_OPTION) return@withContext null
     val file = chooser.selectedFile ?: return@withContext null
-    runCatching {
-        file.writeText(text)
-        file.absolutePath
-    }.getOrNull()
+    withContext(app.ailiaili.core.model.ioDispatcher) {
+        runCatching {
+            AppFile(file.absolutePath).writeTextAtomic(text)
+            file.absolutePath
+        }.getOrNull()
+    }
 }
 
 actual suspend fun readTextFile(): String? = withContext(Dispatchers.Main) {
@@ -101,7 +103,7 @@ actual suspend fun readTextFile(): String? = withContext(Dispatchers.Main) {
     }
     if (chooser.showOpenDialog(null) != JFileChooser.APPROVE_OPTION) return@withContext null
     val file = chooser.selectedFile ?: return@withContext null
-    runCatching { file.readText() }.getOrNull()
+    readSettingsBackup(file)
 }
 
 actual fun systemFontFiles(): List<String> {
@@ -123,7 +125,7 @@ actual fun systemFontFiles(): List<String> {
         .map { File(it) }
         .filter { it.isDirectory }
         .flatMap { it.walkTopDown().maxDepth(4) }
-        .filter { it.isFile && it.extension.lowercase() in setOf("ttf", "otf") }
+        .filter { it.isFile && it.extension.lowercase() in setOf("ttf", "otf", "ttc") }
         .map { it.absolutePath }
         .distinct()
         .sortedBy { File(it).name.lowercase() }
@@ -137,13 +139,13 @@ actual suspend fun pickFontFile(): PickedImage? = withContext(Dispatchers.Main) 
         fileSelectionMode = JFileChooser.FILES_ONLY
         fileFilter = object : javax.swing.filechooser.FileFilter() {
             override fun accept(f: File): Boolean =
-                f.isDirectory || f.extension.lowercase() in setOf("ttf", "otf")
-            override fun getDescription(): String = "字体（ttf / otf）"
+                f.isDirectory || f.extension.lowercase() in setOf("ttf", "otf", "ttc")
+            override fun getDescription(): String = "字体（ttf / otf / ttc）"
         }
     }
     if (chooser.showOpenDialog(null) != JFileChooser.APPROVE_OPTION) return@withContext null
     val file = chooser.selectedFile ?: return@withContext null
-    runCatching { PickedImage(file.name, file.readBytes()) }.getOrNull()
+    PickedImage(file.name, readImportFile(file, ImportKind.Font))
 }
 
 actual suspend fun pickImage(): PickedImage? = withContext(Dispatchers.Main) {
@@ -158,7 +160,7 @@ actual suspend fun pickImage(): PickedImage? = withContext(Dispatchers.Main) {
     }
     if (chooser.showOpenDialog(null) != JFileChooser.APPROVE_OPTION) return@withContext null
     val file = chooser.selectedFile ?: return@withContext null
-    runCatching { PickedImage(file.name, file.readBytes()) }.getOrNull()
+    PickedImage(file.name, readImportFile(file, ImportKind.Image))
 }
 
 actual fun saveImageBytes(bytes: ByteArray, displayName: String): String {

@@ -46,11 +46,17 @@ internal fun SettingsPane.StorageSettings(openCache: () -> Unit, notifyChanged: 
     var pending by remember { mutableStateOf<Pair<String, AppSettings>?>(null) }
     fun preview(local: Boolean) {
         scope.launch {
-            val json = if (local) withContext(ioDispatcher) {
-                runCatching { AppFile(appStorageDir(), SETTINGS_BACKUP_NAME).readText() }.getOrNull()
-            } else readTextFile()
-            if (json == null) {
-                if (local) QuickActions.showToast("找不到本机备份，请先导出设置")
+            val json = try {
+                if (local) withContext(ioDispatcher) {
+                    readSettingsBackup(java.io.File(appStorageDir().absolutePath, SETTINGS_BACKUP_NAME))
+                } else readTextFile() ?: return@launch
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: ImportTooLarge) {
+                QuickActions.showToast(e.message.orEmpty())
+                return@launch
+            } catch (_: Exception) {
+                QuickActions.showToast(if (local) "无法读取本机备份，请先导出设置" else "无法读取备份文件")
                 return@launch
             }
             val backup = withContext(ioDispatcher) { runCatching { previewSettingsBackup(json) }.getOrNull() }
@@ -64,7 +70,7 @@ internal fun SettingsPane.StorageSettings(openCache: () -> Unit, notifyChanged: 
         usage = withContext(ioDispatcher) {
             runCatching {
                 val entries = AppGraph.cache.list()
-                val covers = imageCacheDirs().sumOf { dir -> if (dir.exists()) dir.walkFiles().sumOf { it.length() } else 0L }
+                val covers = loader.diskCache?.size ?: 0L
                 Usage(entries.size, entries.sumOf { it.storedBytes }, covers, loader.memoryCache?.size ?: 0L)
             }.getOrNull()
         }
@@ -150,7 +156,17 @@ internal fun SettingsPane.StorageSettings(openCache: () -> Unit, notifyChanged: 
     SettingsCard("设置备份", Icons.Filled.Backup, anchor(SettingTarget.Backup)) {
         BiliSettingsRow("导出设置", supporting = "保存为 JSON 文件，不含登录凭据", icon = Icons.Filled.Upload,
             onClick = { scope.launch {
-                val path = saveTextFile(SETTINGS_BACKUP_NAME, AppGraph.repo.exportSettingsJson())
+                val limit = ImportKind.Backup.limit
+                val json = withContext(ioDispatcher) {
+                    AppGraph.repo.exportSettingsJson().takeIf {
+                        it.length <= limit / 3 || (it.length <= limit && it.encodeToByteArray().size <= limit)
+                    }
+                }
+                if (json == null) {
+                    QuickActions.showToast("设置备份超过 ${limit / 1024 / 1024} MB，未导出")
+                    return@launch
+                }
+                val path = saveTextFile(SETTINGS_BACKUP_NAME, json)
                 QuickActions.showToast(if (path != null) "设置已导出" else "未导出设置")
             } })
         BiliSettingsRow("导入设置", supporting = "选择 JSON 备份文件，预览后再导入",
@@ -163,13 +179,15 @@ internal fun SettingsPane.StorageSettings(openCache: () -> Unit, notifyChanged: 
             .joinToString("\n") { "${it.label}    ${it.summary(backup)}" }
         ConfirmSetting("使用备份覆盖设置？", "$summary\n\n将替换全部偏好设置，保留登录状态和已下载的视频。",
             "导入", { pending = null }) {
-            AppGraph.repo.importSettingsJson(json)
-                .onSuccess {
-                    AppGraph.cache.setExtraRoot(AppGraph.repo.settings.value.downloadDir)
-                    AppGraph.repo.invalidateCdn()
-                    QuickActions.showToast("设置已导入")
+            scope.launch {
+                val result = withContext(ioDispatcher) {
+                    AppGraph.repo.importSettingsJson(json).onSuccess {
+                        AppGraph.cache.setExtraRoot(AppGraph.repo.settings.value.downloadDir)
+                        AppGraph.repo.invalidateCdn()
+                    }
                 }
-                .onFailure { QuickActions.showToast(it.message ?: "导入失败") }
+                QuickActions.showToast(if (result.isSuccess) "设置已导入" else "导入失败，当前设置未更改，请检查存储空间")
+            }
         }
     }
 }

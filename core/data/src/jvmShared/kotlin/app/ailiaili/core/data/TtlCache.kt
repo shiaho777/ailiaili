@@ -2,6 +2,8 @@ package app.ailiaili.core.data
 
 import app.ailiaili.core.model.epochMs
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
@@ -47,7 +49,8 @@ internal class TtlCache<K : Any, V : Any>(
         if (own == null) {
             return try {
                 deferred!!.await()
-            } catch (_: Throwable) {
+            } catch (_: Exception) {
+                currentCoroutineContext().ensureActive()
                 load()
             }
         }
@@ -56,6 +59,7 @@ internal class TtlCache<K : Any, V : Any>(
             result.onSuccess { value ->
                 val at = clock()
                 lock.withLock {
+                    if (inFlight[key] !== own) return@withLock
                     entries.keys.removeAll { key0 ->
                         val entry = entries[key0] ?: return@removeAll true
                         at - entry.at > ttlMs
@@ -83,10 +87,16 @@ internal class TtlCache<K : Any, V : Any>(
     }
 
     suspend fun invalidate(key: K) {
-        lock.withLock { entries.remove(key) }
+        lock.withLock {
+            entries.remove(key)
+            inFlight.remove(key)
+        }
     }
 
     suspend fun clear() {
-        lock.withLock { entries.clear() }
+        lock.withLock {
+            entries.clear()
+            inFlight.clear()
+        }
     }
 }

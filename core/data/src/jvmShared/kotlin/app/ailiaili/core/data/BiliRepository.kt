@@ -30,6 +30,7 @@ import app.ailiaili.core.model.PlayInfo
 import app.ailiaili.core.model.QrStatus
 import app.ailiaili.core.model.QrTicket
 import app.ailiaili.core.model.SearchPage
+import app.ailiaili.core.model.SavedAccount
 import app.ailiaili.core.model.Session
 import app.ailiaili.core.model.SpaceCollection
 import app.ailiaili.core.model.SpaceFeed
@@ -98,7 +99,7 @@ interface BiliRepository {
     suspend fun subtitles(bvid: String, cid: Long): Result<List<app.ailiaili.core.model.SubtitleTrack>>
     suspend fun subtitleCues(url: String): Result<List<app.ailiaili.core.model.SubtitleCue>>
     suspend fun videoShot(bvid: String, cid: Long): Result<VideoShot?>
-    suspend fun heartbeat(bvid: String, cid: Long, progressSec: Long): Result<Unit>
+    suspend fun heartbeat(bvid: String, cid: Long, progressSec: Long, account: Session): Result<Unit>
     suspend fun comments(aid: Long, cursor: Int, mode: Int = 3, type: Int = 1): Result<CommentPage>
     suspend fun replies(aid: Long, root: Long, page: Int, type: Int = 1): Result<CommentPage>
     suspend fun online(bvid: String, cid: Long): Result<String>
@@ -143,12 +144,12 @@ interface BiliRepository {
     suspend fun messages(cursor: MessageCursor? = null): Result<MessagePage<MsgSession>>
     suspend fun msgHistory(talkerId: Long, cursor: MessageCursor? = null): Result<MessagePage<MsgItem>>
     suspend fun ackMsg(talkerId: Long, ackSeqno: Long): Result<Unit>
-    suspend fun sendMsg(receiverId: Long, text: String): Result<Unit>
+    suspend fun sendMsg(receiverId: Long, text: String, sender: Session): Result<Unit>
     suspend fun msgEmotes(): Result<List<Pair<String, String>>>
     suspend fun commentEmotes(): Result<List<Pair<String, String>>>
     suspend fun notices(kind: NoticeKind, cursor: MessageCursor? = null): Result<MessagePage<InteractionNotice>>
     suspend fun unreadMessages(): Result<MessageCounts>
-    suspend fun sendMsgImage(receiverId: Long, bytes: ByteArray, fileName: String): Result<Unit>
+    suspend fun sendMsgImage(receiverId: Long, bytes: ByteArray, fileName: String, sender: Session): Result<Unit>
     suspend fun liveList(page: Int, parentAreaId: Int = -1): Result<List<VideoItem>>
     suspend fun liveAreas(): Result<List<app.ailiaili.core.model.LiveArea>>
     suspend fun livePlay(roomId: Long, qn: Int = 0): Result<LivePlayInfo>
@@ -161,19 +162,19 @@ interface BiliRepository {
     suspend fun coin(aid: Long, bvid: String, count: Int = 1): Result<Unit>
     suspend fun relation(mid: Long): Result<Boolean>
     suspend fun follow(mid: Long, follow: Boolean): Result<Unit>
-    suspend fun reportHistory(aid: Long, cid: Long, progressSec: Long): Result<Unit>
+    suspend fun reportHistory(aid: Long, cid: Long, progressSec: Long, account: Session): Result<Unit>
     suspend fun sponsor(bvid: String): Result<List<SponsorSegment>>
     suspend fun qrGenerate(): Result<QrTicket>
     suspend fun qrPoll(key: String): Result<QrStatus>
-    suspend fun logout()
+    suspend fun logout(): Result<Unit>
     /** 已保存的账号槽位（不含当前设备指纹）。 */
     val accounts: StateFlow<List<app.ailiaili.core.model.SavedAccount>>
     /** 切换到已保存账号：替换身份 cookie，保留设备指纹；槽位不存在返回失败。 */
     suspend fun switchAccount(uid: String): Result<Unit>
     /** 删除已保存账号；删的是当前账号时同时退出登录。 */
-    suspend fun removeAccount(uid: String)
+    suspend fun removeAccount(uid: String): Result<Unit>
     /** 登录成功后归档当前会话（昵称/头像可后补）。 */
-    fun rememberCurrentAccount()
+    suspend fun rememberCurrentAccount(profile: UserState? = null): Result<Unit>
 }
 
 class BiliRepositoryImpl(
@@ -241,7 +242,7 @@ class BiliRepositoryImpl(
     override suspend fun subtitles(bvid: String, cid: Long) = client.subtitles(bvid, cid)
     override suspend fun subtitleCues(url: String) = client.subtitleCues(url)
     override suspend fun videoShot(bvid: String, cid: Long) = client.videoShot(bvid, cid)
-    override suspend fun heartbeat(bvid: String, cid: Long, progressSec: Long) = client.heartbeat(bvid, cid, progressSec)
+    override suspend fun heartbeat(bvid: String, cid: Long, progressSec: Long, account: Session) = client.heartbeat(bvid, cid, progressSec, account)
     override suspend fun comments(aid: Long, cursor: Int, mode: Int, type: Int) = client.comments(aid, cursor, mode, type)
     override suspend fun replies(aid: Long, root: Long, page: Int, type: Int) = client.replies(aid, root, page, type)
     override suspend fun online(bvid: String, cid: Long) = client.online(bvid, cid)
@@ -301,12 +302,12 @@ class BiliRepositoryImpl(
     override suspend fun msgHistory(talkerId: Long, cursor: MessageCursor?) = client.msgHistory(talkerId, cursor)
     override suspend fun notices(kind: NoticeKind, cursor: MessageCursor?) = client.notices(kind, cursor)
     override suspend fun ackMsg(talkerId: Long, ackSeqno: Long) = client.ackMsg(talkerId, ackSeqno)
-    override suspend fun sendMsg(receiverId: Long, text: String) = client.sendMsg(receiverId, text)
+    override suspend fun sendMsg(receiverId: Long, text: String, sender: Session) = client.sendMsg(receiverId, text, sender)
     override suspend fun msgEmotes() = client.msgEmotes()
     override suspend fun commentEmotes() = client.commentEmotes()
     override suspend fun unreadMessages() = client.unreadMessages()
-    override suspend fun sendMsgImage(receiverId: Long, bytes: ByteArray, fileName: String) =
-        client.sendMsgImage(receiverId, bytes, fileName)
+    override suspend fun sendMsgImage(receiverId: Long, bytes: ByteArray, fileName: String, sender: Session) =
+        client.sendMsgImage(receiverId, bytes, fileName, sender)
     override suspend fun liveList(page: Int, parentAreaId: Int) = client.liveList(page, parentAreaId)
     override suspend fun liveAreas() = client.liveAreas()
     override suspend fun livePlay(roomId: Long, qn: Int) = client.livePlay(roomId, qn)
@@ -325,51 +326,67 @@ class BiliRepositoryImpl(
     }
     override suspend fun relation(mid: Long) = client.relation(mid)
     override suspend fun follow(mid: Long, follow: Boolean) = client.follow(mid, follow)
-    override suspend fun reportHistory(aid: Long, cid: Long, progressSec: Long) = client.reportHistory(aid, cid, progressSec)
+    override suspend fun reportHistory(aid: Long, cid: Long, progressSec: Long, account: Session) = client.reportHistory(aid, cid, progressSec, account)
     override suspend fun sponsor(bvid: String) = client.sponsor(bvid)
     override suspend fun qrGenerate() = client.qrGenerate()
     override suspend fun qrPoll(key: String) = client.qrPoll(key)
-    override suspend fun logout() = client.logout()
-
     override val accounts = accountStore.accounts
 
-    override suspend fun switchAccount(uid: String): Result<Unit> = runCatching {
-        val target = accountStore.accounts.value.firstOrNull { it.uid == uid }
-            ?: error("这个账号已不在保存列表里")
-        val cur = sessionStore.current
-        // 先归档当前账号（含最新凭据），再换身份；设备指纹保留当前设备的。
-        rememberCurrentAccount()
-        sessionStore.save(
-            cur.copy(
-                sessData = target.sessData,
-                biliJct = target.biliJct,
-                dedeUserId = target.uid,
-                dedeUserIdCkMd5 = target.dedeUserIdCkMd5,
-            ),
+    override suspend fun logout(): Result<Unit> {
+        val expected = session.value
+        return changeAccount { current ->
+            check(current.accountKey == expected.accountKey && current.sessData == expected.sessData) { "登录状态已变更" }
+            clearCurrent(current)
+        }
+    }
+
+    private suspend fun changeAccount(action: (Session) -> Unit): Result<Unit> =
+        client.withSessionLock { current ->
+            runCatching { action(current) }
+        }
+
+    private fun commitAccount(next: Session, slots: List<SavedAccount>) {
+        accountStore.commit(slots) { sessionStore.save(next) }
+    }
+
+    private fun clearCurrent(current: Session) {
+        val signedOut = current.copy(sessData = null, biliJct = null, dedeUserId = null, dedeUserIdCkMd5 = null)
+        commitAccount(signedOut, accounts.value.filterNot { it.uid == current.dedeUserId || it.sessData == current.sessData })
+    }
+
+    override suspend fun switchAccount(uid: String): Result<Unit> = changeAccount { current ->
+        val target = accounts.value.firstOrNull { it.uid == uid } ?: error("这个账号已不在保存列表里")
+        if (current.dedeUserId == uid && current.loggedIn) return@changeAccount
+        val next = current.copy(
+            sessData = target.sessData,
+            biliJct = target.biliJct,
+            dedeUserId = target.uid,
+            dedeUserIdCkMd5 = target.dedeUserIdCkMd5,
         )
-        accountStore.upsert(target)
+        val slots = (listOfNotNull(target, savedAccount(current)) + accounts.value)
+            .distinctBy { it.uid }.take(AccountStore.MAX_ACCOUNTS)
+        commitAccount(next, slots)
     }
 
-    override suspend fun removeAccount(uid: String) {
-        accountStore.remove(uid)
-        if (sessionStore.current.dedeUserId == uid) client.logout()
+    override suspend fun removeAccount(uid: String) = changeAccount { current ->
+        if (current.dedeUserId == uid) clearCurrent(current) else accountStore.remove(uid)
     }
 
-    override fun rememberCurrentAccount() {
-        val cur = sessionStore.current
-        val uid = cur.dedeUserId ?: return
-        val sess = cur.sessData ?: return
-        val jct = cur.biliJct ?: return
-        val old = accountStore.accounts.value.firstOrNull { it.uid == uid }
-        accountStore.upsert(
-            app.ailiaili.core.model.SavedAccount(
-                uid = uid,
-                name = old?.name.orEmpty(),
-                face = old?.face.orEmpty(),
-                sessData = sess,
-                biliJct = jct,
-                dedeUserIdCkMd5 = cur.dedeUserIdCkMd5,
-            ),
+    override suspend fun rememberCurrentAccount(profile: UserState?) = changeAccount { current ->
+        if (profile != null && profile.mid.toString() != current.dedeUserId) return@changeAccount
+        savedAccount(current, profile)?.let(accountStore::upsert)
+    }
+
+    private fun savedAccount(current: Session, profile: UserState? = null): SavedAccount? {
+        val uid = current.dedeUserId?.takeIf { it.isNotBlank() } ?: return null
+        val old = accounts.value.firstOrNull { it.uid == uid }
+        return SavedAccount(
+            uid = uid,
+            name = profile?.name ?: old?.name.orEmpty(),
+            face = profile?.face ?: old?.face.orEmpty(),
+            sessData = current.sessData?.takeIf { it.isNotBlank() } ?: return null,
+            biliJct = current.biliJct?.takeIf { it.isNotBlank() } ?: return null,
+            dedeUserIdCkMd5 = current.dedeUserIdCkMd5,
         )
     }
 }

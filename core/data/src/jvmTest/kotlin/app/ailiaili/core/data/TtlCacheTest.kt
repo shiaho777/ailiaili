@@ -1,5 +1,7 @@
 package app.ailiaili.core.data
 
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.coroutineScope
@@ -12,6 +14,49 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 class TtlCacheTest {
+    @Test
+    fun invalidationDetachesPendingLoadsRegardlessOfCompletionOrder() = runBlocking {
+        for (clearAll in listOf(false, true)) for (oldFirst in listOf(false, true)) {
+            val cache = TtlCache<String, String>(1000)
+            val old = CompletableDeferred<String>()
+            val fresh = CompletableDeferred<String>()
+            fun request(response: CompletableDeferred<String>) = async(start = CoroutineStart.UNDISPATCHED) {
+                cache.get("key") { Result.success(response.await()) }.getOrThrow()
+            }
+            val first = request(old)
+            if (clearAll) cache.clear() else cache.invalidate("key")
+            val second = request(fresh)
+            if (oldFirst) {
+                old.complete("old")
+                first.await()
+            }
+            fresh.complete("new")
+            kotlinx.coroutines.yield()
+            old.complete("old")
+            assertEquals("old", first.await())
+            assertEquals("new", second.await())
+            assertEquals("new", cache.get("key") { error("missing") }.getOrThrow())
+        }
+    }
+
+    @Test
+    fun cancelledWaiterDoesNotLoadAgain() = runBlocking {
+        val cache = TtlCache<String, String>(1000)
+        val release = CompletableDeferred<Unit>()
+        val owner = async(start = CoroutineStart.UNDISPATCHED) {
+            cache.get("key") { release.await(); Result.success("loaded") }
+        }
+        var attempts = 0
+        val waiter = launch(start = CoroutineStart.UNDISPATCHED) {
+            cache.get("key") { attempts++; Result.success("loaded") }
+        }
+        waiter.cancel()
+        waiter.join()
+        release.complete(Unit)
+        owner.await()
+        assertEquals(0, attempts)
+    }
+
     @Test
     fun cachesSuccessfulValuesUntilExpiry() = runBlocking {
         var now = 1_000L

@@ -14,22 +14,28 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import java.io.File
+import android.provider.OpenableColumns
+import app.ailiaili.core.model.ioDispatcher
+import kotlinx.coroutines.runInterruptible
+import kotlinx.coroutines.withContext
+
+interface PipHost {
+    fun updatePip(playing: Boolean, bounds: PipBounds?)
+    fun enterPlayerPip(): Boolean
+}
 
 object AndroidHost {
     lateinit var context: Application
     var activity: Activity? = null
     /** Activity 在 onCreate 注册的系统选图回调；由 MainActivity 安装。 */
-    var imagePicker: (suspend () -> PickedImage?)? = null
+    var imagePicker: (suspend () -> Uri?)? = null
     /** 系统文件选择器选字体文件；由 MainActivity 安装。 */
-    var fontPicker: (suspend () -> PickedImage?)? = null
+    var fontPicker: (suspend () -> Uri?)? = null
     var backupPicker: (suspend () -> Uri?)? = null
     /** SAF 目录选择（下载导出目录）；由 MainActivity 安装，返回 tree Uri 字符串。 */
     var directoryPicker: (suspend () -> String?)? = null
     /** 画中画模式标记；由 MainActivity 的模式回调维护。 */
-    @Volatile
-    var pipActive: Boolean = false
-    /** 播放页登记「当前是否正在播放」；Home 键自动进 PiP 前查询。 */
-    var pipShouldEnter: (() -> Boolean)? = null
+    val pipActive = kotlinx.coroutines.flow.MutableStateFlow(false)
 
     fun install(app: Application) {
         context = app
@@ -40,18 +46,15 @@ actual fun pipSupported(): Boolean =
     Build.VERSION.SDK_INT >= 26 &&
         AndroidHost.context.packageManager.hasSystemFeature(android.content.pm.PackageManager.FEATURE_PICTURE_IN_PICTURE)
 
-actual fun inPip(): Boolean = AndroidHost.pipActive
+actual val pipMode: kotlinx.coroutines.flow.StateFlow<Boolean> get() = AndroidHost.pipActive
 
 actual fun enterPip(): Boolean {
     if (!pipSupported()) return false
-    val activity = AndroidHost.activity ?: return false
-    return runCatching {
-        activity.enterPictureInPictureMode(android.app.PictureInPictureParams.Builder().build())
-    }.getOrDefault(false)
+    return (AndroidHost.activity as? PipHost)?.enterPlayerPip() == true
 }
 
-actual fun registerPipPlayback(check: (() -> Boolean)?) {
-    AndroidHost.pipShouldEnter = check
+actual fun updatePipPlayback(playing: Boolean, bounds: PipBounds?) {
+    (AndroidHost.activity as? PipHost)?.updatePip(playing, bounds)
 }
 
 actual fun hostKind(): HostKind = HostKind.Android
@@ -101,44 +104,67 @@ actual suspend fun exportCacheFiles(files: List<CacheExportFile>, dest: String):
                 AndroidHost.context,
                 Uri.parse(dest),
             ) ?: return@runCatching 0
-            var copied = 0
-            for (file in files) {
-                val src = File(file.path)
-                if (!src.isFile || src.length() <= 0) continue
-                val target = tree.createFile(file.mimeType, file.name) ?: continue
-                val ok = runCatching {
-                    resolver.openOutputStream(target.uri)?.use { out ->
+            val created = mutableListOf<androidx.documentfile.provider.DocumentFile>()
+            try {
+                for (file in files) {
+                    val src = File(file.path)
+                    val size = src.length()
+                    check(src.isFile && size > 0)
+                    val target = checkNotNull(tree.createFile(file.mimeType, file.name))
+                    created += target
+                    val written = checkNotNull(resolver.openOutputStream(target.uri)).use { out ->
                         src.inputStream().use { it.copyTo(out, 1 shl 20) }
-                    } != null
-                }.getOrDefault(false)
-                if (ok) copied++ else target.delete()
+                    }
+                    check(written == size)
+                }
+                created.size
+            } catch (failure: Exception) {
+                created.forEach { runCatching { it.delete() } }
+                throw failure
             }
-            copied
         }.getOrDefault(0)
     }
 }
 
-actual suspend fun pickImage(): PickedImage? = AndroidHost.imagePicker?.invoke()
+private suspend fun readPicked(uri: Uri, kind: ImportKind, fallback: String): PickedImage = runInterruptible(ioDispatcher) {
+    val resolver = AndroidHost.context.contentResolver
+    val fields = arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE)
+    val metadata = runCatching {
+        resolver.query(uri, fields, null, null, null)?.use { cursor ->
+            if (!cursor.moveToFirst()) return@use null
+            val name = cursor.getColumnIndex(fields[0]).takeIf { it >= 0 }?.let(cursor::getString)
+            val size = cursor.getColumnIndex(fields[1]).takeIf { it >= 0 && !cursor.isNull(it) }?.let(cursor::getLong)
+            name to size
+        }
+    }.getOrNull()
+    val length = metadata?.second ?: -1L
+    kind.validate(length)
+    val bytes = resolver.openInputStream(uri)?.use { it.readLimited(kind, length) } ?: error("无法打开文件")
+    PickedImage(metadata?.first?.takeIf { it.isNotBlank() } ?: fallback, bytes)
+}
+
+actual suspend fun pickImage(): PickedImage? =
+    AndroidHost.imagePicker?.invoke()?.let { readPicked(it, ImportKind.Image, "image.jpg") }
 
 actual fun systemFontFiles(): List<String> = emptyList()
 
-actual suspend fun pickFontFile(): PickedImage? = AndroidHost.fontPicker?.invoke()
+actual suspend fun pickFontFile(): PickedImage? =
+    AndroidHost.fontPicker?.invoke()?.let { readPicked(it, ImportKind.Font, "font.ttf") }
 
 actual suspend fun saveTextFile(suggestedName: String, text: String): String? {
     // 安卓没有通用保存对话框：写到应用存储的固定备份文件，再拉起分享，
     // 用户可发到网盘/聊天/文件应用保存。
-    val file = File(appStorageDir().absolutePath, SETTINGS_BACKUP_NAME)
-    val ok = runCatching {
-        file.parentFile?.mkdirs()
-        file.writeText(text)
-    }.isSuccess
-    if (!ok) return null
+    val file = withContext(ioDispatcher) {
+        runCatching {
+            AppFile(appStorageDir(), SETTINGS_BACKUP_NAME).also { it.writeTextAtomic(text) }
+        }.getOrNull()
+    } ?: return null
     val host = AndroidHost.activity ?: return file.absolutePath
     runCatching {
         val uri = androidx.core.content.FileProvider.getUriForFile(
             host,
             "${host.packageName}.fileprovider",
-            file,
+            File(file.absolutePath),
         )
         val send = Intent(Intent.ACTION_SEND).apply {
             type = "application/json"
@@ -152,10 +178,8 @@ actual suspend fun saveTextFile(suggestedName: String, text: String): String? {
 
 actual suspend fun readTextFile(): String? {
     val uri = AndroidHost.backupPicker?.invoke() ?: return null
-    return kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-        runCatching {
-            AndroidHost.context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
-        }.getOrNull()
+    return withContext(ioDispatcher) {
+        readPicked(uri, ImportKind.Backup, SETTINGS_BACKUP_NAME).bytes.decodeToString()
     }
 }
 
