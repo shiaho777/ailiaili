@@ -28,6 +28,60 @@ import kotlin.test.assertTrue
 @OptIn(ExperimentalTestApi::class)
 class DanmakuRenderingTest {
     @Test
+    fun liveWindowEvictionPreservesMovingLabelsAndFilterChangesStillClearThem() = runComposeUiTest {
+        lateinit var measurer: app.ailiaili.core.designsystem.DanmakuTextMeasurer
+        setContent { measurer = rememberDanmakuTextMeasurer(8) }
+        runOnIdle {
+            for (smart in listOf(true, false)) {
+                val settings = AppSettings(danmakuSmartFilter = smart, danmakuAreaPercent = 100)
+                val runtime = DanmakuRuntime(live = true)
+                runtime.apply(settings)
+                val old = Danmaku(0.0, "moving", 1, 0xFFFFFF)
+                val upcoming = Danmaku(1.0, "upcoming", 1, 0xFFFFFF)
+                val latest = Danmaku(2.0, "latest", 1, 0xFFFFFF)
+                fun draw(items: List<Danmaku>, time: Double) {
+                    runtime.offer(items, time)
+                    runtime.step(time, 1200f, 500f, 36f, 0f, 12f, measurer)
+                }
+                draw(listOf(old, upcoming), 0.0)
+                val original = runtime.shots.single()
+                draw(listOf(upcoming, latest), 0.5)
+                assertTrue(runtime.shots.single() === original)
+                draw(listOf(upcoming, latest), 1.0)
+                assertEquals(2, runtime.shots.size)
+                runtime.apply(settings.copy(danmakuBlockKeywords = "upcoming"))
+                draw(listOf(upcoming, latest), 1.1)
+                assertTrue(runtime.shots.isEmpty())
+            }
+        }
+    }
+
+    @Test
+    fun simulatedTwoHourLivePlaybackKeepsTheWindowAndVisibleCountBounded() = runComposeUiTest {
+        lateinit var measurer: app.ailiaili.core.designsystem.DanmakuTextMeasurer
+        setContent { measurer = rememberDanmakuTextMeasurer(16) }
+        runOnIdle {
+            val state = PlaybackDanmaku()
+            val runtime = DanmakuRuntime(live = true)
+            runtime.apply(AppSettings(danmakuSmartFilter = false, danmakuMaxOnScreen = 10))
+            var peak = 0
+            for (second in 0 until 7200) {
+                state.echoLive(app.ailiaili.core.network.LiveDanmaku("message-${second % 12}"), second.toDouble())
+                runtime.offer(state.items, second.toDouble())
+                runtime.step(second.toDouble(), 1280f, 720f, 36f, 0f, 12f, measurer)
+                peak = maxOf(peak, runtime.shots.size)
+                assertTrue(runtime.shots.all { it.expireVideoSec > second })
+            }
+            assertTrue(peak in 1..10)
+            assertEquals(120, state.chat.size)
+            assertEquals(7200L, state.chatEnd)
+            assertEquals(400, state.items.size)
+            assertEquals(6800.0, state.items.first().timeSec)
+            assertEquals(7199.0, state.items.last().timeSec)
+        }
+    }
+
+    @Test
     fun fixedWhiteTextHasAnOutlineOnWhiteAndOnlyFillsSpacesWhenRequested() = runComposeUiTest {
         var pill by mutableStateOf(false)
         setContent {

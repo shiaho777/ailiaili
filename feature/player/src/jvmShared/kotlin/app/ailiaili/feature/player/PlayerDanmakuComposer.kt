@@ -140,7 +140,7 @@ internal fun PlayerDanmakuComposer(
         val showNotice = docked && notice != null && maxHeight >= 104.dp
         Column(Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 4.dp)
             .then(if (inlineStyle) Modifier.clearAndSetSemantics { } else Modifier)) {
-            if (showNotice && notice != null && !styling) {
+            if (showNotice && !styling) {
                 Text(notice, Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(6.dp),
                     style = MaterialTheme.typography.labelMedium, color = colors.onSurface)
             } else if (docked && styling && !inlineStyle) {

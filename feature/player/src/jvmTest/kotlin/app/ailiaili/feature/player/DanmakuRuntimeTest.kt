@@ -1,10 +1,37 @@
 package app.ailiaili.feature.player
 
+import app.ailiaili.core.model.AppSettings
+import app.ailiaili.core.model.Danmaku
 import kotlin.test.Test
+import kotlin.test.assertFalse
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 class DanmakuRuntimeTest {
+    @Test
+    fun onlyEnabledNonemptyLibrariesNeedFrames() {
+        val runtime = DanmakuRuntime()
+        val settings = AppSettings(danmakuEnabled = true)
+        runtime.apply(settings)
+        assertFalse(runtime.wantsFrames)
+        runtime.offer(listOf(Danmaku(1.0, "test", 1, 0xffffff)), 0.0)
+        assertTrue(runtime.wantsFrames)
+        runtime.apply(settings.copy(danmakuEnabled = false))
+        assertFalse(runtime.wantsFrames)
+        runtime.apply(settings)
+        assertTrue(runtime.wantsFrames)
+        runtime.offer(emptyList(), 1.0)
+        assertFalse(runtime.wantsFrames)
+    }
+
+    @Test
+    fun pausedClockAcceptsFirstValidPositionAfterDurationArrives() {
+        val runtime = DanmakuRuntime()
+        assertTrue(runtime.presentedSec(Double.NaN, false).isNaN())
+        assertEquals(12.0, runtime.presentedSec(12.0, false))
+        assertEquals(12.0, runtime.presentedSec(13.0, false))
+    }
+
     @Test
     fun playingAdvancesWithWallClockWhenSampleStalls() {
         val runtime = DanmakuRuntime()

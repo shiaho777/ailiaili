@@ -39,6 +39,7 @@ import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.outlined.Settings
+import app.ailiaili.core.designsystem.AccountViewModels
 import app.ailiaili.core.designsystem.AliChannel
 import app.ailiaili.core.designsystem.AliMaterial
 import app.ailiaili.core.designsystem.AliNavigationMotion
@@ -131,6 +132,7 @@ import app.ailiaili.core.model.MessageCounts
 import app.ailiaili.core.model.UrlHit
 import app.ailiaili.core.model.VideoItem
 import app.ailiaili.core.model.bangumiPlayTitle
+import app.ailiaili.core.model.Session
 import app.ailiaili.core.model.ioDispatcher
 import app.ailiaili.feature.dynamic.DynamicRoute
 import app.ailiaili.core.designsystem.PlatformThemeEffects
@@ -546,13 +548,13 @@ fun AppRoot(openDownloads: Boolean = false, onDownloadsOpened: () -> Unit = {}) 
         val membership by AppGraph.repo.watchLaterMembership.collectAsState()
         val aids = membership.aids.takeIf { session.loggedIn && membership.accountKey == session.accountKey }.orEmpty()
         androidx.compose.runtime.CompositionLocalProvider(LocalWatchLaterAids provides aids) {
-            AppShell(openDownloads, onDownloadsOpened)
+            AccountViewModels(session.accountKey) { AppShell(session, openDownloads, onDownloadsOpened) }
         }
     }
 }
 
 @Composable
-private fun AppShell(openDownloads: Boolean, onDownloadsOpened: () -> Unit) {
+private fun AppShell(session: Session, openDownloads: Boolean, onDownloadsOpened: () -> Unit) {
     val vm = rememberShellViewModel()
     LaunchedEffect(openDownloads) {
         if (openDownloads) {
@@ -569,7 +571,6 @@ private fun AppShell(openDownloads: Boolean, onDownloadsOpened: () -> Unit) {
     val stageVisible = base == Dest.Home && immersiveHome
     val playerVisible = playerOnTop(vm.stack)
     val chrome = if (base.showsShellChrome() && !stageVisible && !playerVisible) BiliChrome.Axis else BiliChrome.None
-    val session by AppGraph.repo.session.collectAsState()
     var counts by remember(session.accountKey, session.loggedIn) { mutableStateOf<MessageCounts?>(null) }
     var unreadRevision by remember { mutableIntStateOf(0) }
     val showUnread = !guideOpen && !playerVisible && (chrome == BiliChrome.Axis || stageVisible)
@@ -913,7 +914,7 @@ private fun Route(
 ) {
     fun savedStart(item: VideoItem): Long? {
         val seconds = item.historyProgressSec?.takeIf { it > 0 } ?: return null
-        if (item.cid <= 0 || AppGraph.playbackMemory.read(item.bvid, item.cid) > 0) return null
+        if (item.cid <= 0 || AppGraph.playbackMemory.read(item.bvid, item.cid, AppGraph.repo.session.value.accountKey) > 0) return null
         return app.ailiaili.core.model.playbackResumePosition(seconds * 1000L, item.durationSec * 1000L).takeIf { it > 0 }
     }
 
@@ -937,18 +938,8 @@ private fun Route(
         }
         val first = playable.first()
         onPush(
-            Dest.Play(
-                bvid = first.bvid,
-                cid = first.cid,
-                aid = first.aid,
-                startAtMs = queue.first().plannedStartMs ?: savedStart(first),
-                title = first.title,
-                cover = first.cover,
-                author = first.author,
-                ownerMid = first.ownerMid,
-                durationSec = first.durationSec,
+            first.playDestination(queue.first().plannedStartMs ?: savedStart(first)).copy(
                 queue = queue,
-                queueIndex = 0,
                 stopAfterQueue = stopAfterQueue,
             ),
         )
@@ -957,27 +948,7 @@ private fun Route(
     fun openVideoAt(item: VideoItem, position: Long?, episodeId: Long = 0) {
         when {
             item.isLive && item.roomId > 0 -> onPush(Dest.Live(item.roomId, item.title))
-            item.bvid.isNotBlank() -> onPush(
-                Dest.Play(
-                    bvid = item.bvid,
-                    cid = item.cid,
-                    aid = item.aid,
-                    title = item.title,
-                    cover = item.cover,
-                    author = item.author,
-                    ownerMid = item.ownerMid,
-                    durationSec = item.durationSec,
-                    viewCount = item.viewCount,
-                    likeCount = item.likeCount,
-                    danmakuCount = item.danmakuCount,
-                    coinCount = item.coinCount,
-                    favoriteCount = item.favoriteCount,
-                    ownerFace = item.ownerFace,
-                    pubdate = item.pubdate,
-                    epId = episodeId,
-                    startAtMs = position,
-                ),
-            )
+            item.bvid.isNotBlank() -> onPush(item.playDestination(position, episodeId))
         }
     }
     fun openVideo(item: VideoItem) = openVideoAt(item, savedStart(item))
@@ -1164,25 +1135,9 @@ private fun Route(
         ) { onPush(Dest.Local(it.bvid, it.cid)) }
         Dest.Login -> LoginRoute(onBack = onPop, onSuccess = onPop)
         is Dest.Play -> PlayerRoute(
-            bvid = dest.bvid,
-            liveRoom = null,
-            liveTitle = "",
+            seed = remember(dest) { dest.videoItem() },
             onBack = onPop,
             onSpace = { onPush(Dest.Space(it)) },
-            seedCid = dest.cid,
-            seedAid = dest.aid,
-            seedTitle = dest.title,
-            seedCover = dest.cover,
-            seedAuthor = dest.author,
-            seedOwnerMid = dest.ownerMid,
-            seedDurationSec = dest.durationSec,
-            seedViewCount = dest.viewCount,
-            seedLikeCount = dest.likeCount,
-            seedDanmakuCount = dest.danmakuCount,
-            seedCoinCount = dest.coinCount,
-            seedFavoriteCount = dest.favoriteCount,
-            seedOwnerFace = dest.ownerFace,
-            seedPubdate = dest.pubdate,
             seedEpId = dest.epId,
             queue = dest.queue,
             queueIndex = dest.queueIndex,
@@ -1197,7 +1152,6 @@ private fun Route(
             onPlaybackStarted = { played -> played?.let { onPlaybackStarted(dest.played(it)) } },
         )
         is Dest.Live -> PlayerRoute(
-            bvid = null,
             liveRoom = dest.roomId,
             liveTitle = dest.title,
             onBack = onPop,
@@ -1212,9 +1166,6 @@ private fun Route(
             val entries = lookup?.getOrNull().orEmpty()
             if (entries.isNotEmpty()) {
                 PlayerRoute(
-                    bvid = null,
-                    liveRoom = null,
-                    liveTitle = "",
                     localPlaylist = entries,
                     queueIndex = entries.indexOfFirst { it.bvid == dest.bvid && it.cid == dest.cid }.coerceAtLeast(0),
                     onBack = onPop,
