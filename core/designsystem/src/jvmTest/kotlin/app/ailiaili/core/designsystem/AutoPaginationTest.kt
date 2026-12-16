@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.getValue
@@ -22,13 +23,54 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToIndex
-import androidx.compose.ui.test.runComposeUiTest
+import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.unit.dp
+import app.ailiaili.core.model.VideoItem
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
 @OptIn(ExperimentalTestApi::class)
 class AutoPaginationTest {
+    @Test
+    fun gridKeysSurviveTitleChangesAndDisambiguateRepeatedParts() {
+        val first = VideoItem(bvid = "BV1", cid = 1, title = "Title")
+        val second = first.copy(cid = 2)
+        val keys = videoGridKeys(listOf(first, second, first))
+        assertEquals(3, keys.distinct().size)
+        assertEquals(listOf(keys[1], keys[0]), videoGridKeys(listOf(second, first.copy(title = "Updated"))))
+    }
+
+    @Test
+    fun videoGridRequestsOncePerThresholdCrossingAndPage() = runComposeUiTest {
+        val grid = LazyGridState()
+        var rows by mutableIntStateOf(12)
+        var requests = 0
+        setContent {
+            MaterialTheme {
+                VideoGrid(
+                    List(rows) { VideoItem(aid = it.toLong(), title = "Video $it") },
+                    {}, {}, Modifier.size(150.dp, 80.dp), onLoadMore = { requests++ }, state = grid,
+                    header = { Spacer(Modifier.height(24.dp)) },
+                )
+            }
+        }
+        fun scroll(index: Int) {
+            runOnIdle { grid.requestScrollToItem(index) }
+            waitForIdle()
+        }
+        scroll(8)
+        runOnIdle { assertEquals(0, requests) }
+        for (index in 9..12) scroll(index)
+        runOnIdle { assertEquals(1, requests) }
+        scroll(2)
+        scroll(12)
+        runOnIdle {
+            assertEquals(2, requests)
+            rows = 14
+        }
+        runOnIdle { assertEquals(3, requests) }
+    }
+
     @Test
     fun waitsForLazyListToReachEachNewPageFooter() = runComposeUiTest {
         var rows by mutableIntStateOf(8)

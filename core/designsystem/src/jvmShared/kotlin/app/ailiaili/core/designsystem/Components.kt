@@ -26,7 +26,6 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
@@ -43,6 +42,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -180,6 +180,33 @@ fun videoGridColumns(widthPx: Int, padding: PaddingValues, compact: Boolean): In
 }
 
 @Composable
+fun LoadMoreOnScroll(
+    itemCount: Int,
+    onLoadMore: (() -> Unit)?,
+    headerCount: Int = 0,
+    lastVisibleIndex: () -> Int?,
+) {
+    if (onLoadMore == null || itemCount == 0) return
+    val load by rememberUpdatedState(onLoadMore)
+    val last by rememberUpdatedState(lastVisibleIndex)
+    LaunchedEffect(itemCount, headerCount) {
+        val threshold = headerCount + (itemCount - 4).coerceAtLeast(0)
+        snapshotFlow { (last() ?: -1) >= threshold }
+            .collect { if (it) load() }
+    }
+}
+
+internal fun videoGridKeys(items: List<VideoItem>): List<String> {
+    val counts = HashMap<String, Int>()
+    return items.map { item ->
+        val id = "${item.stableKey}:${item.cid}"
+        val occurrence = counts[id] ?: 0
+        counts[id] = occurrence + 1
+        if (occurrence == 0) id else "$id:$occurrence"
+    }
+}
+
+@Composable
 fun VideoGrid(
     items: List<VideoItem>,
     onClick: (VideoItem) -> Unit,
@@ -197,16 +224,10 @@ fun VideoGrid(
     selectionOrder: Map<String, Int>? = null,
     extraMenuItems: (@Composable (VideoItem, () -> Unit) -> Unit)? = null,
 ) {
-    val loadLatest by rememberUpdatedState(onLoadMore)
-    if (onLoadMore != null) {
-        LaunchedEffect(state, items.size, header != null) {
-            snapshotFlow { state.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0 }
-                .collect { last ->
-                    val videoIndex = last - if (header == null) 0 else 1
-                    if (items.isNotEmpty() && videoIndex >= items.size - 4) loadLatest?.invoke()
-                }
-        }
+    LoadMoreOnScroll(items.size, onLoadMore, headerCount = if (header == null) 0 else 1) {
+        state.layoutInfo.visibleItemsInfo.lastOrNull()?.index
     }
+    val keys by remember(items) { derivedStateOf { videoGridKeys(items) } }
     val form = LocalWindowForm.current
     LazyVerticalGrid(
         columns = videoGridCells(compact),
@@ -217,16 +238,17 @@ fun VideoGrid(
         verticalArrangement = Arrangement.spacedBy(if (form.useRail && !compact) 22.dp else 16.dp),
     ) {
         if (header != null) {
-            item(key = "video-grid-header", span = { GridItemSpan(maxLineSpan) }) {
+            item(key = "video-grid-header", contentType = "header", span = { GridItemSpan(maxLineSpan) }) {
                 Box(Modifier.animateItem()) { header() }
             }
         }
-        items(items, key = { it.stableKey + it.title }) { item ->
+        items(items.size, key = { keys[it] }) { index ->
+            val item = items[index]
             VideoCard(item, onClick, onAuthor, Modifier.animateItem(), onDislike,
                 selection?.contains(item.stableKey), extraMenuItems, selectionOrder?.get(item.stableKey))
         }
         if (footer != null) {
-            item(span = { GridItemSpan(maxLineSpan) }) { footer() }
+            item(key = "video-grid-footer", contentType = "footer", span = { GridItemSpan(maxLineSpan) }) { footer() }
         }
     }
 }

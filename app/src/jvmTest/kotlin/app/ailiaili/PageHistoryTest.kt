@@ -8,6 +8,30 @@ import kotlin.test.assertTrue
 
 class PageHistoryTest {
     @Test
+    fun onlyRecentDetailStatesAreRetainedWithoutEvictingChannels() {
+        val recent = arrayListOf<String>()
+        val evicted = mutableListOf<String>()
+        fun visit(dest: Dest) = trackRecentSection(recent, dest, evicted::add)
+        repeat(100) {
+            visit(Dest.Search("query-$it"))
+            visit(Dest.Space(42))
+            visit(Dest.Home)
+            visit(Dest.Bangumi(10, "season"))
+        }
+        assertEquals(8, recent.size)
+        assertEquals((0..93).map { encodeDestination(Dest.Search("query-$it")) }, evicted)
+        assertEquals(8, recent.distinct().size)
+    }
+
+    @Test
+    fun restoredPlayerOnlyStackCanReturnHome() {
+        val shell = ShellViewModel(SavedStateHandle(mapOf("stack" to "play\tBV1")))
+        assertTrue(playerOnTop(shell.stack))
+        shell.pop()
+        assertEquals(listOf<Dest>(Dest.Home), shell.stack)
+    }
+
+    @Test
     fun messagesIsAChannelAndChatReturnsToInbox() {
         val shell = ShellViewModel(SavedStateHandle())
         shell.channel(Dest.Messages)
@@ -53,6 +77,15 @@ class PageHistoryTest {
         assertEquals(Dest.Dynamic, shell.current)
         assertFalse(playerOnTop(shell.stack))
         assertEquals(play, playerLayers(shell.stack).second)
+        shell.pop()
+        assertEquals(play, shell.current)
+        shell.pop()
+        assertEquals(Dest.Home, shell.current)
+        assertEquals(null, playerLayers(shell.stack).second)
+        assertTrue(shell.movePage(1))
+        assertEquals(play, shell.current)
+        assertTrue(shell.movePage(1))
+        assertEquals(Dest.Dynamic, shell.current)
     }
 
     @Test

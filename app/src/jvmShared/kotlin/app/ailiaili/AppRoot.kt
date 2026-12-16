@@ -102,7 +102,6 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -116,8 +115,6 @@ import androidx.compose.ui.zIndex
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
-import androidx.lifecycle.SavedStateHandle
-import androidx.lifecycle.ViewModel
 import app.ailiaili.core.data.AppGraph
 import app.ailiaili.core.data.exitApp
 import app.ailiaili.core.data.isDesktopHost
@@ -125,7 +122,6 @@ import app.ailiaili.core.designsystem.desktopShortcut
 import app.ailiaili.core.model.DesktopShortcut
 import app.ailiaili.core.model.DISCLAIMER_VERSION
 import app.ailiaili.feature.settings.StartupGuide
-import app.ailiaili.core.model.StartupPage
 import app.ailiaili.core.model.CacheEntry
 import app.ailiaili.core.model.MessageCounts
 import app.ailiaili.core.model.UrlHit
@@ -150,7 +146,6 @@ import app.ailiaili.feature.messages.ChatRoute
 import app.ailiaili.feature.messages.MessagesRoute
 import app.ailiaili.feature.mine.MineRoute
 import app.ailiaili.feature.player.NewDownloadDialog
-import app.ailiaili.feature.player.PlayedVideo
 import app.ailiaili.feature.player.PlayerHistoryButtons
 import app.ailiaili.feature.player.PlayerHistoryControls
 import app.ailiaili.feature.player.PlayerRoute
@@ -159,377 +154,6 @@ import app.ailiaili.feature.search.SearchRoute
 import app.ailiaili.feature.search.SeasonRoute
 import app.ailiaili.feature.settings.SettingsRoute
 import app.ailiaili.feature.space.SpaceRoute
-
-sealed interface Dest {
-    data object Home : Dest
-    data object Dynamic : Dest
-    data object Mine : Dest
-    data object Settings : Dest
-    data class Search(val keyword: String) : Dest
-    data class Bangumi(val seasonId: Long, val title: String) : Dest
-    data object Regions : Dest
-    data class RegionRank(val tid: Int, val name: String) : Dest
-    data class Space(val mid: Long) : Dest
-    data object History : Dest
-    data object Favorites : Dest
-    data object FollowedSeasons : Dest
-    data class Relations(val mid: Long, val followers: Boolean) : Dest
-    data class FavList(val id: Long, val title: String) : Dest
-    data object WatchLater : Dest
-    data object Messages : Dest
-    data class Chat(val talkerId: Long, val name: String) : Dest
-    data object Cache : Dest
-    data object Downloads : Dest
-    data object Login : Dest
-    data class Play(
-        val bvid: String,
-        val cid: Long = 0,
-        val aid: Long = 0,
-        val title: String = "",
-        val cover: String = "",
-        val author: String = "",
-        val ownerMid: Long = 0,
-        val durationSec: Int = 0,
-        val viewCount: Long = 0,
-        val likeCount: Long = 0,
-        val danmakuCount: Long = 0,
-        val coinCount: Long = 0,
-        val favoriteCount: Long = 0,
-        val ownerFace: String = "",
-        val pubdate: Long = 0,
-        /** 番剧集 id：>0 时取流走 PGC 链路。 */
-        val epId: Long = 0,
-        /** 列表「播放全部」带入的顺序连播队列；空 = 单视频。 */
-        val queue: List<app.ailiaili.core.model.QueueItem> = emptyList(),
-        val queueIndex: Int = 0,
-        val startAtMs: Long? = null,
-        val startPage: Int? = null,
-        val stopAfterQueue: Boolean = false,
-    ) : Dest
-    data class Live(val roomId: Long, val title: String) : Dest
-    data class Local(val bvid: String, val cid: Long? = null, val keys: List<String> = emptyList()) : Dest
-    data class DynamicPost(val id: String) : Dest
-    data class CommentDetail(val aid: Long, val rpid: Long) : Dest
-}
-
-internal fun Dest.Local.resolveLocal(entries: List<CacheEntry>): List<CacheEntry> {
-    if (keys.isEmpty()) return listOfNotNull(entries.firstOrNull { it.bvid == bvid && (cid == null || it.cid == cid) })
-    val available = entries.associateBy { it.key }
-    return keys.distinct().mapNotNull { available[it] }
-}
-
-private fun Dest.Play.played(played: PlayedVideo): Dest.Play {
-    val video = played.video
-    return Dest.Play(
-        bvid = video.bvid,
-        cid = video.cid,
-        aid = video.aid,
-        title = video.title,
-        cover = video.pic,
-        author = video.owner,
-        ownerMid = video.ownerMid,
-        durationSec = video.durationSec,
-        viewCount = video.viewCount,
-        likeCount = video.likeCount,
-        danmakuCount = video.danmakuCount,
-        coinCount = video.coinCount,
-        favoriteCount = video.favoriteCount,
-        ownerFace = video.ownerFace,
-        pubdate = video.pubdate,
-        epId = played.episodeId,
-        queue = queue,
-        queueIndex = played.queueIndex,
-        stopAfterQueue = stopAfterQueue,
-    )
-}
-
-enum class NavKind { Push, Pop, Tab }
-
-class ShellViewModel(private val saved: SavedStateHandle, startup: StartupPage = StartupPage.Home) : ViewModel() {
-    private val playbackHistory = PlaybackHistory()
-    private val pageHistory = if (isDesktopHost()) PageHistory() else null
-    var stack by mutableStateOf(saved.get<String>(KEY)?.let(::decodeStack) ?: listOf(when (startup) {
-        StartupPage.Home -> Dest.Home
-        StartupPage.Regions -> Dest.Regions
-        StartupPage.Dynamic -> Dest.Dynamic
-        StartupPage.Mine -> Dest.Mine
-    }))
-        private set
-    var kind by mutableStateOf(NavKind.Tab)
-        private set
-
-    val current: Dest get() = stack.last()
-
-    fun channel(dest: Dest) {
-        enterPage(stack.filter { it.isPlayerLayer() } + dest, NavKind.Tab)
-    }
-
-    fun push(dest: Dest) {
-        enterPage(stack + dest, NavKind.Push)
-    }
-
-    fun pop() {
-        if (stack.size <= 1) return
-        showPage(pageHistory?.close(stack) ?: stack.dropLast(1), NavKind.Pop)
-    }
-
-    internal fun movePage(direction: Int): Boolean {
-        val history = pageHistory ?: return false
-        val target = (if (direction < 0) history.back(stack) else history.forward(stack)) ?: return false
-        showPage(target, if (direction < 0) NavKind.Pop else NavKind.Push)
-        return true
-    }
-
-    private fun enterPage(target: List<Dest>, kind: NavKind) {
-        if (target == stack) return
-        pageHistory?.enter(stack)
-        showPage(target, kind)
-    }
-
-    private fun showPage(target: List<Dest>, kind: NavKind) {
-        this.kind = kind
-        stack = target
-        persist()
-    }
-
-    internal fun recordPlayback(route: Dest, played: Dest) {
-        if (stack.lastOrNull { it.isPlayerLayer() } === route) playbackHistory.record(route, played)
-    }
-
-    internal fun canMovePlayback(route: Dest, direction: Int): Boolean =
-        current === route && route.isPlayerLayer() && playbackHistory.canMove(route, direction)
-
-    internal fun movePlayback(route: Dest, direction: Int): Boolean {
-        if (!canMovePlayback(route, direction)) return false
-        val target = playbackHistory.move(route, direction) ?: return false
-        kind = NavKind.Tab
-        stack = stack.dropLastWhile { it.isPlayerLayer() } + target
-        persist()
-        return true
-    }
-
-    private fun persist() {
-        saved[KEY] = stack.joinToString("\n") { encode(it) }
-    }
-
-    private companion object {
-        const val KEY = "stack"
-    }
-}
-
-private fun encode(dest: Dest): String = when (dest) {
-    Dest.Home -> "home"
-    Dest.Dynamic -> "dynamic"
-    Dest.Mine -> "mine"
-    Dest.Settings -> "settings"
-    is Dest.Search -> "search\t${dest.keyword.oneLine()}"
-    is Dest.Bangumi -> "bangumi\t${dest.seasonId}\t${dest.title.oneLine()}"
-    Dest.Regions -> "regions"
-    is Dest.RegionRank -> "region\t${dest.tid}\t${dest.name.oneLine()}"
-    is Dest.Space -> "space\t${dest.mid}"
-    Dest.History -> "history"
-    Dest.Favorites -> "favorites"
-    Dest.FollowedSeasons -> "followedSeasons"
-    is Dest.Relations -> "relations\t${dest.mid}\t${dest.followers}"
-    is Dest.FavList -> "fav\t${dest.id}\t${dest.title.oneLine()}"
-    Dest.WatchLater -> "later"
-    Dest.Messages -> "messages"
-    is Dest.Chat -> "chat\t${dest.talkerId}\t${dest.name.oneLine()}"
-    Dest.Cache -> "cache"
-    Dest.Downloads -> "downloads"
-    Dest.Login -> "login"
-    is Dest.Play -> listOf(
-        "play4",
-        dest.bvid,
-        dest.cid.toString(),
-        dest.aid.toString(),
-        dest.durationSec.toString(),
-        dest.ownerMid.toString(),
-        dest.viewCount.toString(),
-        dest.likeCount.toString(),
-        dest.danmakuCount.toString(),
-        dest.coinCount.toString(),
-        dest.favoriteCount.toString(),
-        dest.pubdate.toString(),
-        dest.title.oneLine(),
-        dest.author.oneLine(),
-        dest.cover.oneLine(),
-        dest.ownerFace.oneLine(),
-        dest.epId.toString(),
-        encodeQueue(dest.queue),
-        dest.queueIndex.toString(),
-        dest.startAtMs?.toString().orEmpty(),
-        dest.startPage?.toString().orEmpty(),
-        dest.stopAfterQueue.toString(),
-    ).joinToString("\t")
-    is Dest.Live -> "live\t${dest.roomId}\t${dest.title.oneLine()}"
-    is Dest.Local -> "local\t${dest.bvid}\t${dest.cid ?: ""}\t${dest.keys.joinToString("|")}"
-    is Dest.DynamicPost -> "dynpost\t${dest.id}"
-    is Dest.CommentDetail -> "cdetail\t${dest.aid}\t${dest.rpid}"
-}
-
-private fun decodeStack(raw: String): List<Dest> {
-    val items = raw.lineSequence().map { decode(it) }.toList()
-    return items.ifEmpty { listOf(Dest.Home) }
-}
-
-private fun decode(line: String): Dest {
-    val parts = line.split('\t')
-    return when (parts.firstOrNull()) {
-        "dynamic" -> Dest.Dynamic
-        "mine" -> Dest.Mine
-        "settings" -> Dest.Settings
-        "search" -> Dest.Search(parts.getOrElse(1) { "" })
-        "bangumi" -> Dest.Bangumi(parts.getOrNull(1)?.toLongOrNull() ?: 0L, parts.getOrElse(2) { "" })
-        "regions" -> Dest.Regions
-        "region" -> Dest.RegionRank(parts.getOrNull(1)?.toIntOrNull() ?: 0, parts.getOrElse(2) { "分区" })
-        "space" -> Dest.Space(parts.getOrNull(1)?.toLongOrNull() ?: 0L)
-        "history" -> Dest.History
-        "favorites" -> Dest.Favorites
-        "followedSeasons" -> Dest.FollowedSeasons
-        "relations" -> Dest.Relations(parts.getOrNull(1)?.toLongOrNull() ?: 0L, parts.getOrNull(2) == "true")
-        "fav" -> Dest.FavList(parts.getOrNull(1)?.toLongOrNull() ?: 0L, parts.getOrElse(2) { "收藏" })
-        "later" -> Dest.WatchLater
-        "messages" -> Dest.Messages
-        "chat" -> Dest.Chat(parts.getOrNull(1)?.toLongOrNull() ?: 0L, parts.getOrElse(2) { "" })
-        "cache" -> Dest.Cache
-        "downloads" -> Dest.Downloads
-        "login" -> Dest.Login
-        "play" -> Dest.Play(
-            bvid = parts.getOrElse(1) { "" },
-            cid = parts.getOrNull(2)?.toLongOrNull() ?: 0L,
-            aid = parts.getOrNull(3)?.toLongOrNull() ?: 0L,
-            durationSec = parts.getOrNull(4)?.toIntOrNull() ?: 0,
-            ownerMid = parts.getOrNull(5)?.toLongOrNull() ?: 0L,
-            title = parts.getOrElse(6) { "" },
-            author = parts.getOrElse(7) { "" },
-            cover = parts.getOrElse(8) { "" },
-        )
-        "play2" -> Dest.Play(
-            bvid = parts.getOrElse(1) { "" },
-            cid = parts.getOrNull(2)?.toLongOrNull() ?: 0L,
-            aid = parts.getOrNull(3)?.toLongOrNull() ?: 0L,
-            durationSec = parts.getOrNull(4)?.toIntOrNull() ?: 0,
-            ownerMid = parts.getOrNull(5)?.toLongOrNull() ?: 0L,
-            viewCount = parts.getOrNull(6)?.toLongOrNull() ?: 0L,
-            likeCount = parts.getOrNull(7)?.toLongOrNull() ?: 0L,
-            danmakuCount = parts.getOrNull(8)?.toLongOrNull() ?: 0L,
-            coinCount = parts.getOrNull(9)?.toLongOrNull() ?: 0L,
-            favoriteCount = parts.getOrNull(10)?.toLongOrNull() ?: 0L,
-            pubdate = parts.getOrNull(11)?.toLongOrNull() ?: 0L,
-            title = parts.getOrElse(12) { "" },
-            author = parts.getOrElse(13) { "" },
-            cover = parts.getOrElse(14) { "" },
-            ownerFace = parts.getOrElse(15) { "" },
-        )
-        "play3", "play4" -> Dest.Play(
-            bvid = parts.getOrElse(1) { "" },
-            cid = parts.getOrNull(2)?.toLongOrNull() ?: 0L,
-            aid = parts.getOrNull(3)?.toLongOrNull() ?: 0L,
-            durationSec = parts.getOrNull(4)?.toIntOrNull() ?: 0,
-            ownerMid = parts.getOrNull(5)?.toLongOrNull() ?: 0L,
-            viewCount = parts.getOrNull(6)?.toLongOrNull() ?: 0L,
-            likeCount = parts.getOrNull(7)?.toLongOrNull() ?: 0L,
-            danmakuCount = parts.getOrNull(8)?.toLongOrNull() ?: 0L,
-            coinCount = parts.getOrNull(9)?.toLongOrNull() ?: 0L,
-            favoriteCount = parts.getOrNull(10)?.toLongOrNull() ?: 0L,
-            pubdate = parts.getOrNull(11)?.toLongOrNull() ?: 0L,
-            title = parts.getOrElse(12) { "" },
-            author = parts.getOrElse(13) { "" },
-            cover = parts.getOrElse(14) { "" },
-            ownerFace = parts.getOrElse(15) { "" },
-            epId = parts.getOrNull(16)?.toLongOrNull() ?: 0L,
-            queue = decodeQueue(parts.getOrElse(17) { "" }),
-            queueIndex = parts.getOrNull(18)?.toIntOrNull() ?: 0,
-            startAtMs = parts.getOrNull(19)?.toLongOrNull()?.takeIf { it > 0 || (it == 0L && parts[0] == "play4") },
-            startPage = parts.getOrNull(20)?.toIntOrNull()?.takeIf { it > 0 },
-            stopAfterQueue = parts.getOrNull(21).toBoolean(),
-        )
-        "live" -> Dest.Live(parts.getOrNull(1)?.toLongOrNull() ?: 0L, parts.getOrElse(2) { "直播" })
-        "local" -> Dest.Local(parts.getOrElse(1) { "" }, parts.getOrNull(2)?.toLongOrNull(),
-            parts.getOrNull(3).orEmpty().split('|').filter { it.isNotBlank() }.distinct())
-        "dynpost" -> Dest.DynamicPost(parts.getOrElse(1) { "" })
-        "cdetail" -> Dest.CommentDetail(
-            parts.getOrNull(1)?.toLongOrNull() ?: 0L,
-            parts.getOrNull(2)?.toLongOrNull() ?: 0L,
-        )
-        else -> Dest.Home
-    }
-}
-
-private fun String.oneLine(): String = replace('\n', ' ').replace('\t', ' ')
-
-// 队列序列化：条目间用竖线分隔，字段间用波浪号分隔（bvid~cid~epId~title）。
-// 只存定位与展示必需字段；标题里的分隔符先清洗。空队列编码为空串。
-private fun encodeQueue(queue: List<app.ailiaili.core.model.QueueItem>): String =
-    queue.joinToString("|") { item ->
-        listOf(
-            item.bvid,
-            item.cid.toString(),
-            item.epId.toString(),
-            item.title.replace('|', ' ').replace('~', ' ').oneLine(),
-            item.plannedStartMs?.toString().orEmpty(),
-        ).joinToString("~")
-    }
-
-private fun decodeQueue(raw: String): List<app.ailiaili.core.model.QueueItem> {
-    if (raw.isBlank()) return emptyList()
-    return raw.split('|').mapNotNull { entry ->
-        val f = entry.split('~')
-        val bv = f.getOrElse(0) { "" }
-        if (bv.isBlank()) return@mapNotNull null
-        app.ailiaili.core.model.QueueItem(
-            bvid = bv,
-            cid = f.getOrNull(1)?.toLongOrNull() ?: 0L,
-            epId = f.getOrNull(2)?.toLongOrNull() ?: 0L,
-            title = f.getOrElse(3) { "" },
-            plannedStartMs = f.getOrNull(4)?.toLongOrNull()?.takeIf { it >= 0 },
-        )
-    }
-}
-
-private fun Dest.isChannel(): Boolean = this in axisDests
-
-internal fun Dest.showsShellChrome(): Boolean = isChannel()
-
-internal val axisDests: List<Dest> = listOf(
-    Dest.Home,
-    Dest.Regions,
-    Dest.Dynamic,
-    Dest.Messages,
-    Dest.WatchLater,
-    Dest.History,
-    Dest.Cache,
-    Dest.Favorites,
-    Dest.Mine,
-    Dest.Settings,
-)
-
-internal fun axisSelection(base: Dest): Int = axisDests.indexOf(base).takeIf { it >= 0 } ?: axisDests.indexOf(Dest.Home)
-
-internal fun Dest.isPlayerLayer(): Boolean =
-    this is Dest.Play || this is Dest.Live || this is Dest.Local
-
-internal fun composeOverlayLayer(overlay: Dest?, held: Dest?): Boolean =
-    overlay != null || held != null
-
-/**
- * 播放层保活：只要栈内还有播放层就返回它（不只是栈顶），播放器组合不被销毁，
- * 从播放器点进 UP 空间/标签搜索/评论详情时播放继续。
- * base 取栈顶的非播放层（用户当前浏览的页面）；栈顶本身是播放层时取其下方。
- */
-internal fun playerLayers(stack: List<Dest>): Pair<Dest, Dest?> {
-    val top = stack.lastOrNull() ?: Dest.Home
-    val player = stack.lastOrNull { it.isPlayerLayer() } ?: return top to null
-    // 栈顶不是播放层（用户从播放器进了别的页面）：当前页就是栈顶，播放层保活在下层。
-    if (!top.isPlayerLayer()) return top to player
-    val playerIdx = stack.lastIndexOf(player)
-    val base = stack.take(playerIdx).lastOrNull { !it.isPlayerLayer() } ?: Dest.Home
-    return base to player
-}
-
-/** 播放层是否在栈顶：决定它可见可交互，还是保活隐藏在内容下层。 */
-internal fun playerOnTop(stack: List<Dest>): Boolean = stack.lastOrNull()?.isPlayerLayer() == true
 
 @Composable
 fun AppRoot(openDownloads: Boolean = false, onDownloadsOpened: () -> Unit = {}) {
@@ -610,7 +234,11 @@ private fun AppShell(openDownloads: Boolean, onDownloadsOpened: () -> Unit) {
     BackHandler(enabled = vm.stack.size > 1 && !playerVisible) { vm.pop() }
     BackHandler(enabled = stageVisible && !playerAlive && !guideOpen) { immersiveHome = false }
 
-    val sectionState = rememberSaveableStateHolder()
+    val sectionState = key(session.accountKey) { rememberSaveableStateHolder() }
+    val recentSections = rememberSaveable(session.accountKey) { arrayListOf<String>() }
+    LaunchedEffect(sectionState, base) {
+        trackRecentSection(recentSections, base, sectionState::removeState)
+    }
     val body: @Composable () -> Unit = {
         Box(Modifier.fillMaxSize().then(baseSemantics)) {
             AnimatedContent(
@@ -653,7 +281,7 @@ private fun AppShell(openDownloads: Boolean, onDownloadsOpened: () -> Unit) {
                 val blur = aliTransitionBlur(max = 3.dp)
                 Box(
                     Modifier.fillMaxSize()
-                        .then(if (blur > 0.5.dp) Modifier.blur(blur) else Modifier)
+                        .then(blur)
                         .background(MaterialTheme.colorScheme.background)
                         .then(if (dest != base) Modifier.clearAndSetSemantics {} else Modifier),
                 ) {
@@ -663,7 +291,9 @@ private fun AppShell(openDownloads: Boolean, onDownloadsOpened: () -> Unit) {
                             dest == Dest.FollowedSeasons ||
                             dest == Dest.Downloads
                         ) {
-                            sectionState.SaveableStateProvider(encode(dest), content)
+                            key(session.accountKey) {
+                                sectionState.SaveableStateProvider(encodeDestination(dest), content)
+                            }
                         } else content()
                     }
                 }

@@ -77,13 +77,8 @@ internal fun RegionFeed(
         previousCount = raw.size
         lastRevision = revision
     }
-    val loadNext by rememberUpdatedState(more)
-    if (automatic && listMode && shown.isNotEmpty()) {
-        LaunchedEffect(list, shown.size) {
-            snapshotFlow { list.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1 }.collect { last ->
-                if (last >= 0 && last >= shown.size - 4) loadNext()
-            }
-        }
+    LoadMoreOnScroll(shown.size, if (automatic && listMode) more else null) {
+        list.layoutInfo.visibleItemsInfo.lastOrNull()?.index
     }
     FilterAutoLoad(raw.isNotEmpty() && allowed.isEmpty(), automatic, loading, more)
     val footer: (@Composable () -> Unit)? = if (!refreshError && (canLoad || error != null || loading)) {
