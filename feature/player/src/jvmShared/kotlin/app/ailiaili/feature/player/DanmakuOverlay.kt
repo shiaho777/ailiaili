@@ -5,7 +5,6 @@ import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.withFrameNanos
@@ -45,10 +44,11 @@ internal fun DanmakuOverlay(
     live: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
+    if (comments.isEmpty()) return
     val measurer = rememberDanmakuTextMeasurer(128, danmakuPlatformStyle())
     val delayMs = if (live) 0 else settings.danmakuDelayMs
-    val runtime = remember(delayMs, measurer, settings.danmakuColorful, settings.danmakuPillBackground) {
-        DanmakuRuntime()
+    val runtime = remember(player, live, delayMs, measurer, settings.danmakuColorful, settings.danmakuPillBackground) {
+        DanmakuRuntime(live)
     }
     val cornerOffset by animateDpAsState(
         targetValue = if (avoidCorners) 50.dp else 0.dp,
@@ -60,11 +60,6 @@ internal fun DanmakuOverlay(
         animationSpec = aliSpring(AliSpring.Gentle),
         label = "danmaku-presence",
     )
-    SideEffect {
-        runtime.apply(settings)
-        val sec = runCatching { (player.currentPosition - delayMs) / 1000.0 }.getOrDefault(0.0)
-        runtime.offer(comments, sec)
-    }
     Box(
         modifier
             .fillMaxSize()
@@ -75,28 +70,23 @@ internal fun DanmakuOverlay(
                 translationY = cornerOffset.toPx().coerceIn(0f, (spare - 6.dp.toPx()).coerceAtLeast(0f))
             }
             .clearAndSetSemantics {}
-            .then(DanmakuElement(runtime, player, measurer, frozen, live, delayMs)),
+            .then(DanmakuElement(runtime, player, measurer, frozen, live, delayMs, comments, settings)),
     )
 }
 
 private class DanmakuElement(
-    private val runtime: DanmakuRuntime,
-    private val player: PlayerEngine,
-    private val measurer: DanmakuTextMeasurer,
-    private val frozen: Boolean,
-    private val live: Boolean,
-    private val delayMs: Int,
+    val runtime: DanmakuRuntime,
+    val player: PlayerEngine,
+    val measurer: DanmakuTextMeasurer,
+    val frozen: Boolean,
+    val live: Boolean,
+    val delayMs: Int,
+    val comments: List<Danmaku>,
+    val settings: AppSettings,
 ) : ModifierNodeElement<DanmakuNode>() {
-    override fun create() = DanmakuNode(runtime, player, measurer, frozen, live, delayMs)
+    override fun create() = DanmakuNode(this)
 
-    override fun update(node: DanmakuNode) {
-        node.runtime = runtime
-        node.rebindPlayer(player)
-        node.measurer = measurer
-        node.frozen = frozen
-        node.live = live
-        node.delayMs = delayMs
-    }
+    override fun update(node: DanmakuNode) = node.update(this)
 
     override fun equals(other: Any?): Boolean {
         if (other !is DanmakuElement) return false
@@ -105,7 +95,9 @@ private class DanmakuElement(
             measurer === other.measurer &&
             frozen == other.frozen &&
             live == other.live &&
-            delayMs == other.delayMs
+            delayMs == other.delayMs &&
+            comments === other.comments &&
+            settings === other.settings
     }
 
     override fun hashCode(): Int {
@@ -115,83 +107,84 @@ private class DanmakuElement(
         hash = 31 * hash + frozen.hashCode()
         hash = 31 * hash + live.hashCode()
         hash = 31 * hash + delayMs
-        return hash
+        hash = 31 * hash + System.identityHashCode(comments)
+        return 31 * hash + System.identityHashCode(settings)
     }
 }
 
-private class DanmakuNode(
-    var runtime: DanmakuRuntime,
-    var player: PlayerEngine,
-    var measurer: DanmakuTextMeasurer,
-    var frozen: Boolean,
-    var live: Boolean,
-    var delayMs: Int,
-) : Modifier.Node(), DrawModifierNode {
+private class DanmakuNode(private var input: DanmakuElement) : Modifier.Node(), DrawModifierNode {
+    private val player get() = input.player
+    private val runtime get() = input.runtime
     private var clock: Job? = null
-    @Volatile private var frameNanos = 0L
+    private var frameNanos = 0L
     private val playerEvents = object : PlaybackListener {
-        override fun onIsPlayingChanged(isPlaying: Boolean) {
-            invalidateDraw()
-        }
+        override fun onIsPlayingChanged(isPlaying: Boolean) = refreshClock()
+        override fun onEnded(ended: Boolean) = refreshClock()
+        override fun onError() = refreshClock()
+        override fun onFirstFrame() = refreshClock()
 
         override fun onPositionJump() {
-            // 无论暂停还是播放中，seek 后都立即把弹幕钟钉到新位置。
-            // 播放中不钉的话，墙钟会从旧位置继续外推，和视频缓存冲突。
-            pinNow()
+            if (!isAttached) return
+            runtime.pin(position())
             invalidateDraw()
         }
     }
 
     override fun onAttach() {
-        bindPlayer()
-        clock = coroutineScope.launch {
-            while (isActive) {
-                withFrameNanos { nanos ->
-                    frameNanos = nanos
-                    if (runtime.wantsFrames && player.isPlaying) invalidateDraw()
-                }
-            }
-        }
+        player.addListener(playerEvents)
+        syncInputs()
     }
 
     override fun onDetach() {
-        unbindPlayer()
+        player.removeListener(playerEvents)
+        stopClock()
+    }
+
+    fun update(next: DanmakuElement) {
+        val rebind = isAttached && player !== next.player
+        if (rebind) player.removeListener(playerEvents)
+        input = next
+        if (rebind) player.addListener(playerEvents)
+        if (isAttached) syncInputs()
+    }
+
+    private fun position() = runCatching { (player.currentPosition - input.delayMs) / 1000.0 }.getOrDefault(Double.NaN)
+
+    private fun syncInputs() {
+        runtime.apply(input.settings)
+        runtime.offer(input.comments, position())
+        refreshClock()
+    }
+
+    private fun refreshClock() {
+        if (!isAttached) return
+        if (input.frozen || !runtime.wantsFrames || !player.isPlaying) {
+            stopClock()
+        } else if (clock == null) {
+            clock = coroutineScope.launch {
+                while (isActive) {
+                    withFrameNanos { nanos ->
+                        frameNanos = nanos
+                        invalidateDraw()
+                    }
+                }
+            }
+        }
+        invalidateDraw()
+    }
+
+    private fun stopClock() {
         clock?.cancel()
         clock = null
-    }
-
-    fun rebindPlayer(next: PlayerEngine) {
-        if (player === next) return
-        unbindPlayer()
-        player = next
-        if (isAttached) bindPlayer()
-    }
-
-    private fun bindPlayer() {
-        runCatching { player.addListener(playerEvents) }
-    }
-
-    private fun unbindPlayer() {
-        runCatching { player.removeListener(playerEvents) }
-    }
-
-    private fun pinNow() {
-        val sec = runCatching { (player.currentPosition - delayMs) / 1000.0 }.getOrDefault(Double.NaN)
-        runtime.pin(sec)
+        frameNanos = 0L
     }
 
     override fun ContentDrawScope.draw() {
         drawContent()
-        val durationMs = runCatching { player.duration }.getOrDefault(0L)
-        val sample = if (!live && durationMs <= 0L) {
-            Double.NaN
-        } else {
-            runCatching { (player.currentPosition - delayMs) / 1000.0 }.getOrDefault(0.0)
-        }
-        // 缓冲中即使 VLC 还报 isPlaying=true，也不能让弹幕按墙钟继续跑。
-        val playing = runCatching { player.isPlaying }.getOrDefault(false) &&
-            !frozen &&
-            !runCatching { player.isBuffering }.getOrDefault(false)
+        val live = input.live
+        val measurer = input.measurer
+        val sample = if (!live && player.duration <= 0L) Double.NaN else position()
+        val playing = clock != null && !player.isBuffering
         val speed = runCatching { player.playbackSpeed }.getOrDefault(1f)
         val now = frameNanos.takeIf { it > 0L } ?: System.nanoTime()
         val videoSec = runtime.presentedSec(sample, playing, now, speed, live)

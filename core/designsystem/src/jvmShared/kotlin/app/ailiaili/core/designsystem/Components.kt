@@ -40,7 +40,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -61,8 +60,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.ViewModel
-import androidx.lifecycle.viewmodel.compose.viewModel
 import app.ailiaili.core.model.VideoItem
 import app.ailiaili.core.model.formatCount
 import app.ailiaili.core.model.formatRelativeTime
@@ -71,28 +68,6 @@ import coil3.compose.LocalPlatformContext
 import coil3.request.ImageRequest
 import coil3.request.crossfade
 import kotlinx.coroutines.delay
-
-@Composable
-inline fun <reified VM : ViewModel> appViewModel(
-    key: String? = null,
-    noinline create: () -> VM,
-): VM {
-    return viewModel(key = key) { create() }
-}
-
-/**
- * 账号相关数据（历史/收藏/稍后再看/私信）的视图模型：键里带账号标识。
- * 视图模型是 Activity 级缓存，换号后旧实例还活着——不带账号标识就会
- * 继续显示上一个账号的数据。账号变化 → 键变化 → 旧实例销毁、新实例重建。
- */
-@Composable
-inline fun <reified VM : ViewModel> accountViewModel(
-    key: String,
-    noinline create: () -> VM,
-): VM {
-    val uid = app.ailiaili.core.data.AppGraph.repo.session.collectAsState().value.accountKey.orEmpty()
-    return viewModel(key = "$key@$uid") { create() }
-}
 
 @Composable
 fun LoadBox(

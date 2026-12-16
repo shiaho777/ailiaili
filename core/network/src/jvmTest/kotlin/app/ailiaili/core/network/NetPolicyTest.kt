@@ -1,5 +1,7 @@
 package app.ailiaili.core.network
 
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.coroutineScope
@@ -14,6 +16,40 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class NetPolicyTest {
+    @Test
+    fun cancelledWaiterDoesNotLoadAgain() = runBlocking {
+        val cache = SingleFlight<String, String>()
+        val release = CompletableDeferred<Unit>()
+        val owner = async(start = CoroutineStart.UNDISPATCHED) {
+            cache.run("key") { release.await(); "loaded" }
+        }
+        var attempts = 0
+        val waiter = launch(start = CoroutineStart.UNDISPATCHED) {
+            cache.run("key") { attempts++; "loaded" }
+        }
+        waiter.cancel()
+        waiter.join()
+        release.complete(Unit)
+        owner.await()
+        assertEquals(0, attempts)
+    }
+
+    @Test
+    fun refreshChangesTheRequestGroupAndRejectsLateCacheWrites() = runBlocking {
+        val cache = ShortTtlCache<String, String>()
+        val original = cache.generation("key", false)
+        assertTrue(original === cache.generation("key", false))
+        cache.put("key", "cached", 1000, original)
+        val fresh = cache.generation("key", true)
+        assertNull(cache.get("key"))
+        cache.put("key", "new", 1000, fresh)
+        cache.put("key", "old", 1000, original)
+        assertEquals("new", cache.get("key"))
+        cache.clear()
+        cache.put("key", "late", 1000, fresh)
+        assertNull(cache.get("key"))
+    }
+
     @Test
     fun transientStatusOnly() {
         assertTrue(isTransientHttpStatus(500))

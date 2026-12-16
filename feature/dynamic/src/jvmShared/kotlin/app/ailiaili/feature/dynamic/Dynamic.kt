@@ -41,7 +41,7 @@ fun DynamicRoute(
 ) {
     val session by AppGraph.repo.session.collectAsState()
     key(session.accountKey) {
-        val vm = appViewModel(key = "dynamic-${session.accountKey}") { DynamicViewModel() }
+        val vm = accountViewModel(key = "dynamic") { DynamicViewModel() }
         DynamicScreen(vm, session.loggedIn, onVideo, onAuthor, onLogin, onPost, visible, onPlayAll)
     }
 }

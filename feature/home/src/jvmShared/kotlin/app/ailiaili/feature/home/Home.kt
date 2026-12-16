@@ -59,7 +59,7 @@ import app.ailiaili.core.designsystem.FilterAutoLoad
 import app.ailiaili.core.designsystem.LoadBox
 import app.ailiaili.core.designsystem.VideoGrid
 import app.ailiaili.core.designsystem.aliSpring
-import app.ailiaili.core.designsystem.appViewModel
+import app.ailiaili.core.designsystem.accountViewModel
 import app.ailiaili.core.designsystem.offerUndo
 import app.ailiaili.core.designsystem.rememberFilteredVideos
 import app.ailiaili.core.designsystem.shellBottomClearance
@@ -88,7 +88,7 @@ fun HomeRoute(
 ) {
     val session by AppGraph.repo.session.collectAsState()
     val account = session.dedeUserId.orEmpty()
-    val vm = appViewModel(key = "home@$account") { HomeViewModel() }
+    val vm = accountViewModel(key = "home") { HomeViewModel() }
     val gridStates = key(account) { rememberSaveableStateHolder() }
     if (active) app.ailiaili.core.designsystem.RegisterPageRefresh(vm::refresh)
     val scope = rememberCoroutineScope()

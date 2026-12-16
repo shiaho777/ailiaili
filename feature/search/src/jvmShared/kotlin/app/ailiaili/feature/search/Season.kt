@@ -57,7 +57,7 @@ import app.ailiaili.core.designsystem.LocalWheelSpeed
 import app.ailiaili.core.designsystem.QuickActions
 import app.ailiaili.core.designsystem.RegisterPageRefresh
 import app.ailiaili.core.designsystem.VideoListRow
-import app.ailiaili.core.designsystem.accountViewModel
+import app.ailiaili.core.designsystem.pageViewModel
 import app.ailiaili.core.designsystem.aliControlFeedback
 import app.ailiaili.core.designsystem.aliMaterial
 import app.ailiaili.core.designsystem.biliPressScale
@@ -163,7 +163,7 @@ fun SeasonRoute(
     onPlay: (BangumiEpisode, String, List<BangumiEpisode>, Long?) -> Unit,
     onLogin: () -> Unit = {},
     visible: Boolean = true,
-    vm: SeasonViewModel = accountViewModel(key = "season-$seasonId") { SeasonViewModel(seasonId) },
+    vm: SeasonViewModel = pageViewModel(key = "season-$seasonId") { SeasonViewModel(seasonId) },
 ) {
     RegisterPageRefresh(vm::reload)
     val detail = vm.detail
@@ -218,7 +218,7 @@ fun SeasonRoute(
                 val episodes = detail.episodes
                 val memory = AppGraph.playbackMemory
                 val revision = if (visible) memory.positionsRevision.collectAsState().value else -1L
-                val marks = remember(episodes, revision) { memory.episodePositions(episodes) }
+                val marks = remember(episodes, revision, session.accountKey) { memory.episodePositions(episodes, session.accountKey) }
                 val playback = remember(episodes, marks) { chooseSeasonPlayback(episodes, marks) }
                 var reversed by rememberSaveable(seasonId) { mutableStateOf(false) }
                 val ordered = remember(episodes, reversed) { if (reversed) episodes.asReversed() else episodes }

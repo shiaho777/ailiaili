@@ -73,7 +73,7 @@ internal fun SettingsPane.GeneralSettings(
             SettingsDivider()
             BiliSettingsRow("退出登录", anchor(SettingTarget.Logout), supporting = "只影响这台设备", onClick = { confirming = true })
         }
-        if (confirming) ConfirmSetting("退出当前账号？", "将清除这台设备上的登录信息。", "退出登录", { confirming = false }, logout)
+        if (confirming) ConfirmSetting("退出当前账号？", "将移除本机保存的当前账号，下次使用需要重新登录。其他账号不受影响。", "退出登录", { confirming = false }, logout)
     }
 }
 

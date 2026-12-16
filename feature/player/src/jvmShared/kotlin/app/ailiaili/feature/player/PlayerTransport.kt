@@ -96,6 +96,8 @@ import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.CompositionLocalProvider
@@ -587,9 +589,35 @@ internal fun PlayerControlLabel(
  * 进度时钟只重组这一行。播放页其余部分不跟着 currentPosition 刷新。
  */
 @OptIn(ExperimentalMaterial3Api::class)
+internal class TransportProgress {
+    var position by mutableLongStateOf(0L)
+    var duration by mutableLongStateOf(0L)
+    var buffered by mutableLongStateOf(-1L)
+    var dragging by mutableStateOf(false)
+    var drag by mutableFloatStateOf(0f)
+    val playhead: Long get() = if (dragging && duration > 0) (drag * duration).toLong() else position
+}
+
+@Composable
+internal fun rememberTransportProgress(engine: PlayerEngine, mediaKey: String, live: Boolean, playing: Boolean): TransportProgress {
+    val progress = remember(engine, mediaKey, live) { TransportProgress() }
+    LaunchedEffect(progress, playing) {
+        if (live) return@LaunchedEffect
+        while (isActive) {
+            if (!progress.dragging) {
+                runCatching { engine.currentPosition }.onSuccess { progress.position = it.coerceAtLeast(0L) }
+            }
+            runCatching { engine.duration }.onSuccess { progress.duration = it.coerceAtLeast(0L) }
+            progress.buffered = runCatching { engine.bufferedPositionMs }.getOrNull() ?: -1L
+            delay(if (playing) 200 else 500)
+        }
+    }
+    return progress
+}
+
 @Composable
 internal fun PlayerTransport(
-    engine: PlayerEngine,
+    progress: TransportProgress,
     live: Boolean,
     playing: Boolean,
     ended: Boolean,
@@ -618,55 +646,38 @@ internal fun PlayerTransport(
     abRange: Pair<Long, Long>? = null,
     modifier: Modifier = Modifier,
 ) {
-    var position by remember(engine) { mutableLongStateOf(0L) }
-    var duration by remember(engine) { mutableLongStateOf(0L) }
-    var drag by remember { mutableFloatStateOf(0f) }
-    var hover by remember { mutableFloatStateOf(-1f) }
-    val draggingState = remember { mutableStateOf(false) }
-    var dragging by draggingState
-    val playbackActive by rememberUpdatedState(playing)
-    var buffered by remember(engine) { mutableLongStateOf(-1L) }
+    val duration = progress.duration
+    var hover by remember(progress, compact) { mutableFloatStateOf(-1f) }
     val reportScrubbing by rememberUpdatedState(onScrubbing)
-    DisposableEffect(compact, mediaKey) {
-        hover = -1f
+    DisposableEffect(compact, progress) {
         onDispose {
-            if (draggingState.value) {
-                draggingState.value = false
+            if (progress.dragging) {
+                progress.dragging = false
                 reportScrubbing(false)
             }
         }
     }
-    LaunchedEffect(engine, mediaKey) {
-        while (isActive) {
-            val pos = runCatching { engine.currentPosition }.getOrNull()
-            val dur = runCatching { engine.duration }.getOrNull()
-            if (pos != null && !draggingState.value) position = pos.coerceAtLeast(0L)
-            if (dur != null) duration = dur.coerceAtLeast(0L)
-            buffered = runCatching { engine.bufferedPositionMs }.getOrNull() ?: -1L
-            delay(if (playbackActive || draggingState.value) 200 else 500)
-        }
-    }
-
     val submitSeek by rememberUpdatedState(onSeek)
     fun scrub(fraction: Float) {
-        if (!dragging) reportScrubbing(true)
+        if (!progress.dragging) reportScrubbing(true)
         hover = -1f
-        dragging = true
-        drag = fraction
+        progress.dragging = true
+        progress.drag = fraction.coerceIn(0f, 1f)
     }
     fun finishScrub() {
-        if (!dragging) return
+        if (!progress.dragging) return
         if (duration > 0) {
-            position = (drag * duration).toLong().coerceIn(0L, duration)
-            submitSeek(position)
+            progress.position = progress.playhead.coerceIn(0L, duration)
+            submitSeek(progress.position)
         }
-        dragging = false
+        progress.dragging = false
         reportScrubbing(false)
     }
-    val playhead = if (dragging && duration > 0) (drag * duration).toLong() else position
     val timeline: @Composable (Modifier) -> Unit = { lane ->
         Column(lane) {
-            if (returnOrigin != null && !dragging && duration > 0) {
+            val playhead = progress.playhead
+            val buffered = progress.buffered
+            if (returnOrigin != null && !progress.dragging && duration > 0) {
                 SeekReturnPin(returnOrigin, remember(returnOrigin) { MutableInteractionSource() }, onReturn)
             }
             if (duration > 0 && (notes.isNotEmpty() || chapters.isNotEmpty() || marks.isNotEmpty() || abRange != null)) {
@@ -689,12 +700,11 @@ internal fun PlayerTransport(
             )
         }
     }
-    Column(
-        modifier.fillMaxWidth().padding(horizontal = if (compact) 8.dp else 14.dp, vertical = 6.dp),
-    ) {
-        val preview = if (dragging) drag else hover
+    @Composable
+    fun Preview() {
+        val preview = if (progress.dragging) progress.drag else hover
         var lastPreview by remember(mediaKey) { mutableFloatStateOf(0f) }
-        LaunchedEffect(preview) { if (preview >= 0f) lastPreview = preview }
+        if (preview >= 0f) SideEffect { lastPreview = preview }
         val fraction = if (preview >= 0f) preview else lastPreview
         AnimatedVisibility(
             visible = !live && preview >= 0f && duration > 0,
@@ -716,6 +726,11 @@ internal fun PlayerTransport(
             val label = note?.text?.ifBlank { "我的笔记" } ?: chapter?.title
             SeekPreview(shot?.frameAt(seconds), formatClock(ms), label)
         }
+    }
+    Column(
+        modifier.fillMaxWidth().padding(horizontal = if (compact) 8.dp else 14.dp, vertical = 6.dp),
+    ) {
+        if (!live) Preview()
         val clockStyle = MaterialTheme.typography.labelMedium.copy(
             fontFeatureSettings = "tnum",
             shadow = if (!isDesktopHost()) Shadow(Color.Black, Offset(0f, 1f), 4f) else null,
@@ -723,7 +738,12 @@ internal fun PlayerTransport(
         @Composable
         fun TimeButton() {
             val source = remember { MutableInteractionSource() }
-            val hint = if (duration > 0) "还剩 ${formatClock(remainingTime(playhead, duration, speed))} · 跳转到时间" else "正在读取时长"
+            val elapsed by remember(progress) { derivedStateOf { progress.playhead / 1000 } }
+            val remaining by remember(progress, speed) {
+                derivedStateOf { remainingTime(progress.playhead, progress.duration, speed) / 1000 }
+            }
+            val playhead = elapsed * 1000
+            val hint = if (duration > 0) "还剩 ${formatClock(remaining * 1000)} · 跳转到时间" else "正在读取时长"
             PlayerControlHint(hint, DesktopShortcut.JumpToTime) {
                 Text(
                     if (compact) formatClock(playhead) else "${formatClock(playhead)} / ${formatClock(duration)}",
@@ -768,7 +788,7 @@ internal fun PlayerTransport(
                 Row(Modifier.horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
                     actions(actionWidth)
                     if (hasChapters) {
-                        PlayerChapterMenu(chapters, playhead, chaptersOpen, onChaptersOpen, onSeek)
+                        PlayerChapterMenu(chapters, progress, chaptersOpen, onChaptersOpen, onSeek)
                     }
                 }
             }
@@ -792,13 +812,17 @@ internal fun PlayerTransport(
 @Composable
 private fun PlayerChapterMenu(
     chapters: List<ViewChapter>,
-    position: Long,
+    progress: TransportProgress,
     expanded: Boolean,
     onExpanded: (Boolean) -> Unit,
     onSeek: (Long) -> Unit,
 ) {
-    val seconds = position / 1000
-    val current = chapters.lastOrNull { seconds >= it.fromSec && (it.toSec <= it.fromSec || seconds < it.toSec) }
+    val current by remember(chapters, progress, expanded) {
+        derivedStateOf {
+            val seconds = if (expanded) progress.playhead / 1000 else -1
+            chapters.lastOrNull { seconds >= it.fromSec && (it.toSec <= it.fromSec || seconds < it.toSec) }
+        }
+    }
     Box {
         AliStageIconButton(Icons.AutoMirrored.Filled.ViewList, "章节", { onExpanded(true) }, selected = expanded, overVideo = true)
         PlayerGlassMenu(expanded = expanded, onDismissRequest = { onExpanded(false) }, above = true) {
@@ -953,9 +977,28 @@ private fun SeekPreview(frame: ShotFrame?, clock: String, chapter: String?) {
     }
 }
 
+internal class ShotCache(private val limitBytes: Long = 16L * 1024 * 1024, private val maxSheets: Int = 4) {
+    private val sheets = LinkedHashMap<String, ImageBitmap>(8, 0.75f, true)
+    private val ImageBitmap.bytes: Long get() = width.toLong() * height * 4
+    private var used = 0L
+
+    operator fun get(url: String): ImageBitmap? = sheets[url]
+
+    operator fun set(url: String, image: ImageBitmap) {
+        sheets.remove(url)?.let { used -= it.bytes }
+        if (image.bytes > limitBytes) return
+        sheets[url] = image
+        used += image.bytes
+        while (used > limitBytes || sheets.size > maxSheets) {
+            val oldest = sheets.keys.first()
+            used -= sheets.remove(oldest)!!.bytes
+        }
+    }
+}
+
 @Composable
 private fun ShotStill(frame: ShotFrame) {
-    val cache = remember { HashMap<String, ImageBitmap>() }
+    val cache = remember { ShotCache() }
     var image by remember(frame.url) { mutableStateOf(cache[frame.url]) }
     LaunchedEffect(frame.url) {
         val cached = cache[frame.url]
@@ -992,14 +1035,16 @@ private fun ShotStill(frame: ShotFrame) {
 }
 
 private fun loadShot(url: String): ImageBitmap? = runCatching {
+    val maxBytes = 4 * 1024 * 1024
     val resp = AppGraph.http.get(
         url,
         mapOf(
             "Referer" to "https://www.bilibili.com/",
             "User-Agent" to USER_AGENT,
         ),
+        maxBytes = maxBytes + 1,
     )
-    if (!resp.isSuccessful) return null
+    if (!resp.isSuccessful || resp.body.size > maxBytes) return null
     decodeImageBytes(resp.body)
 }.getOrNull()
 

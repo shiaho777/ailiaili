@@ -62,7 +62,7 @@ import app.ailiaili.core.designsystem.AliStageIconButton
 import app.ailiaili.core.designsystem.AliStageTabs
 import app.ailiaili.core.designsystem.AliTabContent
 import app.ailiaili.core.designsystem.BiliEmptyState
-import app.ailiaili.core.designsystem.accountViewModel
+import app.ailiaili.core.designsystem.pageViewModel
 
 private class RelationsModel(mid: Long) : ViewModel() {
     private val repo = AppGraph.repo
@@ -81,7 +81,7 @@ fun RelationsRoute(
     mid: Long, followers: Boolean, onBack: () -> Unit, onSpace: (Long) -> Unit, onLogin: () -> Unit, visible: Boolean,
 ) {
     val session by AppGraph.repo.session.collectAsState()
-    val model = accountViewModel("relations-$mid") { RelationsModel(mid) }
+    val model = pageViewModel("relations-$mid") { RelationsModel(mid) }
     var fans by rememberSaveable(mid, followers) { mutableStateOf(followers) }
     val holder = rememberSaveableStateHolder()
     val page = if (fans) model.fans else model.following

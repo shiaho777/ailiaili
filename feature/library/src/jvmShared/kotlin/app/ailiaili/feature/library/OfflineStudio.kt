@@ -37,7 +37,7 @@ internal fun OfflineStudio(
     val selected = remember(plan, byKey, phases, revision) {
         plan.items.map { item ->
             val file = byKey[item.partKey]
-            PlanVideo(item, file?.entry, phases[item.partKey], file?.position ?: AppGraph.playbackMemory.read(item.bvid, item.cid))
+            PlanVideo(item, file?.entry, phases[item.partKey], file?.position ?: AppGraph.playbackMemory.read(item.bvid, item.cid, account))
         }
     }
     val sources = remember(videos, recent, later, phases, revision, allowed) {
@@ -48,7 +48,7 @@ internal fun OfflineStudio(
         }
         fun choices(items: List<VideoItem>) = items.distinctBy { it.partKey }.map { item ->
             val file = byKey[item.partKey]
-            PlanVideo(item, file?.entry, phases[item.partKey], file?.position ?: AppGraph.playbackMemory.read(item.bvid, item.cid))
+            PlanVideo(item, file?.entry, phases[item.partKey], file?.position ?: AppGraph.playbackMemory.read(item.bvid, item.cid, account))
         }
         listOf(choices(cached), choices(resumed), choices(later.orEmpty().filter {
             !it.isLive && it.bvid.isNotBlank() && allowed(it)

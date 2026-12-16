@@ -105,7 +105,9 @@ fun LoginRoute(onBack: () -> Unit, onSuccess: () -> Unit) {
                     message = "登录成功"
                     phase = LoginPhase.Success
                     // 归档到多账号列表（昵称/头像由我的页加载后补齐）。
-                    AppGraph.repo.rememberCurrentAccount()
+                    AppGraph.repo.rememberCurrentAccount().onFailure {
+                        app.ailiaili.core.designsystem.QuickActions.showToast("已登录，但未能保存到账号列表")
+                    }
                     delay(650)
                     onSuccess()
                     return@LaunchedEffect
@@ -117,7 +119,13 @@ fun LoginRoute(onBack: () -> Unit, onSuccess: () -> Unit) {
                     phase = LoginPhase.Expired
                     return@LaunchedEffect
                 }
-                QrStatus.Failed -> message = "登录状态查询失败"
+                QrStatus.Failed -> {
+                    bitmap = null
+                    message = "登录信息未保存，请检查存储空间后重新扫码"
+                    failed = true
+                    phase = LoginPhase.Failed
+                    return@LaunchedEffect
+                }
                 else -> Unit
             }
         }

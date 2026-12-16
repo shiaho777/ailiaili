@@ -2,6 +2,8 @@ package app.ailiaili.core.network
 
 import app.ailiaili.core.model.epochMs
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
@@ -63,7 +65,8 @@ class SingleFlight<K : Any, V> {
         }
         return try {
             deferred.await()
-        } catch (_: Throwable) {
+        } catch (_: Exception) {
+            currentCoroutineContext().ensureActive()
             // 首个调用者取消/失败：自己再试一次，不把别人的取消当成自己的失败。
             load()
         }
@@ -82,6 +85,17 @@ class ShortTtlCache<K : Any, V : Any>(
 
     private val lock = Mutex()
     private val entries = LinkedHashMap<K, Entry<V>>()
+    private val generations = LinkedHashMap<K, Any>()
+
+    internal suspend fun generation(key: K, fresh: Boolean): Any = lock.withLock {
+        if (fresh) {
+            entries.remove(key)
+            generations.remove(key)
+        }
+        val token = generations.getOrPut(key) { Any() }
+        if (generations.size > maxEntries) generations.remove(generations.keys.first())
+        token
+    }
 
     suspend fun get(key: K): V? = lock.withLock {
         val hit = entries[key] ?: return@withLock null
@@ -91,9 +105,10 @@ class ShortTtlCache<K : Any, V : Any>(
         }
     }
 
-    suspend fun put(key: K, value: V, ttlMs: Long) {
+    suspend fun put(key: K, value: V, ttlMs: Long, generation: Any? = null) {
         val now = clock()
         lock.withLock {
+            if (generation != null && generations[key] !== generation) return
             entries.keys.removeAll { k -> entries[k]?.let { now >= it.expireAt } ?: true }
             entries.remove(key)
             entries[key] = Entry(value, now + ttlMs)
@@ -105,6 +120,9 @@ class ShortTtlCache<K : Any, V : Any>(
     }
 
     suspend fun clear() {
-        lock.withLock { entries.clear() }
+        lock.withLock {
+            entries.clear()
+            generations.clear()
+        }
     }
 }

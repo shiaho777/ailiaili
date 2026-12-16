@@ -17,7 +17,7 @@ import kotlin.math.abs
  * 顶部/底部固定弹幕和滚动弹幕共用同一组行，行被占着就不再往上放。
  * 进度一次跳过 1.5 秒，清掉在途弹幕，从「还能看见的窗口」重新放，避免一帧补出整段。
  */
-internal class DanmakuRuntime {
+internal class DanmakuRuntime(private val live: Boolean = false) {
     val shots = ArrayList<Shot>(MAX_ON_SCREEN)
 
     private val config = Config()
@@ -46,7 +46,7 @@ internal class DanmakuRuntime {
     private var keywordRaw: String? = null
     private var keywordRules: KeywordRules? = null
 
-    val wantsFrames: Boolean get() = config.enabled || shots.isNotEmpty()
+    val wantsFrames: Boolean get() = config.enabled && (offered ?: raw).isNotEmpty()
     val pillBackground: Boolean get() = config.pill
 
     /**
@@ -71,7 +71,7 @@ internal class DanmakuRuntime {
             if (!shown.isNaN()) pinnedSec = shown
             return shown
         }
-        if (!pinned) {
+        if (!pinned || pinnedSec.isNaN()) {
             pinned = true
             if (pinnedSec.isNaN()) {
                 pinnedSec = when {
@@ -214,16 +214,20 @@ internal class DanmakuRuntime {
     private fun sync(incoming: List<Danmaku>, videoSec: Double) {
         val key = config.filterKey()
         if (incoming === raw && key == appliedKey) return
-        val appending = isAppend(raw, incoming)
+        val next = filterLibrary(incoming)
+        val continuation = when {
+            key != appliedKey -> null
+            isAppend(raw, incoming) -> cursor.coerceAtMost(next.size)
+            live -> rollingCursor(incoming, next)
+            else -> null
+        }
         raw = incoming
         appliedKey = key
-        val next = filterLibrary(incoming)
-        if (appending) {
-            filtered = next
-            if (cursor > filtered.size) cursor = filtered.size
+        filtered = next
+        if (continuation != null) {
+            cursor = continuation
             return
         }
-        filtered = next
         cursor = lowerBound(filtered, windowStart(videoSec))
         shots.clear()
         resetOccupancy()
@@ -242,6 +246,23 @@ internal class DanmakuRuntime {
             if (incoming[i].timeSec < tail) return false
         }
         return true
+    }
+
+    private fun rollingCursor(incoming: List<Danmaku>, next: List<Danmaku>): Int? {
+        if (raw.isEmpty() || incoming.isEmpty()) return null
+        val dropped = raw.indexOfFirst { it === incoming.first() }
+        if (dropped < 0) return if (incoming.first().timeSec >= raw.last().timeSec) 0 else null
+        val kept = raw.size - dropped
+        if (kept > incoming.size || (0 until kept).any { raw[dropped + it] !== incoming[it] }) return null
+        val pending = filtered.getOrNull(cursor)
+        val consumed = if (pending == null) raw.size else raw.indexOfFirst { it === pending }
+        val boundary = (consumed - dropped).coerceAtLeast(0)
+        if (next === incoming) return boundary
+        var index = 0
+        for (i in 0 until boundary) {
+            if (incoming[i] === next.getOrNull(index)) index++
+        }
+        return index
     }
 
     private fun filterLibrary(list: List<Danmaku>): List<Danmaku> {

@@ -69,9 +69,9 @@ fun HistoryRoute(
                             }
                         } else {
                             val videos = rememberFilteredVideos(vm.items)
-                            val entries = remember(videos, allowedNotes, local) {
+                            val entries = remember(videos, allowedNotes, local, owner) {
                                 historyEntries(videos, allowedNotes, local) {
-                                    AppGraph.playbackMemory.mark(it.bvid, it.cid)?.updatedAt ?: 0L
+                                    AppGraph.playbackMemory.mark(it.bvid, it.cid, owner)?.updatedAt ?: 0L
                                 }
                             }
                             HistoryBrowser(vm, entries, tab == 1, visible, tabs, manage, onVideo, onMoment, onAuthor,

@@ -109,7 +109,7 @@ import app.ailiaili.core.designsystem.MetricTone
 import app.ailiaili.core.designsystem.QuickActions
 import app.ailiaili.core.designsystem.RegisterPageRefresh
 import app.ailiaili.core.designsystem.VideoGrid
-import app.ailiaili.core.designsystem.accountViewModel
+import app.ailiaili.core.designsystem.pageViewModel
 import app.ailiaili.core.designsystem.aliControlFeedback
 import app.ailiaili.core.designsystem.aliMaterial
 import app.ailiaili.core.designsystem.aliSpring
@@ -138,7 +138,7 @@ fun SearchRoute(
     onAuthor: (VideoItem) -> Unit,
     onOpenLink: (UrlHit) -> Unit,
     onBangumi: (BangumiItem) -> Unit = {},
-    vm: SearchViewModel = accountViewModel(key = "search-$initial") { SearchViewModel(initial) },
+    vm: SearchViewModel = pageViewModel(key = "search-$initial") { SearchViewModel(initial) },
 ) {
     RegisterPageRefresh(vm::refresh)
     val history by AppGraph.searchHistory.items.collectAsState()

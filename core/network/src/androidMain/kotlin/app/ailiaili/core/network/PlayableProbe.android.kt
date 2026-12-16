@@ -8,7 +8,7 @@ import android.media.MediaFormat
  * 分辨率超出能力范围、或 HDR/杜比这类编码没有任何解码器声明支持时剔除。
  * 查询失败时不剔除（宁可让用户试，也不误杀能播的档位）。
  */
-internal actual fun unsupportedStreamQns(streams: List<StreamProbe>): Set<Int> {
+internal actual fun unsupportedStreams(streams: List<StreamProbe>): Set<StreamProbe> {
     if (streams.isEmpty()) return emptySet()
     val videoDecoders = runCatching {
         MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos
@@ -25,14 +25,14 @@ internal actual fun unsupportedStreamQns(streams: List<StreamProbe>): Set<Int> {
         else -> null
     }
 
-    val unsupported = mutableSetOf<Int>()
+    val unsupported = mutableSetOf<StreamProbe>()
     for (stream in streams) {
         val mime = mimeFor(stream.codecs) ?: continue
         val decoders = videoDecoders.filter { info ->
             info.supportedTypes.any { it.equals(mime, ignoreCase = true) }
         }
         if (decoders.isEmpty()) {
-            unsupported += stream.qn
+            unsupported += stream
             continue
         }
         if (stream.width <= 0 || stream.height <= 0) continue
@@ -41,7 +41,7 @@ internal actual fun unsupportedStreamQns(streams: List<StreamProbe>): Set<Int> {
                 info.getCapabilitiesForType(mime).videoCapabilities?.isSizeSupported(stream.width, stream.height) == true
             }.getOrDefault(false)
         }
-        if (!sizeOk) unsupported += stream.qn
+        if (!sizeOk) unsupported += stream
     }
     return unsupported
 }

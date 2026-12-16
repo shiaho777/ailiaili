@@ -139,6 +139,7 @@ class InboxViewModel(private val repo: BiliRepository = AppGraph.repo) : ViewMod
         if (active() && inbox.items.none { it.talkerId == contact.talkerId }) contacts[contact.talkerId] = contact
     }
 
+    internal val outbox = MessageOutbox(repo, viewModelScope)
     internal val drafts = mutableStateMapOf<Long, String>()
     internal fun updateDraft(id: Long, text: String) {
         if (text.isBlank()) drafts.remove(id) else {

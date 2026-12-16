@@ -15,36 +15,34 @@ object AppGraph {
 
     lateinit var repo: BiliRepository
         private set
+    val history by lazy { HistorySync(repo) }
     lateinit var settings: SettingsStore
         private set
-    lateinit var accounts: AccountStore
-        private set
-    lateinit var searchHistory: SearchHistory
-        private set
+    val searchHistory by lazy {
+        SearchHistory(AppFile(appStorageDir(), "search-history.json")).apply { load() }
+    }
     lateinit var playbackMemory: PlaybackMemory
         private set
     lateinit var cache: OfflineCache
         private set
     lateinit var downloads: DownloadQueue
         private set
-    lateinit var dynamicSeen: DynamicSeenStore
-        private set
-    lateinit var http: HttpEngine
-        private set
+    val dynamicSeen by lazy {
+        DynamicSeenStore(AppFile(appStorageDir(), "dynamic-seen.json")).apply { load() }
+    }
+    val http: HttpEngine get() = SharedHttp.default
 
+    @Synchronized
     fun init() {
         if (::repo.isInitialized) return
         val dir = appStorageDir()
         val sessionStore = SessionStore(AppFile(dir, "session.json")).apply { load() }
-        accounts = AccountStore(AppFile(dir, "accounts.json")).apply { load() }
+        val accounts = AccountStore(AppFile(dir, "accounts.json")).apply { load() }
         settings = SettingsStore(AppFile(dir, "settings.json")).apply { load() }
-        searchHistory = SearchHistory(AppFile(dir, "search-history.json")).apply { load() }
         playbackMemory = PlaybackMemory(AppFile(dir, "play-memory.json"), sessionStore.current.accountKey)
-        dynamicSeen = DynamicSeenStore(AppFile(dir, "dynamic-seen.json")).apply { load() }
         cache = OfflineCache(AppFile(dir, "vcache")).apply {
             setExtraRoot(settings.current.downloadDir)
         }
-        http = SharedHttp.default
         // 自定义 UA（高级设置）：空串回退默认浏览器 UA。
         app.ailiaili.core.model.userAgentProvider = {
             settings.current.customUserAgent.ifBlank { app.ailiaili.core.model.USER_AGENT }

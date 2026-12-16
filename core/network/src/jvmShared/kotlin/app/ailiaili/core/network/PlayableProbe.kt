@@ -8,11 +8,6 @@ internal data class StreamProbe(
     val height: Int,
 )
 
-/**
- * 返回当前设备解码不了的档位集合。
- * 桌面按固定清单（VLC 不支持杜比视界/HDR/8K）；
- * Android 按 MediaCodecList 的实际解码能力判断，不一刀切。
- */
-internal expect fun unsupportedStreamQns(streams: List<StreamProbe>): Set<Int>
+internal expect fun unsupportedStreams(streams: List<StreamProbe>): Set<StreamProbe>
 
 internal expect val usesLibVlc: Boolean

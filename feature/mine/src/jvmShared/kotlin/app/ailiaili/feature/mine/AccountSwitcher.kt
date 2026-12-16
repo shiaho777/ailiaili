@@ -37,7 +37,11 @@ internal fun AccountSwitcher(session: Session, savedAccounts: List<SavedAccount>
             confirmButton = {
                 TextButton(onClick = {
                     removingUid = null
-                    scope.launch { AppGraph.repo.removeAccount(account.uid) }
+                    scope.launch {
+                        AppGraph.repo.removeAccount(account.uid).onFailure {
+                            QuickActions.showToast("账号未移除，请检查存储空间后重试")
+                        }
+                    }
                 }) { Text("移除") }
             },
             dismissButton = { TextButton(onClick = { removingUid = null }) { Text("取消") } },
@@ -91,7 +95,7 @@ internal fun AccountSwitcher(session: Session, savedAccounts: List<SavedAccount>
                                         }
                                         .onFailure {
                                             app.ailiaili.core.designsystem.QuickActions.showToast(
-                                                it.message ?: "切换失败",
+                                                "切换失败，请检查账号和存储空间",
                                             )
                                         }
                                     switchingAccount = false

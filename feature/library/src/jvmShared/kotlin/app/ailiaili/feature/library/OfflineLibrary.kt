@@ -64,8 +64,8 @@ fun CacheRoute(
             .onFailure { error = "读取离线缓存失败，请重试" }
         loading = false
     }
-    val videos = remember(entries, revision) {
-        entries.map { OfflineVideo(it, if (it.cid > 0) AppGraph.playbackMemory.mark(it.bvid, it.cid) else null) }
+    val videos = remember(entries, revision, session.accountKey) {
+        entries.map { OfflineVideo(it, if (it.cid > 0) AppGraph.playbackMemory.mark(it.bvid, it.cid, session.accountKey) else null) }
     }
     val suggestions = recent.filter {
         it.accountKey == session.accountKey && it.episodeId == 0L && it.video.bvid.isNotBlank() && ContentFilter.allows(it.video)

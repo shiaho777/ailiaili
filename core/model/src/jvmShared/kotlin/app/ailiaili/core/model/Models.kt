@@ -478,6 +478,7 @@ data class AudioQuality(
     val label: String,
     val url: String,
     val bandwidth: Long = 0,
+    val codecs: String = "",
 )
 
 fun audioQnLabel(id: Int): String = when (id) {
@@ -505,7 +506,10 @@ data class PlayInfo(
     /** 选中流的编码串（avc1…/hev1…/av01…），离线合流按它选容器轨格式。 */
     val videoCodecs: String = "",
     val audioCodecs: String = "",
-)
+) {
+    fun withAudio(track: AudioQuality): PlayInfo =
+        copy(audioUrl = track.url, audioQn = track.id, audioCodecs = track.codecs)
+}
 
 /** 播放器 v2 的章节。type 2 才是进度条上的高能进度。 */
 data class ViewChapter(
@@ -737,6 +741,8 @@ data class MsgSession(
     val timeText: String,
     val sharedVideo: SharedVideo? = null,
 )
+
+const val MESSAGE_IMAGE_LIMIT = 10 * 1024 * 1024
 
 data class MsgItem(
     val senderUid: Long,

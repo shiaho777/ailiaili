@@ -150,7 +150,6 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.AnnotatedString
@@ -162,7 +161,7 @@ import app.ailiaili.core.data.AppGraph
 import app.ailiaili.core.data.CachedPlayback
 import app.ailiaili.core.data.readCachedPlayback
 import androidx.compose.runtime.produceState
-import app.ailiaili.core.data.HistorySync
+import app.ailiaili.core.model.Session
 import app.ailiaili.core.data.ResumePlayback
 import app.ailiaili.core.data.TimeNote
 import app.ailiaili.core.designsystem.TimeNoteEditor
@@ -192,9 +191,6 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.UnfoldLess
 import androidx.compose.material.icons.filled.UnfoldMore
 import androidx.compose.material.icons.automirrored.filled.Send
-import app.ailiaili.core.designsystem.BiliBadge
-import app.ailiaili.core.designsystem.BiliBadgeStyle
-import app.ailiaili.core.designsystem.BiliBadgeTone
 import app.ailiaili.core.designsystem.ContentFilter
 import app.ailiaili.core.designsystem.LocalWheelSpeed
 import app.ailiaili.core.designsystem.MetaRow
@@ -219,20 +215,15 @@ import app.ailiaili.core.model.CacheEntry
 import app.ailiaili.core.model.Comment
 import app.ailiaili.core.model.toggleReaction
 import app.ailiaili.core.model.Danmaku
-import app.ailiaili.core.model.PlayInfo
 import app.ailiaili.core.model.SponsorCategories
-import app.ailiaili.core.model.SponsorSegment
 import app.ailiaili.core.model.VideoDetail
 import app.ailiaili.core.model.VideoItem
 import app.ailiaili.core.model.VideoPage
-import app.ailiaili.core.model.VideoShot
 import app.ailiaili.core.model.videoMomentUrl
-import app.ailiaili.core.model.ViewChapter
 import app.ailiaili.core.model.epochMs
 import app.ailiaili.core.model.ioDispatcher
 import app.ailiaili.core.model.formatCount
 import app.ailiaili.core.model.qnLabel
-import app.ailiaili.core.model.LivePlayInfo
 import app.ailiaili.core.network.LiveDanmaku
 import app.ailiaili.core.model.LiveRoomInfo
 import app.ailiaili.core.player.PlaybackListener
@@ -258,10 +249,14 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
+import app.ailiaili.core.data.PipBounds
+import app.ailiaili.core.data.pipMode
+import app.ailiaili.core.data.updatePipPlayback
 import kotlin.math.roundToInt
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
@@ -297,26 +292,12 @@ internal fun PlayerChromeAutoHide(
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun PlayerRoute(
-    bvid: String?,
-    liveRoom: Long?,
-    liveTitle: String,
+    seed: VideoItem = VideoItem(),
+    liveRoom: Long? = null,
+    liveTitle: String = "",
     localPlaylist: List<CacheEntry> = emptyList(),
     onBack: () -> Unit,
     onSpace: (Long) -> Unit,
-    seedCid: Long = 0,
-    seedAid: Long = 0,
-    seedTitle: String = "",
-    seedCover: String = "",
-    seedAuthor: String = "",
-    seedOwnerMid: Long = 0,
-    seedDurationSec: Int = 0,
-    seedViewCount: Long = 0,
-    seedLikeCount: Long = 0,
-    seedDanmakuCount: Long = 0,
-    seedCoinCount: Long = 0,
-    seedFavoriteCount: Long = 0,
-    seedOwnerFace: String = "",
-    seedPubdate: Long = 0,
     /** 番剧集 id：>0 时取流优先走 PGC 链路，失败回退 UGC。 */
     seedEpId: Long = 0,
     /** 列表「播放全部」带入的顺序连播队列。 */
@@ -334,6 +315,10 @@ fun PlayerRoute(
     playbackHistory: PlayerHistoryControls? = null,
     onPlaybackStarted: (PlayedVideo?) -> Unit = {},
 ) {
+    val bvid = seed.bvid.takeIf { it.isNotBlank() }
+    val resolver = remember {
+        PlaybackResolver({ AppGraph.repo.video(it) }, { AppGraph.repo.pages(it) })
+    }
     val playQueue = remember {
         if (localPlaylist.isEmpty()) queue else localPlaylist.map {
             app.ailiaili.core.model.QueueItem(it.bvid, it.cid, it.title, it.cover, durationSec = (it.durationMs / 1000).toInt())
@@ -359,7 +344,9 @@ fun PlayerRoute(
     var page by remember { mutableStateOf<VideoPage?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     var toast by remember { mutableStateOf<String?>(null) }
-    var info by remember { mutableStateOf<PlayInfo?>(null) }
+    val streams = remember(scope) { PlaybackStreams(AppGraph.repo, scope) }
+    val info by streams.info
+    val livePlayInfo by streams.liveInfo
     var pendingPlaybackVisit by remember { mutableStateOf<PendingPlaybackVisit?>(null) }
     val downloadFeedback = remember(bvid) { SnackbarHostState() }
     val recordPlayback by rememberUpdatedState(onPlaybackStarted)
@@ -374,17 +361,15 @@ fun PlayerRoute(
     var startedBvid by remember { mutableStateOf<String?>(null) }
     var startedCid by remember { mutableLongStateOf(0L) }
     var startedTag by remember { mutableStateOf("") }
+    var startedSession by remember { mutableStateOf<Session?>(null) }
     var startedResume by remember { mutableStateOf<ResumePlayback?>(null) }
-    var livePlayInfo by remember { mutableStateOf<LivePlayInfo?>(null) }
-    var liveRoomInfo by remember { mutableStateOf<LiveRoomInfo?>(null) }
-    var liveChat by remember { mutableStateOf<List<LiveDanmaku>>(emptyList()) }
+    var liveRoomInfo by remember(liveRoom) { mutableStateOf<LiveRoomInfo?>(null) }
     var listening by remember { mutableStateOf(false) }
     var listenSwitching by remember { mutableStateOf(false) }
     var listenBuffering by remember { mutableStateOf(false) }
     var listenClock by remember { mutableStateOf("00:00") }
     var avatarPreview by remember { mutableStateOf<String?>(null) }
     var commentImagePreview by remember { mutableStateOf<Triple<List<String>, Int, String>?>(null) }
-    var danmaku by remember { mutableStateOf<List<Danmaku>>(emptyList()) }
     var related by remember { mutableStateOf<List<VideoItem>>(emptyList()) }
     var relatedRetry by remember { mutableIntStateOf(0) }
     var relatedLoading by remember { mutableStateOf(false) }
@@ -470,19 +455,20 @@ fun PlayerRoute(
     val skippedState = remember { mutableStateOf(setOf<Double>()) }
     var skippedStarts by skippedState
     var baseSpeed by remember { mutableFloatStateOf(settings.playbackSpeed.coerceIn(0.25f, 4f)) }
-    var rawSegments by remember { mutableStateOf<List<SponsorSegment>>(emptyList()) }
-    var chapters by remember { mutableStateOf<List<ViewChapter>>(emptyList()) }
+    val extras = rememberPlaybackExtras(
+        AppGraph.repo, detail?.bvid, page?.cid?.takeIf { it > 0 } ?: detail?.cid ?: 0L, settings.subtitleLan,
+    ) { toast = it }
+    val rawSegments = rememberSponsorSegments(AppGraph.repo, detail?.bvid, settings.sponsorBlock)
+    val chapters = extras.chapters
     var chaptersOpen by remember { mutableStateOf(false) }
-    var shot by remember { mutableStateOf<VideoShot?>(null) }
     var feedback by remember(startedTag) { mutableStateOf<PlaybackCue?>(null) }
     var feedbackTick by remember { mutableIntStateOf(0) }
     fun showFeedback(cue: PlaybackCue) {
         feedback = cue
         feedbackTick++
     }
-    var subtitleTracks by remember { mutableStateOf<List<app.ailiaili.core.model.SubtitleTrack>>(emptyList()) }
-    var subtitleCues by remember { mutableStateOf<List<app.ailiaili.core.model.SubtitleCue>>(emptyList()) }
-    var subtitleLan by remember { mutableStateOf("") }
+    val subtitleCues = extras.cues
+    val subtitleLan = extras.track(settings.subtitleLan)?.lan
     var subtitleOpen by remember { mutableStateOf(false) }
     var transcriptOpen by remember { mutableStateOf(false) }
     val cachedPlayback by key(local?.videoPath) {
@@ -490,7 +476,7 @@ fun PlayerRoute(
             if (local != null) value = withContext(ioDispatcher) { readCachedPlayback(local) }
         }
     }
-    val subtitleChoices = if (local == null) subtitleTracks else cachedPlayback.subtitles.map { it.track }
+    val subtitleChoices = if (local == null) extras.tracks else cachedPlayback.subtitles.map { it.track }
     val selectedCachedSubtitle = cachedPlayback.subtitles.firstOrNull { it.track.lan == settings.subtitleLan }
         ?: cachedPlayback.subtitles.firstOrNull { it.track.lan.startsWith("zh") }
         ?: cachedPlayback.subtitles.firstOrNull()
@@ -498,7 +484,7 @@ fun PlayerRoute(
     val personal = remember(laterSession.accountKey) { AppGraph.library(laterSession.accountKey) }
     var editingNote by remember(personal) { mutableStateOf<TimeNote?>(null) }
     val laterAid = detail?.aid ?: 0L
-    val ownerId = detail?.let { source -> source.ownerMid.takeIf { it > 0 } ?: seedOwnerMid.takeIf { source.bvid == bvid } } ?: 0L
+    val ownerId = detail?.let { source -> source.ownerMid.takeIf { it > 0 } ?: seed.ownerMid.takeIf { source.bvid == bvid } } ?: 0L
     var followed by remember(ownerId, personal) { mutableStateOf(false) }
     var followBusy by remember(ownerId, personal) { mutableStateOf(false) }
     var fans by remember(ownerId) { mutableStateOf<Long?>(null) }
@@ -655,7 +641,6 @@ fun PlayerRoute(
     var dmColor by remember { mutableIntStateOf(0xFFFFFF) }
     var dmSending by remember { mutableStateOf(false) }
     // 本地发送成功的弹幕单独维护：分段轮询重建列表时并回去，不被网络数据冲掉。
-    var localDanmaku by remember { mutableStateOf<List<Danmaku>>(emptyList()) }
     // 直播间发言：草稿、在途标记、本人昵称（回显用，懒取一次）。
     var liveMsgDraft by remember { mutableStateOf("") }
     var liveMsgSending by remember { mutableStateOf(false) }
@@ -683,7 +668,8 @@ fun PlayerRoute(
     }
     var cacheOpen by remember { mutableStateOf(false) }
     var attempt by remember { mutableIntStateOf(0) }
-    var liveRetries by remember { mutableIntStateOf(0) }
+    val liveRecovery = remember(liveRoom) { LiveRecovery() }
+    var liveQuality by remember(liveRoom) { mutableIntStateOf(0) }
     var refetchRetries by remember { mutableIntStateOf(0) }
     var refetchRequest by remember { mutableStateOf<PlaybackRefetch?>(null) }
     // 当前媒体的番剧集号（PGC 取流用）；换片时随 start 更新。
@@ -733,20 +719,18 @@ fun PlayerRoute(
     LaunchedEffect(miniPlayer, expandedStage, fullscreen) {
         if (!miniPlayer) runCatching { focus.requestFocus() }
     }
-    val reportAid = rememberUpdatedState(detail?.aid ?: seedAid)
-    val reportCid = rememberUpdatedState(page?.cid ?: detail?.cid ?: seedCid)
+    val reportAid = rememberUpdatedState(detail?.aid ?: seed.aid)
+    val reportCid = rememberUpdatedState(page?.cid ?: detail?.cid ?: seed.cid)
     val reportBvid = rememberUpdatedState(detail?.bvid ?: bvid)
     fun fireHistory(now: Boolean) {
         if (engine.isSeekPending) return
         val aid = reportAid.value
         val cid = reportCid.value
         val id = reportBvid.value
-        if (cid != startedCid || id != startedBvid || engine.mediaTag != startedTag) return
+        val sender = startedSession ?: return
+        if (cid != startedCid || id == null || id != startedBvid || engine.mediaTag != startedTag) return
         val sec = runCatching { engine.currentPosition / 1000 }.getOrDefault(0L)
-        scope.launch(ioDispatcher) {
-            if (now) HistorySync.reportNow(aid, cid, sec, id)
-            else HistorySync.report(aid, cid, sec, id)
-        }
+        AppGraph.history.report(sender, aid, cid, id, sec, now)
     }
     fun rememberProgress(position: Long, finished: Boolean = false) {
         val id = startedBvid ?: return
@@ -760,7 +744,7 @@ fun PlayerRoute(
             )
         }
         val savedPosition = if (finished && recent != null) maxOf(position, recent.durationMs) else position
-        AppGraph.playbackMemory.write(id, cid, savedPosition, recent)
+        AppGraph.playbackMemory.write(id, cid, savedPosition, recent, startedSession?.accountKey)
     }
     fun currentVideo(aid: Long, account: String?) =
         detail?.aid == aid && AppGraph.repo.session.value.accountKey == account
@@ -892,13 +876,17 @@ fun PlayerRoute(
                         if (retry && !engine.isPlaying) onError()
                         return@launch
                     }
-                    if (liveRoom != null && liveRetries < 3) {
-                        liveRetries += 1
-                        toast = "直播断流，正在重连（$liveRetries/3）"
-                        attempt += 1
+                    if (liveRoom != null) {
+                        val count = liveRecovery.retry()
+                        if (count == null) {
+                            error = "直播连续重连失败，请手动重试"
+                        } else {
+                            toast = "直播断流，正在重连（$count/${LiveRecovery.Limit}）"
+                            attempt += 1
+                        }
                         return@launch
                     }
-                    if (liveRoom == null && local == null && !id.isNullOrBlank() && cidNow > 0 && refetchRetries < 2) {
+                    if (local == null && !id.isNullOrBlank() && cidNow > 0 && refetchRetries < 2) {
                         refetchRetries += 1
                         toast = "播放链接可能已过期，正在重新取流（$refetchRetries/2）"
                         refetchRequest = PlaybackRefetch(id, cidNow, pos, forceDash = desktop && info?.audioUrl != null)
@@ -957,8 +945,13 @@ fun PlayerRoute(
                 }
             }
 
+            override fun onFirstFrame() {
+                if (liveRoom != null) liveRecovery.firstFrame()
+            }
+
             override fun onIsPlayingChanged(isPlaying: Boolean) {
                 playing = isPlaying
+                if (liveRoom != null && !isPlaying) liveRecovery.observe(false, 0L)
                 if (isPlaying) {
                     ended = false
                     nextPlayback = null
@@ -984,12 +977,16 @@ fun PlayerRoute(
         onDispose { setFullscreen(false) }
     }
 
-    // 画中画：登记「正在播放」查询，Home 键由 Activity 自动进小窗；
-    // 小窗期间返回键不弹页（引擎保持存活），退出小窗回到全屏播放页。
-    val pipOk = app.ailiaili.core.data.pipSupported()
-    DisposableEffect(engine, pipOk) {
-        if (pipOk) app.ailiaili.core.data.registerPipPlayback { engine.isPlaying }
-        onDispose { if (pipOk) app.ailiaili.core.data.registerPipPlayback(null) }
+    val inPip by pipMode.collectAsState()
+    val pipOk = remember { app.ailiaili.core.data.pipSupported() }
+    var pipBounds by remember(engine) { mutableStateOf<PipBounds?>(null) }
+    if (pipOk) {
+        LaunchedEffect(playing, listening, pipBounds, inPip) {
+            if (!inPip) updatePipPlayback(playing && !listening, pipBounds)
+        }
+        DisposableEffect(engine) {
+            onDispose { updatePipPlayback(false, null) }
+        }
     }
 
     fun closeSidebarView(): Boolean {
@@ -1065,6 +1062,12 @@ fun PlayerRoute(
         editingNote = TimeNote(current.copy(positionMs = position), line.take(500))
     }
 
+    val overlay = rememberPlaybackDanmaku(
+        engine, detail?.bvid, playingCid(), liveRoom, attempt,
+        settings.danmakuEnabled && local == null,
+        page?.durationSec?.takeIf { it > 0 } ?: detail?.durationSec ?: 0,
+    )
+
     fun sendDanmakuNow() {
         if (dmSending) return
         val text = dmDraft.trim()
@@ -1073,7 +1076,7 @@ fun PlayerRoute(
             toast = "请先登录后再发弹幕"
             return
         }
-        val aid = detail?.aid ?: seedAid
+        val aid = detail?.aid ?: seed.aid
         val cid = playingCid()
         if (aid <= 0 || cid <= 0) {
             toast = "视频信息还没就绪，稍后再发"
@@ -1089,13 +1092,7 @@ fun PlayerRoute(
                     if (cid != playingCid()) return@onSuccess
                     dmDraft = ""
                     if (dmBarOpen) closeComposer()
-                    // 本地回显：时间取当前播放位置；若早于列表末尾则贴到末尾，
-                    // 保证 Runtime 走追加路径不清屏（暂停时发送也能立刻看到）。
-                    val sec = posMs / 1000.0
-                    val tail = danmaku.lastOrNull()?.timeSec ?: 0.0
-                    val echo = Danmaku(maxOf(sec, tail), text, mode, color)
-                    localDanmaku = localDanmaku + echo
-                    danmaku = (danmaku + echo).sortedBy { it.timeSec }
+                    overlay.echo(Danmaku(posMs / 1000.0, text, mode, color))
                     haptic.performHapticFeedback(HapticFeedbackType.Confirm)
                     toast = "弹幕已发送"
                 }
@@ -1121,23 +1118,15 @@ fun PlayerRoute(
             AppGraph.repo.sendLiveMsg(room, text)
                 .onSuccess {
                     liveMsgDraft = ""
-                    // 本地回显：WS 也会推回自己这条，按 uid+文本去重由列表上限自然收敛。
                     val uid = AppGraph.repo.session.value.dedeUserId?.toLongOrNull() ?: 0L
                     val echo = LiveDanmaku(text = text, user = myLiveName.ifBlank { "我" }, uid = uid)
-                    liveChat = (liveChat + echo).takeLast(120)
-                    val sec = runCatching { engine.currentPosition / 1000.0 }.getOrDefault(0.0)
-                    danmaku = (danmaku + Danmaku(sec, text, 1, 0xFFFFFF)).takeLast(400)
+                    overlay.echoLive(echo, engine.currentPosition / 1000.0)
                     haptic.performHapticFeedback(HapticFeedbackType.Confirm)
                 }
                 .onFailure { toast = it.message ?: "发言失败" }
             liveMsgSending = false
         }
     }
-
-    var qualityMedia by remember { mutableStateOf<Triple<String, Long, Long>?>(null) }
-    var fetchedQualityCatalog by remember { mutableStateOf(false) }
-    var catalogQualities by remember { mutableStateOf<List<app.ailiaili.core.model.Quality>>(emptyList()) }
-    var loadMedia by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
 
     fun start(
         targetBvid: String,
@@ -1148,21 +1137,16 @@ fun PlayerRoute(
         epId: Long = currentEpId,
         requestAudioOnly: Boolean = listening,
         changingQuality: Boolean = false,
+        requestedQuality: Int = AppGraph.repo.settings.value.defaultQn,
     ) {
         // 换片复位重取流额度；同片重取流（seek>0 的错误恢复）保留计数防死循环。
+        val playbackSession = if (targetBvid == startedBvid && cid == startedCid) startedSession ?: laterSession else laterSession
+        val owner = playbackSession.accountKey
         if (targetBvid != startedBvid || cid != startedCid) refetchRetries = 0
         jumpOrigin = null
         seekReturn = null
         singleStreamSeek = null
         currentEpId = epId
-        val mediaKey = Triple(targetBvid, cid, epId)
-        if (qualityMedia != mediaKey) {
-            qualityMedia = mediaKey
-            catalogQualities = emptyList()
-            fetchedQualityCatalog = false
-        }
-        val requestedQuality = AppGraph.repo.settings.value.defaultQn
-        loadMedia?.cancel()
         nextPlayback = null
         ended = false
         skippedStarts = emptySet()
@@ -1171,147 +1155,80 @@ fun PlayerRoute(
             abA = -1L
             abB = -1L
         }
-        danmaku = emptyList()
-        rawSegments = emptyList()
-        chapters = emptyList()
         chaptersOpen = false
-        shot = null
         transcriptOpen = false
-        subtitleTracks = emptyList()
-        subtitleCues = emptyList()
-        scope.launch {
-            AppGraph.repo.subtitles(targetBvid, cid).onSuccess { got ->
-                if (playingCid() != cid) return@onSuccess
-                subtitleTracks = got
-                if (got.isNotEmpty()) {
-                    val preferred = settings.subtitleLan
-                    val pick = got.firstOrNull { it.lan == preferred }
-                        ?: got.firstOrNull { it.lan.startsWith("zh") }
-                        ?: got.first()
-                    subtitleLan = pick.lan
-                    AppGraph.repo.subtitleCues(pick.url).onSuccess { cues ->
-                        if (playingCid() == cid && subtitleLan == pick.lan) subtitleCues = cues
-                    }
-                }
-            }
-        }
-        loadMedia = scope.launch {
-            error = null
-            // 番剧集优先 PGC 取流（大会员/付费内容只有这条链路给源）；
-            // 失败回退 UGC bvid——限免集两边都能播，回退保证不因 PGC 风控断播。
-            val play = if (epId > 0) {
-                AppGraph.repo.pgcPlay(epId, detail?.aid ?: seedAid, cid, requestedQuality)
-                    .recoverCatching { AppGraph.repo.play(targetBvid, cid, forceDash).getOrThrow() }
-            } else {
-                AppGraph.repo.play(targetBvid, cid, forceDash)
-            }
-            if (!kotlinx.coroutines.currentCoroutineContext().isActive) return@launch
-            play.onSuccess { got ->
-                catalogQualities = mergeQualityCatalog(catalogQualities, got.qualities)
-                info = got.copy(qualities = catalogQualities)
-                if (got.audioUrl.isNullOrBlank() && epId <= 0 && !forceDash && !fetchedQualityCatalog) {
-                    fetchedQualityCatalog = true
-                    scope.launch {
-                        val catalog = kotlinx.coroutines.withTimeoutOrNull(3_000) {
-                            AppGraph.repo.playAt(targetBvid, cid, requestedQuality, forceDash = true).getOrNull()
-                        }
-                        if (qualityMedia == mediaKey && catalog?.audioUrl != null) {
-                            catalogQualities = mergeQualityCatalog(catalogQualities, catalog.qualities)
-                            info = info?.copy(qualities = catalogQualities)
-                        }
-                    }
-                }
-                val audioOnly = requestAudioOnly && !got.audioUrl.isNullOrBlank()
-                if (requestAudioOnly && !audioOnly) {
-                    toast = "这条视频没有可用的音轨"
-                }
-                val durationMs = (durationSec * 1000L).takeIf { it > 0 } ?: got.durationMs
-                val remembered = if (seek == null) AppGraph.playbackMemory.read(targetBvid, cid) else 0L
-                val resume = playbackResumePosition(remembered, durationMs)
-                val startAt = if (changingQuality) playbackSeekTarget(engine.currentPosition, durationMs)
-                    else seek?.let { playbackSeekTarget(it, durationMs) } ?: resume
-                if (resume > 0 && seek == null) {
-                    showResume(resume)
-                }
-                val kind = if (got.audioUrl.isNullOrBlank()) {
-                    BufferMediaKind.VodSingle
-                } else {
-                    BufferMediaKind.VodDash
-                }
-                val mediaUrl = if (audioOnly) got.audioUrl.orEmpty() else got.videoUrl
-                engine.networkCachingMs = BufferPolicy.resolve(
-                    kind = kind,
-                    shortVideo = durationMs in 1..180_000,
-                    userMs = settings.networkCachingMs,
-                    auto = settings.bufferAuto,
-                    measuredBytesPerSecond = CdnPicker.lastMeasuredBytesPerSecond,
-                    stallBoostMs = CdnPicker.stallBoostMs(mediaUrl),
-                )
-                engine.setMediaInfo(detail?.title.orEmpty(), detail?.owner.orEmpty())
-                app.ailiaili.core.data.Diagnostics.lastPlayInfo =
-                    "$targetBvid cid=$cid 请求画质=${settings.defaultQn} 实际=${got.actualQn} " +
-                        "编码=${got.videoCodecs.ifBlank { "?" }} 音质=${got.audioQn} " +
-                        "起播=${startAt}ms 听视频=$audioOnly"
-                val keepPaused = changingQuality && !engine.isPlaying && !engine.isBuffering
-                val started = runCatching {
-                    engine.play(got, startAt, audioOnly = audioOnly)
-                    if (keepPaused) engine.pause()
-                }
-                ensureActive()
-                started
-                    .onSuccess {
-                        listening = audioOnly
-                        if (targetBvid != startedBvid || cid != startedCid) AppGraph.playbackMemory.begin(targetBvid, cid)
-                        startedBvid = targetBvid
-                        visitedVideos = visitedVideos + targetBvid
-                        startedCid = cid
-                        startedTag = engine.mediaTag
-                        detail?.takeIf { it.bvid == targetBvid }?.let { video ->
-                            pendingPlaybackVisit = PendingPlaybackVisit(
-                                startedTag,
-                                PlayedVideo(video.copy(cid = cid, durationSec = durationSec), epId, curQueueIndex),
-                            )
-                        }
-                        startedResume = detail?.takeIf { it.bvid == targetBvid && it.title.isNotBlank() }?.let { video ->
-                            ResumePlayback(
-                                video = VideoItem(
-                                    bvid = targetBvid, cid = cid, title = video.title, cover = video.pic,
-                                    author = video.owner, ownerMid = video.ownerMid,
-                                ),
-                                partLabel = video.pages.firstOrNull { it.cid == cid && video.pages.size > 1 }?.part.orEmpty(),
-                                episodeId = epId,
-                                accountKey = laterSession.accountKey,
-                                positionMs = 0,
-                                durationMs = durationMs,
-                            )
-                        }
-                        recordStartedPlayback()
-                        listenSwitching = false
-                    }
-                    .onFailure {
-                        error = it.message ?: "播放失败"
-                        listenSwitching = false
-                    }
-            }.onFailure {
-                error = it.message
+        error = null
+        streams.play(
+            StreamTarget(targetBvid, cid, epId), detail?.aid ?: seed.aid, requestedQuality, forceDash,
+            onFailure = {
+                val message = it.message ?: "播放失败"
+                if (changingQuality && info != null && engine.mediaTag == startedTag) toast = message else error = message
                 listenSwitching = false
+            },
+        ) { got ->
+            val audioOnly = requestAudioOnly && !got.audioUrl.isNullOrBlank()
+            if (requestAudioOnly && !audioOnly) {
+                toast = "这条视频没有可用的音轨"
             }
-        }
-        scope.launch {
-            if (!settings.sponsorBlock) return@launch
-            AppGraph.repo.sponsor(targetBvid).onSuccess { got ->
-                if (detail?.bvid == targetBvid) rawSegments = got
+            val durationMs = (durationSec * 1000L).takeIf { it > 0 } ?: got.durationMs
+            val remembered = if (seek == null) AppGraph.playbackMemory.read(targetBvid, cid, owner) else 0L
+            val resume = playbackResumePosition(remembered, durationMs)
+            val startAt = if (changingQuality) playbackSeekTarget(engine.currentPosition, durationMs)
+                else seek?.let { playbackSeekTarget(it, durationMs) } ?: resume
+            if (resume > 0 && seek == null) {
+                showResume(resume)
             }
-        }
-        scope.launch {
-            AppGraph.repo.chapters(targetBvid, cid).onSuccess { got ->
-                if (playingCid() == cid) chapters = got
+            val kind = if (got.audioUrl.isNullOrBlank()) {
+                BufferMediaKind.VodSingle
+            } else {
+                BufferMediaKind.VodDash
             }
-        }
-        scope.launch {
-            AppGraph.repo.videoShot(targetBvid, cid).onSuccess { got ->
-                if (playingCid() == cid) shot = got
+            val mediaUrl = if (audioOnly) got.audioUrl.orEmpty() else got.videoUrl
+            engine.networkCachingMs = BufferPolicy.resolve(
+                kind = kind,
+                shortVideo = durationMs in 1..180_000,
+                userMs = settings.networkCachingMs,
+                auto = settings.bufferAuto,
+                measuredBytesPerSecond = CdnPicker.lastMeasuredBytesPerSecond,
+                stallBoostMs = CdnPicker.stallBoostMs(mediaUrl),
+            )
+            engine.setMediaInfo(detail?.title.orEmpty(), detail?.owner.orEmpty())
+            app.ailiaili.core.data.Diagnostics.lastPlayInfo =
+                "$targetBvid cid=$cid 请求画质=$requestedQuality 实际=${got.actualQn} " +
+                    "编码=${got.videoCodecs.ifBlank { "?" }} 音质=${got.audioQn} " +
+                    "起播=${startAt}ms 听视频=$audioOnly"
+            val keepPaused = changingQuality && !engine.isPlaying && !engine.isBuffering
+            engine.play(got, startAt, audioOnly = audioOnly)
+            kotlinx.coroutines.currentCoroutineContext().ensureActive()
+            if (keepPaused) engine.pause()
+            listening = audioOnly
+            if (targetBvid != startedBvid || cid != startedCid) AppGraph.playbackMemory.begin(targetBvid, cid, owner)
+            startedSession = playbackSession
+            startedBvid = targetBvid
+            visitedVideos = visitedVideos + targetBvid
+            startedCid = cid
+            startedTag = engine.mediaTag
+            detail?.takeIf { it.bvid == targetBvid }?.let { video ->
+                pendingPlaybackVisit = PendingPlaybackVisit(
+                    startedTag,
+                    PlayedVideo(video.copy(cid = cid, durationSec = durationSec), epId, curQueueIndex),
+                )
             }
+            startedResume = detail?.takeIf { it.bvid == targetBvid && it.title.isNotBlank() }?.let { video ->
+                ResumePlayback(
+                    video = VideoItem(
+                        bvid = targetBvid, cid = cid, title = video.title, cover = video.pic,
+                        author = video.owner, ownerMid = video.ownerMid,
+                    ),
+                    partLabel = video.pages.firstOrNull { it.cid == cid && video.pages.size > 1 }?.part.orEmpty(),
+                    episodeId = epId,
+                    accountKey = owner,
+                    positionMs = 0,
+                    durationMs = durationMs,
+                )
+            }
+            recordStartedPlayback()
+            listenSwitching = false
         }
     }
 
@@ -1379,49 +1296,35 @@ fun PlayerRoute(
         }
     }
 
-    fun openEpisode(ep: app.ailiaili.core.model.Episode) {
+    fun selectVideo(video: VideoItem, episodeId: Long, index: Int?, startMs: Long?, onFailure: () -> Unit) {
         nextPlayback = null
         selectionJob?.cancel()
         selectionJob = scope.launch {
-            val next = AppGraph.repo.video(ep.bvid).getOrNull()
-            if (!isActive) return@launch
-            if (next != null) {
-                toast = null
-                applyDetail(next.copy(cid = ep.cid.takeIf { it > 0 } ?: next.cid), epId = 0)
-            } else {
-                val cid = ep.cid.takeIf { it > 0 }
-                    ?: AppGraph.repo.pages(ep.bvid).getOrNull()?.firstOrNull()?.cid
-                    ?: 0L
-                if (!isActive) return@launch
-                if (cid <= 0) {
-                    error = "这一集暂时打不开"
-                } else {
-                    applyDetail(
-                        fallbackDetail(
-                            bvid = ep.bvid,
-                            cid = cid,
-                            aid = 0,
-                            title = ep.title,
-                            cover = ep.cover,
-                            author = detail?.owner.orEmpty(),
-                            ownerMid = detail?.ownerMid ?: 0,
-                            ownerFace = detail?.ownerFace.orEmpty(),
-                            durationSec = 0,
-                            pages = emptyList(),
-                        ),
-                        epId = 0,
-                    )
-                }
+            val selected = resolver.resolve(video, startMs = startMs, loadPartsOnFailure = false).getOrElse {
+                onFailure()
+                return@launch
             }
+            if (index != null) curQueueIndex = index
+            applyDetail(selected.detail, epId = episodeId, seek = selected.startMs)
         }
     }
 
-    /** 队列条目换片：带番剧集号的走 PGC，普通条目走 UGC；详情失败用种子兜底。 */
+    fun openEpisode(ep: app.ailiaili.core.model.Episode) {
+        val video = VideoItem(
+            bvid = ep.bvid, cid = ep.cid, title = ep.title, cover = ep.cover,
+            author = detail?.owner.orEmpty(), ownerMid = detail?.ownerMid ?: 0, ownerFace = detail?.ownerFace.orEmpty(),
+        )
+        toast = null
+        selectVideo(video, 0, null, null) {
+            error = "这一集暂时打不开"
+        }
+    }
+
     fun openQueueItem(item: app.ailiaili.core.model.QueueItem, index: Int? = null) {
-        nextPlayback = null
-        selectionJob?.cancel()
         if (localPlaylist.isNotEmpty()) {
             if (index == null || index !in localPlaylist.indices || index == curQueueIndex) return
+            nextPlayback = null
+            selectionJob?.cancel()
             rememberProgress(engine.currentPosition, finished = ended)
             pendingPlaybackVisit = null
             jumpOrigin = null
@@ -1437,41 +1340,11 @@ fun PlayerRoute(
             curQueueIndex = index
             return
         }
-        selectionJob = scope.launch {
-            val next = AppGraph.repo.video(item.bvid).getOrNull()
-            if (!isActive) return@launch
-            if (next != null) {
-                if (index != null) curQueueIndex = index
-                val target = item.cid.takeIf { it > 0 } ?: next.cid
-                val seek = item.plannedStartMs?.takeIf { next.pages.isEmpty() || next.pages.any { part -> part.cid == target } }
-                applyDetail(next.copy(cid = target), epId = item.epId, seek = seek)
-            } else {
-                val cid = item.cid.takeIf { it > 0 }
-                    ?: AppGraph.repo.pages(item.bvid).getOrNull()?.firstOrNull()?.cid
-                    ?: 0L
-                if (!isActive) return@launch
-                if (cid <= 0) {
-                    toast = "这一条暂时打不开"
-                } else {
-                    if (index != null) curQueueIndex = index
-                    applyDetail(
-                        fallbackDetail(
-                            bvid = item.bvid,
-                            cid = cid,
-                            aid = 0,
-                            title = item.title,
-                            cover = item.cover,
-                            author = item.author,
-                            ownerMid = item.ownerMid,
-                            durationSec = item.durationSec,
-                            pages = emptyList(),
-                        ),
-                        epId = item.epId,
-                        seek = item.plannedStartMs,
-                    )
-                }
-            }
-        }
+        val video = VideoItem(
+            bvid = item.bvid, cid = item.cid, title = item.title, cover = item.cover,
+            author = item.author, ownerMid = item.ownerMid, durationSec = item.durationSec,
+        )
+        selectVideo(video, item.epId, index, item.plannedStartMs) { toast = "这一条暂时打不开" }
     }
 
     LaunchedEffect(detail?.bvid, settings.showRelated, settings.autoPlayNext, settings.autoPlayRelated, relatedRetry) {
@@ -1554,34 +1427,25 @@ fun PlayerRoute(
         onDispose { engine.setMediaKeyNav(null) }
     }
 
-    LaunchedEffect(liveRoom, settings.danmakuEnabled) {
-        val room = liveRoom ?: return@LaunchedEffect
-        if (!settings.danmakuEnabled) return@LaunchedEffect
-        while (true) {
-            // 聊天列表攒 100ms 一批上屏（对齐 BiliDesk v1.7.6）：密集弹幕下
-            // 逐条写状态会逐条重组。滚动弹幕的时间戳仍逐条打，保证入场时机。
-            val chatBatch = ArrayList<LiveDanmaku>()
-            var lastChatFlush = epochMs()
-            AppGraph.repo.liveDanmaku(room)
-                .catch { }
-                .collect { msg ->
-                    val sec = runCatching { engine.currentPosition / 1000.0 }.getOrDefault(0.0)
-                    danmaku = (danmaku + Danmaku(sec, msg.text, msg.mode, msg.color)).takeLast(400)
-                    chatBatch += msg
-                    val now = epochMs()
-                    if (now - lastChatFlush >= 100) {
-                        liveChat = (liveChat + chatBatch).takeLast(120)
-                        chatBatch.clear()
-                        lastChatFlush = now
-                    }
-                }
-            if (chatBatch.isNotEmpty()) {
-                liveChat = (liveChat + chatBatch).takeLast(120)
+    LaunchedEffect(liveRoom, playing, attempt) {
+        if (liveRoom == null || !playing) return@LaunchedEffect
+        while (isActive) {
+            liveRecovery.observe(engine.isPlaying && !engine.isBuffering, System.nanoTime() / 1_000_000)
+            delay(500)
+        }
+    }
+    LaunchedEffect(liveRoom, livePlayInfo != null) {
+        if (liveRoom == null || livePlayInfo == null) return@LaunchedEffect
+        AppGraph.repo.liveRoomInfo(liveRoom).onSuccess { room ->
+            liveRoomInfo = room
+            val mine = AppGraph.repo.session.value.dedeUserId?.toLongOrNull()
+            if (room.ownerMid > 0 && room.ownerMid != mine) {
+                followed = AppGraph.repo.relation(room.ownerMid).getOrDefault(false)
             }
-            delay(3_000)
         }
     }
     LaunchedEffect(bvid, liveRoom, local?.videoPath, attempt) {
+        streams.reset()
         if (liveRoom != null || local != null) listening = false
         coroutineScope {
             error = null
@@ -1595,7 +1459,9 @@ fun PlayerRoute(
                 local != null -> {
                     if (!awaitPlayer()) return@coroutineScope
                     // 离线续播：按 bvid+cid 读在线时记下的进度（下载时已存 cid）。
-                    val remembered = if (local.cid > 0) AppGraph.playbackMemory.read(local.bvid, local.cid) else 0L
+                    val playbackSession = laterSession
+                    val owner = playbackSession.accountKey
+                    val remembered = if (local.cid > 0) AppGraph.playbackMemory.read(local.bvid, local.cid, owner) else 0L
                     val startAt = playbackResumePosition(remembered, local.durationMs)
                     engine.setMediaInfo(local.title, "")
                     runCatching { engine.playFiles(local.videoPath, local.audioPath, startAt) }.onFailure {
@@ -1603,6 +1469,8 @@ fun PlayerRoute(
                         error = it.message ?: "无法打开本地视频"
                         return@coroutineScope
                     }
+                    startedSession = playbackSession
+                    startedResume = null
                     startedBvid = local.bvid
                     startedCid = local.cid
                     startedTag = engine.mediaTag
@@ -1637,13 +1505,9 @@ fun PlayerRoute(
                     }
                 }
                 liveRoom != null -> {
-                    val play = AppGraph.repo.livePlay(liveRoom)
-                    danmaku = emptyList()
-                    liveChat = emptyList()
                     if (!awaitPlayer()) return@coroutineScope
-                    play.onSuccess { got ->
-                        livePlayInfo = got
-                        liveRetries = 0
+                    streams.live(liveRoom, liveQuality, onFailure = { error = it.message ?: "无法打开直播" }) { got ->
+                        liveRecovery.starting()
                         engine.networkCachingMs = BufferPolicy.resolve(
                             kind = BufferMediaKind.Live,
                             shortVideo = false,
@@ -1653,64 +1517,21 @@ fun PlayerRoute(
                             stallBoostMs = CdnPicker.stallBoostMs(got.url),
                         )
                         engine.setMediaInfo("直播 · 房间 $liveRoom", "")
-                        runCatching { engine.playLive(got.url) }.onFailure {
-                            ensureActive()
-                            error = it.message ?: "无法打开直播"
-                            return@coroutineScope
-                        }
+                        engine.playLive(got.url)
+                        kotlinx.coroutines.currentCoroutineContext().ensureActive()
+                        liveQuality = got.currentQn
                         pendingPlaybackVisit = PendingPlaybackVisit(engine.mediaTag)
                         recordStartedPlayback()
-                        scope.launch {
-                            AppGraph.repo.liveRoomInfo(liveRoom).onSuccess { room ->
-                                liveRoomInfo = room
-                                val mine = AppGraph.repo.session.value.dedeUserId?.toLongOrNull()
-                                if (room.ownerMid > 0 && room.ownerMid != mine) {
-                                    followed = AppGraph.repo.relation(room.ownerMid).getOrDefault(false)
-                                }
-                            }
-                        }
-                    }.onFailure { error = it.message }
+                    }
                 }
                 !bvid.isNullOrBlank() -> {
                     toast = null
-                    info = null
-                    danmaku = emptyList()
-                    rawSegments = emptyList()
-                    val loaded = AppGraph.repo.video(bvid)
-                    val resolved = loaded.getOrElse {
-                        val pages = AppGraph.repo.pages(bvid).getOrNull().orEmpty()
-                        val cid = pages.firstOrNull { it.page == startPage }?.cid
-                            ?: seedCid.takeIf { it > 0 } ?: pages.firstOrNull()?.cid ?: 0L
-                        if (cid <= 0) {
-                            error = it.message
-                            return@coroutineScope
-                        }
-                        val chosen = pages.firstOrNull { p -> p.cid == cid } ?: pages.firstOrNull()
-                        fallbackDetail(
-                            bvid = bvid,
-                            cid = cid,
-                            aid = seedAid,
-                            title = seedTitle.ifBlank { chosen?.part ?: "播放" },
-                            cover = seedCover,
-                            author = seedAuthor,
-                            ownerMid = seedOwnerMid,
-                            ownerFace = seedOwnerFace,
-                            durationSec = chosen?.durationSec?.takeIf { sec -> sec > 0 } ?: seedDurationSec,
-                            pages = pages,
-                            viewCount = seedViewCount,
-                            likeCount = seedLikeCount,
-                            danmakuCount = seedDanmakuCount,
-                            coinCount = seedCoinCount,
-                            favoriteCount = seedFavoriteCount,
-                            pubdate = seedPubdate,
-                        )
+                    val selected = resolver.resolve(seed, startPage, startAtMs).getOrElse {
+                        error = it.message ?: "没有可播放的分P"
+                        return@coroutineScope
                     }
                     if (!awaitPlayer()) return@coroutineScope
-                    val chosen = resolved.pages.firstOrNull { it.page == startPage }
-                        ?: resolved.pages.firstOrNull { it.cid == seedCid }
-                    val cid = chosen?.cid ?: seedCid.takeIf { it > 0 && resolved.pages.isEmpty() } ?: resolved.cid
-                    val initial = if (cid == resolved.cid) resolved else resolved.copy(cid = cid)
-                    applyDetail(initial, seek = startAtMs?.takeIf { seedCid <= 0 || seedCid == cid })
+                    applyDetail(selected.detail, seek = selected.startMs)
                 }
                 else -> awaitPlayer()
             }
@@ -1792,14 +1613,10 @@ fun PlayerRoute(
     )
 
     val sponsorOn = rememberUpdatedState(settings.sponsorBlock)
-    val sponsorRaw = rememberUpdatedState(rawSegments)
-    val sponsorCid = rememberUpdatedState(page?.cid ?: detail?.cid ?: 0L)
-    val sponsorCats = rememberUpdatedState(settings.sponsorCategories)
-    val activeMarks = SponsorCategories.select(
-        rawSegments,
-        page?.cid ?: detail?.cid ?: 0L,
-        settings.sponsorCategories,
-    )
+    val sponsorCid = page?.cid ?: detail?.cid ?: 0L
+    val activeMarks by rememberUpdatedState(remember(rawSegments, sponsorCid, settings.sponsorCategories) {
+        SponsorCategories.select(rawSegments, sponsorCid, settings.sponsorCategories)
+    })
     LaunchedEffect(engine) {
         while (true) {
             val pos = runCatching { engine.currentPosition }.getOrNull()
@@ -1811,7 +1628,7 @@ fun PlayerRoute(
                 if (sponsorOn.value) {
                     val sec = pos / 1000.0
                     val seen = skippedState.value
-                    val hit = SponsorCategories.select(sponsorRaw.value, sponsorCid.value, sponsorCats.value)
+                    val hit = activeMarks
                         .firstOrNull {
                             sec >= it.startSec && sec < it.endSec - 0.4 && it.startSec !in seen
                         }
@@ -1832,75 +1649,16 @@ fun PlayerRoute(
         }
     }
 
-    LaunchedEffect(settings.sponsorBlock, detail?.bvid) {
-        val id = detail?.bvid ?: return@LaunchedEffect
-        if (!settings.sponsorBlock || rawSegments.isNotEmpty()) return@LaunchedEffect
-        AppGraph.repo.sponsor(id).onSuccess { if (detail?.bvid == id) rawSegments = it }
-    }
-
-    LaunchedEffect(detail?.aid, page?.cid) {
-        HistorySync.reset()
-        val aid = detail?.aid ?: return@LaunchedEffect
-        val cid = page?.cid ?: return@LaunchedEffect
-        if (aid <= 0 || !AppGraph.repo.session.value.loggedIn) return@LaunchedEffect
-        while (true) {
-            delay(1_000)
-            if (!engine.isPlaying || engine.isSeekPending || engine.mediaTag != startedTag || cid != startedCid) continue
-            HistorySync.report(aid, cid, engine.currentPosition / 1000, detail?.bvid)
-        }
-    }
-
-    LaunchedEffect(page?.cid, detail?.cid, detail?.bvid) {
-        val cid = page?.cid?.takeIf { it > 0 } ?: detail?.cid?.takeIf { it > 0 } ?: return@LaunchedEffect
-        var loaded = HashSet<Int>()
-        var merged = emptyList<Danmaku>()
-        var activeSeg = -1
-        var generation = 0
-        localDanmaku = emptyList()
-        danmaku = emptyList()
+    LaunchedEffect(startedSession, startedBvid, startedCid) {
+        if (startedSession?.loggedIn != true || local != null || liveRoom != null) return@LaunchedEffect
         while (isActive) {
-            if (playingCid() != cid) return@LaunchedEffect
-            val playerMs = runCatching { engine.duration }.getOrDefault(0L)
-            val dur = if (playerMs > 0) {
-                (playerMs / 1000).toInt()
-            } else {
-                page?.durationSec?.takeIf { it > 0 } ?: detail?.durationSec ?: 0
-            }
-            val posSec = runCatching { engine.currentPosition / 1000.0 }.getOrDefault(0.0)
-            val seg = (posSec.toInt() / 360).coerceAtLeast(0)
-            if (seg != activeSeg) {
-                // 换段就换一代请求。旧段在途的响应回来时直接丢掉，
-                // 避免连续拖进度条后旧弹幕覆盖新位置。
-                activeSeg = seg
-                generation++
-                loaded = HashSet()
-                merged = emptyList()
-            }
-            val requestGen = generation
-            val maxSeg = if (dur > 0) ((dur + 359) / 360).coerceIn(1, 120) else 20
-            for (index in intArrayOf(seg, seg + 1)) {
-                if (index !in 0 until maxSeg || !loaded.add(index)) continue
-                AppGraph.repo.danmakuSegment(cid, index + 1)
-                    .onSuccess { items ->
-                        if (playingCid() != cid ||
-                            requestGen != generation ||
-                            activeSeg != seg
-                        ) {
-                            return@onSuccess
-                        }
-                        merged = mergeDanmaku(merged, items)
-                        // 本地发送的弹幕并回网络列表；服务端段里已有同文同秒的就不再重复。
-                        val local = localDanmaku.filter { l -> merged.none { it.text == l.text && kotlin.math.abs(it.timeSec - l.timeSec) < 1.0 } }
-                        danmaku = if (local.isEmpty()) merged else (merged + local).sortedBy { it.timeSec }
-                    }
-                    .onFailure { loaded.remove(index) }
-            }
-            delay(500)
+            delay(1_000)
+            if (engine.isPlaying) fireHistory(now = false)
         }
     }
 
-    val title = local?.title ?: liveTitle.ifBlank { detail?.title?.ifBlank { null } ?: seedTitle.ifBlank { "播放" } }
-    val cover = local?.cover ?: detail?.pic?.ifBlank { null } ?: seedCover
+    val title = local?.title ?: liveTitle.ifBlank { detail?.title?.ifBlank { null } ?: seed.title.ifBlank { "播放" } }
+    val cover = local?.cover ?: detail?.pic?.ifBlank { null } ?: seed.cover
     val showPoster = cover.isNotBlank() && info == null && local == null && liveRoom == null
     val videoKey = detail?.bvid ?: bvid
     val summaryScroll = key(videoKey) { rememberScrollState() }
@@ -1927,7 +1685,6 @@ fun PlayerRoute(
         if (w > 0 && h > 0) w.toFloat() / h else 16f / 9f
     }
     // 小窗里只留画面：控制栏/浮层全部收起，点按小窗由系统接管。
-    val inPip = app.ailiaili.core.data.inPip()
     val dockComposer = !desktop && dmBarOpen && !inPip && !controlsLocked && liveRoom == null && local == null
     val overlayPanel = !desktop && expandedStage && !form.splitPlayer && stagePanel != null
     val showChrome = !overlayPanel && !dockComposer && !controlsLocked && (chrome || !playing) && !inPip
@@ -1944,7 +1701,7 @@ fun PlayerRoute(
     avatarPreview?.let { faceUrl ->
         app.ailiaili.core.designsystem.AvatarPreviewDialog(
             url = faceUrl,
-            name = detail?.owner ?: seedAuthor,
+            name = detail?.owner ?: seed.author,
             onDismiss = { avatarPreview = null },
             onSaved = { toast = it },
         )
@@ -1959,7 +1716,7 @@ fun PlayerRoute(
         )
     }
 
-    val canSwitchListening = !listenSwitching && startedBvid != null &&
+    val canSwitchListening = !streams.switching && !listenSwitching && startedBvid != null &&
         startedBvid == detail?.bvid && startedCid == playingCid() && startedTag == engine.mediaTag
 
     fun toggleListening() {
@@ -2107,7 +1864,7 @@ fun PlayerRoute(
             DesktopShortcut.Like -> if (!miniPlayer) toggleLike() else return false
             DesktopShortcut.OpenSpace -> {
                 if (miniPlayer) return false
-                val mid = detail?.ownerMid?.takeIf { it > 0 } ?: seedOwnerMid
+                val mid = detail?.ownerMid?.takeIf { it > 0 } ?: seed.ownerMid
                 if (mid > 0) onSpace(mid) else toast = "没有 UP 主信息"
             }
             DesktopShortcut.Refresh, null -> return false
@@ -2130,7 +1887,7 @@ fun PlayerRoute(
             onCancel = { nextPlayback = null },
             onRetry = {
                 refetchRetries = 0
-                liveRetries = 0
+                liveRecovery.reset()
                 val current = detail
                 val cid = playingCid()
                 if (current != null && info != null && local == null && liveRoom == null && cid > 0) {
@@ -2188,7 +1945,7 @@ fun PlayerRoute(
             .focusable()
             .background(if (expandedStage) Color.Black else MaterialTheme.colorScheme.background)
             .then(
-                if (fullscreen) Modifier
+                if (fullscreen || inPip) Modifier
                 else Modifier.statusBarsPadding().navigationBarsPadding(),
             ),
     ) {
@@ -2238,7 +1995,7 @@ fun PlayerRoute(
         val windowHeight = window.height
         val landscape = !desktop && window.width > windowHeight
         BoxWithConstraints(modifier) {
-            val fillStage = expandedStage || splitPlayer
+            val fillStage = inPip || expandedStage || splitPlayer
             val compactChrome = maxWidth < 760.dp
             val stageHeight = if (fillStage) {
                 if (maxHeight == androidx.compose.ui.unit.Dp.Infinity) 300.dp else maxHeight
@@ -2330,7 +2087,14 @@ fun PlayerRoute(
                         },
                     ),
             ) {
-            VideoSurface(engine, Modifier.fillMaxSize(), scale = settings.playerScale)
+            val surface = if (pipOk && !inPip) Modifier.fillMaxSize().onGloballyPositioned {
+                val bounds = it.boundsInWindow()
+                pipBounds = PipBounds(
+                    bounds.left.roundToInt(), bounds.top.roundToInt(),
+                    bounds.right.roundToInt(), bounds.bottom.roundToInt(),
+                )
+            } else Modifier.fillMaxSize()
+            VideoSurface(engine, surface, scale = settings.playerScale)
             if (showPoster) {
                 AsyncImage(
                     model = cover,
@@ -2341,14 +2105,16 @@ fun PlayerRoute(
             }
             if (!clearScreen && (bvid != null && info != null || liveRoom != null || cachedPlayback.danmaku.isNotEmpty()) && settings.danmakuEnabled) {
                 if (!listening) {
-                    DanmakuOverlay(
-                        engine,
-                        if (local == null) danmaku else cachedPlayback.danmaku,
-                        settings,
-                        avoidCorners = showCorners,
-                        frozen = buffering || scrubbing,
-                        live = liveRoom != null,
-                    )
+                    key(overlay) {
+                        DanmakuOverlay(
+                            engine,
+                            if (local == null) overlay.items else cachedPlayback.danmaku,
+                            settings,
+                            avoidCorners = showCorners,
+                            frozen = buffering || scrubbing,
+                            live = liveRoom != null,
+                        )
+                    }
                 }
             }
             if ((bvid != null || local != null) && !listening && liveRoom == null) {
@@ -2364,7 +2130,7 @@ fun PlayerRoute(
                         .padding(bottom = if (showChrome) chromeInset else 0.dp),
                 )
             }
-            if (!controlsLocked && (bvid != null || liveRoom != null || local != null)) {
+            if (!inPip && !controlsLocked && (bvid != null || liveRoom != null || local != null)) {
                 Box(
                     Modifier
                         .fillMaxSize()
@@ -2549,7 +2315,7 @@ fun PlayerRoute(
                         ),
                 )
             }
-            if (controlsLocked && !app.ailiaili.core.data.inPip()) {
+            if (controlsLocked && !inPip) {
                 AliStageIconButton(
                     Icons.Filled.Lock,
                     "解锁播放控件",
@@ -2662,7 +2428,7 @@ fun PlayerRoute(
                     .onFocusChanged { bottomControlFocused = it.hasFocus }.focusGroup(),
             ) {
                 PlayerTransport(
-                    engine = engine,
+                    progress = rememberTransportProgress(engine, startedTag, liveRoom != null, playing),
                     live = liveRoom != null,
                     playing = playing,
                     ended = ended && liveRoom == null,
@@ -2691,7 +2457,7 @@ fun PlayerRoute(
                     chapters = if (local == null) chapters else cachedPlayback.chapters,
                     chaptersOpen = chaptersOpen,
                     onChaptersOpen = { chaptersOpen = it },
-                    shot = shot,
+                    shot = extras.shot,
                     abRange = if (abA >= 0 && abB > abA + 1_000) abA to abB else null,
                     fullscreen = fullscreen,
                     compact = compactChrome,
@@ -2783,21 +2549,19 @@ fun PlayerRoute(
                                     if (room == null) {
                                         val d = detail ?: return@PlayerQualityMenu
                                         AppGraph.repo.updateSettings { it.copy(defaultQn = qn) }
-                                        if (inf?.actualQn != qn) {
+                                        if (inf?.actualQn != qn || streams.switching) {
                                             start(d.bvid, page?.cid ?: d.cid, engine.currentPosition,
-                                                page?.durationSec ?: d.durationSec, changingQuality = true)
+                                                page?.durationSec ?: d.durationSec, changingQuality = true, requestedQuality = qn)
                                         }
-                                    } else scope.launch {
-                                        AppGraph.repo.livePlay(room, qn).onSuccess { got ->
-                                            runCatching { engine.playLive(got.url) }.onSuccess {
-                                                livePlayInfo = got
-                                                val label = got.qualities.firstOrNull { it.qn == got.currentQn }?.label
-                                                toast = label?.let { "已切换至 $it" } ?: "画质已切换"
-                                            }.onFailure {
-                                                ensureActive()
-                                                toast = it.message ?: "切换清晰度失败"
-                                            }
-                                        }.onFailure { toast = it.message ?: "切换清晰度失败" }
+                                    } else {
+                                        streams.live(room, qn, onFailure = { toast = it.message ?: "切换清晰度失败" }) { got ->
+                                            liveRecovery.starting()
+                                            engine.playLive(got.url)
+                                            kotlinx.coroutines.currentCoroutineContext().ensureActive()
+                                            liveQuality = got.currentQn
+                                            val label = got.qualities.firstOrNull { it.qn == got.currentQn }?.label
+                                            toast = label?.let { "已切换至 $it" } ?: "画质已切换"
+                                        }
                                     }
                                 }
                             }
@@ -2848,16 +2612,9 @@ fun PlayerRoute(
                                             selected = settings.subtitleEnabled && track.lan == (selectedCachedSubtitle?.track?.lan ?: subtitleLan),
                                             onClick = {
                                                 subtitleOpen = false
-                                                subtitleLan = track.lan
-                                                subtitleCues = emptyList()
+                                                if (local == null) extras.retry++
                                                 AppGraph.repo.updateSettings {
                                                     it.copy(subtitleLan = track.lan, subtitleEnabled = true)
-                                                }
-                                                val targetCid = playingCid()
-                                                if (local == null) scope.launch {
-                                                    val result = AppGraph.repo.subtitleCues(track.url)
-                                                    if (playingCid() != targetCid || subtitleLan != track.lan) return@launch
-                                                    result.onSuccess { subtitleCues = it }.onFailure { toast = it.message ?: "字幕加载失败" }
                                                 }
                                             },
                                         )
@@ -2937,7 +2694,7 @@ fun PlayerRoute(
                                         PlayerTool(Icons.Rounded.CameraAlt, "截图") {
                                             choose {
                                                 scope.launch {
-                                                    val name = (detail?.title ?: seedTitle).take(40)
+                                                    val name = (detail?.title ?: seed.title).take(40)
                                                     toast = runCatching { engine.snapshot(name) }.getOrNull() ?: "截图失败，画面可能还没就绪"
                                                 }
                                             }
@@ -3017,20 +2774,13 @@ fun PlayerRoute(
                                                 audioOpen = false
                                                 if (quality.id == inf.audioQn) return@AliStageMenuOption
                                                 val pos = engine.currentPosition
-                                                val next = inf.copy(audioUrl = quality.url, audioQn = quality.id)
-                                                scope.launch {
+                                                val next = inf.withAudio(quality)
+                                                streams.audio(inf, next, onFailure = { toast = it.message ?: "切换音质失败" }) {
                                                     val keepPaused = !engine.isPlaying && !engine.isBuffering
-                                                    val switched = runCatching {
-                                                        engine.play(next, pos, audioOnly = listening)
-                                                        if (keepPaused) engine.pause()
-                                                    }
-                                                    ensureActive()
-                                                    switched.onSuccess {
-                                                        info = next
-                                                        toast = "音质已切换为 ${quality.label}"
-                                                    }.onFailure {
-                                                        toast = it.message ?: "切换音质失败"
-                                                    }
+                                                    engine.play(next, pos, audioOnly = listening)
+                                                    kotlinx.coroutines.currentCoroutineContext().ensureActive()
+                                                    if (keepPaused) engine.pause()
+                                                    toast = "音质已切换为 ${quality.label}"
                                                 }
                                             },
                                         )
@@ -3216,9 +2966,9 @@ fun PlayerRoute(
                     }
                 }
             }
-            val owner = detail?.owner?.ifBlank { null } ?: seedAuthor.takeIf { videoKey == bvid }.orEmpty()
+            val owner = detail?.owner?.ifBlank { null } ?: seed.author.takeIf { videoKey == bvid }.orEmpty()
             val mid = ownerId
-            val face = detail?.ownerFace?.ifBlank { null } ?: seedOwnerFace.takeIf { videoKey == bvid }.orEmpty()
+            val face = detail?.ownerFace?.ifBlank { null } ?: seed.ownerFace.takeIf { videoKey == bvid }.orEmpty()
             if (bvid != null) OverviewBar(
                 creator = {
                     if (owner.isNotBlank()) VideoCreator(owner, face, mid, fans,
@@ -3244,11 +2994,11 @@ fun PlayerRoute(
                     }
                 },
                 reactions = {
-                    VideoReaction(Icons.Filled.ThumbUp, "点赞", detail?.likeCount ?: seedLikeCount, liked,
+                    VideoReaction(Icons.Filled.ThumbUp, "点赞", detail?.likeCount ?: seed.likeCount, liked,
                         supportBusy, { openSupport(SupportMode.Combo) }, ::toggleLike)
-                    VideoReaction(Icons.Filled.MonetizationOn, "投币", detail?.coinCount ?: seedCoinCount, coined,
+                    VideoReaction(Icons.Filled.MonetizationOn, "投币", detail?.coinCount ?: seed.coinCount, coined,
                         supportBusy) { openSupport(SupportMode.Coin) }
-                    VideoReaction(Icons.Filled.Star, "收藏", detail?.favoriteCount ?: seedFavoriteCount, favored, favBusy || supportBusy) {
+                    VideoReaction(Icons.Filled.Star, "收藏", detail?.favoriteCount ?: seed.favoriteCount, favored, favBusy || supportBusy) {
                         openFavorite()
                     }
                 },
@@ -3351,7 +3101,7 @@ fun PlayerRoute(
                                 val revision by AppGraph.playbackMemory.positionsRevision.collectAsState()
                                 PlayerParts(
                                     parts, partIndex, partsList,
-                                    progress = remember(videoKey, revision) { { part -> AppGraph.playbackMemory.read(videoKey.orEmpty(), part.cid) } },
+                                    progress = remember(videoKey, revision, laterSession.accountKey) { { part -> AppGraph.playbackMemory.read(videoKey.orEmpty(), part.cid, laterSession.accountKey) } },
                                     onSelect = {
                                         if (expandedStage) stagePanel = null
                                         focus.requestFocus()
@@ -3450,7 +3200,7 @@ fun PlayerRoute(
                         },
                         onFocus = { findingInPanel = it },
                         progress = { item ->
-                            val mark = AppGraph.playbackMemory.mark(item.bvid, item.cid)
+                            val mark = AppGraph.playbackMemory.mark(item.bvid, item.cid, laterSession.accountKey)
                             val duration = mark?.durationMs?.takeIf { it > 0 } ?: item.durationSec * 1000L
                             if (mark != null && duration > 0) (mark.positionMs.toFloat() / duration).coerceIn(0f, 1f) else null
                         },
@@ -3501,7 +3251,7 @@ fun PlayerRoute(
                         }
                         liveRoom != null -> {
                             BiliSectionTitle("直播弹幕")
-                            LiveChatList(liveChat, onSpace)
+                            LiveChatList(overlay.chat, overlay.chatEnd, onSpace)
                             if (AppGraph.repo.session.collectAsState().value.loggedIn) {
                                 Row(
                                     Modifier.fillMaxWidth().padding(top = 8.dp),
@@ -3570,6 +3320,7 @@ fun PlayerRoute(
         }
         Box(Modifier.fillMaxSize()) {
             when {
+                inPip -> Stage(Modifier.fillMaxSize())
                 expandedStage -> BoxWithConstraints(Modifier.fillMaxSize()) {
                     val queueWidth = (maxWidth * .33f).coerceIn(320.dp, 420.dp)
                     val panelWidth = playerPanelWidth(maxWidth)
@@ -3663,7 +3414,7 @@ fun PlayerRoute(
             detail?.let { source ->
                 key(source.bvid, playingCid()) {
                     PlayerDownloadDialog(
-                        catalog = catalogQualities,
+                        catalog = info?.qualities.orEmpty(),
                         onQueue = { cacheOpen = false; onOpenDownloads() },
                         detail = source,
                         info = info,
@@ -3787,56 +3538,6 @@ fun PlayerRoute(
 
 private enum class PlayerSurfaceDrag { Seek, Brightness, Volume }
 
-/** 用户主动取消缓存：与真实失败区分，提示语不同且保留断点。 */
-
-private fun mergeDanmaku(current: List<Danmaku>, extra: List<Danmaku>): List<Danmaku> {
-    if (extra.isEmpty()) return current
-    if (current.isEmpty()) return extra.sortedBy { it.timeSec }
-    val last = current.last().timeSec
-    val past = extra.any { it.timeSec < last }
-    if (!past) return current + extra.filter { it.timeSec >= last }.sortedBy { it.timeSec }
-    return (current + extra).sortedBy { it.timeSec }
-}
-
-private fun fallbackDetail(
-    bvid: String,
-    cid: Long,
-    aid: Long,
-    title: String,
-    cover: String,
-    author: String,
-    ownerMid: Long,
-    durationSec: Int,
-    pages: List<VideoPage>,
-    ownerFace: String = "",
-    viewCount: Long = 0,
-    likeCount: Long = 0,
-    danmakuCount: Long = 0,
-    coinCount: Long = 0,
-    favoriteCount: Long = 0,
-    pubdate: Long = 0,
-): VideoDetail = VideoDetail(
-    bvid = bvid,
-    aid = aid,
-    cid = cid,
-    title = title.ifBlank { "播放" },
-    pic = cover,
-    owner = author,
-    ownerMid = ownerMid,
-    ownerFace = ownerFace,
-    desc = "",
-    viewCount = viewCount,
-    likeCount = likeCount,
-    danmakuCount = danmakuCount,
-    coinCount = coinCount,
-    favoriteCount = favoriteCount,
-    shareCount = 0,
-    hasFullStats = false,
-    durationSec = durationSec,
-    pages = pages.ifEmpty { listOf(VideoPage(cid, 1, title.ifBlank { "P1" }, durationSec)) },
-    pubdate = pubdate,
-)
-
 private fun clock(ms: Long): String {
     val sec = (ms / 1000).coerceAtLeast(0)
     val h = sec / 3600
@@ -3845,72 +3546,6 @@ private fun clock(ms: Long): String {
     val mm = m.toString().padStart(2, '0')
     val ss = s.toString().padStart(2, '0')
     return if (h > 0) "$h:$mm:$ss" else "$mm:$ss"
-}
-
-@Composable
-internal fun LiveChatList(messages: List<LiveDanmaku>, onSpace: (Long) -> Unit) {
-    Column(
-        Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(7.dp),
-    ) {
-        if (messages.isEmpty()) {
-            Text(
-                "等待弹幕…",
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                style = MaterialTheme.typography.bodySmall,
-            )
-            return@Column
-        }
-        messages.takeLast(80).forEach { message ->
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalAlignment = Alignment.Top,
-            ) {
-                if (message.admin) {
-                    BiliBadge(text = "房管", style = BiliBadgeStyle.Solid)
-                } else if (message.guard > 0) {
-                    BiliBadge(
-                        text = when (message.guard) {
-                            1 -> "总督"
-                            2 -> "提督"
-                            else -> "舰长"
-                        },
-                        tone = BiliBadgeTone.Warning,
-                        style = BiliBadgeStyle.Solid,
-                    )
-                }
-                if (message.medalName.isNotBlank()) {
-                    BiliBadge(
-                        text = "${message.medalName}${message.medalLevel}".take(12),
-                        tone = BiliBadgeTone.Neutral,
-                        style = BiliBadgeStyle.Soft,
-                    )
-                }
-                if (message.user.isNotBlank()) {
-                    val hasProfile = message.uid > 0
-                    Text(
-                        message.user,
-                        modifier = if (hasProfile) {
-                            Modifier.clickable(role = Role.Button, onClickLabel = "查看用户主页") { onSpace(message.uid) }
-                        } else {
-                            Modifier
-                        },
-                        color = if (hasProfile) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                        style = MaterialTheme.typography.labelMedium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                Text(
-                    message.text,
-                    modifier = Modifier.weight(1f),
-                    color = MaterialTheme.colorScheme.onSurface,
-                    style = MaterialTheme.typography.bodySmall,
-                )
-            }
-        }
-    }
 }
 
 private fun holdSpeedHint(speed: Float): String = "${speedLabel(speed)} 快进中，松开恢复"
