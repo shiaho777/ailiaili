@@ -1,6 +1,6 @@
 # Development guide
 
-[Return to the project home](../../README.md)
+[Project home](../../README.md) · [Build from source](../../README.md#build-from-source) · [Verification](#verification) · [Contributing](../../README.md#contribute-and-get-help)
 
 ## Code layout
 
@@ -19,14 +19,22 @@ Put shared JVM UI and behavior in `jvmShared`. Keep platform implementations in 
 
 ## Playback and network
 
+### Playback engines and timing
+
 - Keep buffer policy in `BufferPolicy`. Desktop uses the configured duration to prebuffer on-demand HTTP tracks in the local replay cache and gives VLC a short presentation buffer. Live and direct network streams use VLC's `:network-caching`. Android applies buffer changes when Media3 next prepares media and shares the allocator across configurations.
 - On desktop, separate audio tracks need a temporary timestamp adjustment during rate changes. Ease the adjustment back to zero once the rate settles. A new rate request takes over from the current adjustment.
 - Publish desktop frames from the VLC callback through `FramePump`. The Compose renderer draws published images. Keep images open while the UI can still draw them.
 - Preserve seek confirmation before storing progress or advancing the queue. Desktop checks that the timestamp is within 1.5 seconds of the target and waits for a fresh frame during active video playback. It can retry or reopen at the target if playback stalls. Treat a premature end as a recovery case.
 - Render Bilibili JSON subtitles and danmaku through the shared Compose overlays. Read their timing from the playback clock. Keep per-frame danmaku movement in drawing so it avoids whole-screen recomposition.
+
+### Requests and playback screens
+
 - Reuse `BiliRepository` in screens and the existing request policies in `BiliClient`. Use request coalescing and short caches for eligible reads. Keep writes out of automatic retry policies and keep playback URLs out of read caches. Keep account-dependent cache entries scoped to the account.
 - Home previews share `PlayerEngine` across platforms. Keep one active preview for the settled page, release it when leaving the feed, and let the full player own platform media controls. Keep playback URLs in the existing repository flow.
 - Keep playback state and gestures in `Player.kt`, transport controls in `PlayerTransport.kt`, and comment UI in `PlayerComments.kt`. Subtitle and danmaku overlays have their own files.
+
+### Offline downloads
+
 - Run offline work through `DownloadQueue` so leaving a page does not cancel the task. Identify each task by BV ID and CID. Stage tracks before publishing cache metadata, and validate resumed HTTP ranges before appending bytes.
 - Route Android network changes and notification actions through the shared queue. Start the download foreground service from the visible activity. Store offline subtitles and danmaku alongside the completed media and read them through the same playback overlays as online content.
 
@@ -47,6 +55,8 @@ Put shared JVM UI and behavior in `jvmShared`. Keep platform implementations in 
 
 Use `BiliPaginationFooter` for list pagination that can fail after content is visible. Retain the loaded items and retry the same page. Keep the search field draft separate from the submitted query used for pagination and refresh.
 
+### Interaction and navigation
+
 - For custom clickable, selectable and toggleable controls, pass the same interaction source to the control and `aliControlFeedback`. Use the leading focus mark on rows. Over video, keep pointer feedback on the glyph and use the playback accent for keyboard focus. Use `AliStageMenuOption` for mutually exclusive choices.
 - Give `BiliSearchField` an `onSearch` callback when submitting a query performs an action. Pass `null` for live filters. In a batch-edit list, pass the row’s `checked` value to `VideoListRow` so the row owns the checkbox action.
 - Use the shared Ali stage header, tabs, and seek bar for the feed, search, activity, profile, and player. Keep playback state outside the shared controls.
@@ -55,10 +65,24 @@ Use `BiliPaginationFooter` for list pagination that can fail after content is vi
 - Use `AliMaterial` for panels, navigation, popups, and playback controls. Reserve shadows for floating elements and use the ambient background on page canvases. Use `BiliHeaderAction` for discovery controls. Use solid fills for surfaces, overlays and vector assets. Cache size-dependent markers in the draw phase. The `verifyFlatUi` check runs with `verifyJvm`. Keep scrolling lists and video chrome free of backdrop blur and frame snapshots.
 - Use `aliScreenTransition` for tab and route changes and give each animated page an opaque background. Keep tab scroll state in a saveable state holder. Use shared press feedback on navigation and preserve keyboard focus indicators.
 
+### Layout, images and links
+
 - Use `MetricTone` for semantic colors and `LocalWindowForm` for window-width behavior. Let `MetricFlow` wrap on narrow screens.
 - Use `cdnThumb` for thumbnails and avatars. Use the original image for full-size previews. Keep filtering in shared derived state where available.
 - Route browser destinations through `ExternalLinkDialog` or `rememberExternalLinkOpener`. Preserve internal navigation for supported app destinations.
 - Register F5 with `RegisterPageRefresh` from the composed screen. Navigation can retain the screen's ViewModel after the screen has left composition.
 - Reserve press animation for interactive elements. Keep loading animations scoped to loading states. Check list scrolling on the affected platform when changing shared layout or input code.
 
-Use the [build commands](../../README.md#build-from-source) and the checks in [CI](../../.github/workflows/ci.yml). Run `./gradlew verifyJvm` for JVM tests and desktop compilation. Run `python3 .github/scripts/check_docs.py` to check local documentation links. Run the relevant app for changes to input, playback, and platform behavior.
+## Verification
+
+See the [build requirements](../../README.md#build-from-source) and [CI workflow](../../.github/workflows/ci.yml).
+
+| Check | Command |
+| --- | --- |
+| Local documentation links and headings | `python3 .github/scripts/check_docs.py` |
+| Shared JVM tests, desktop compilation and solid UI fills | `./gradlew verifyJvm` |
+| Android debug APK | `./gradlew :androidApp:assembleDebug` |
+| Android lint | `./gradlew :androidApp:lintDebug` |
+| Run the desktop app | `./gradlew :desktopApp:run` |
+
+For changes to playback, platform APIs or interactions, run the affected app and exercise the changed behavior. In the [pull request](../../.github/pull_request_template.md), list the commands you ran and the platforms or devices you checked.
