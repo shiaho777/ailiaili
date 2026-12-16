@@ -1,15 +1,27 @@
 package app.ailiaili.core.network
 
+import kotlinx.coroutines.suspendCancellableCoroutine
+import okhttp3.Call
+import okhttp3.Callback
 import okhttp3.FormBody
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.RequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
+import okhttp3.Response
+import okio.BufferedSink
 import java.io.File
-import java.io.FilterInputStream
-import java.io.InputStream
+import java.io.IOException
 import java.util.concurrent.TimeUnit
+
+private fun RequestBody.singleUse() = object : RequestBody() {
+    override fun contentType() = this@singleUse.contentType()
+    override fun contentLength() = this@singleUse.contentLength()
+    override fun writeTo(sink: BufferedSink) = this@singleUse.writeTo(sink)
+    override fun isOneShot() = true
+}
 
 actual class HttpEngine actual constructor(
     connectTimeoutMs: Long,
@@ -74,6 +86,23 @@ actual class HttpEngine actual constructor(
 
 
 
+    internal actual suspend fun read(url: String, headers: Map<String, String>): HttpResponse =
+        suspendCancellableCoroutine { continuation ->
+            val builder = Request.Builder().url(url)
+            headers.forEach { (key, value) -> builder.header(key, value) }
+            val call = client().newCall(builder.build())
+            continuation.invokeOnCancellation { call.cancel() }
+            call.enqueue(object : Callback {
+                override fun onFailure(call: Call, e: IOException) {
+                    continuation.resumeWith(Result.failure(e))
+                }
+
+                override fun onResponse(call: Call, response: Response) {
+                    continuation.resumeWith(runCatching { response.use { readResponse(it, null) } })
+                }
+            })
+        }
+
     actual fun redirectLocation(url: String): String? {
         val request = Request.Builder().url(url).header("User-Agent", app.ailiaili.core.model.USER_AGENT).build()
         val redirects = client().newBuilder().followRedirects(false).build()
@@ -95,7 +124,7 @@ actual class HttpEngine actual constructor(
         if (range != null) builder.header("Range", range)
         if (form != null) {
             val body = FormBody.Builder().apply { form.forEach { (k, v) -> add(k, v) } }.build()
-            builder.post(body)
+            builder.post(body.singleUse())
         } else {
             builder.method(method, null)
         }
@@ -111,7 +140,7 @@ actual class HttpEngine actual constructor(
     ): HttpResponse {
         val builder = Request.Builder()
             .url(url)
-            .post(json.toRequestBody("application/json; charset=utf-8".toMediaType()))
+            .post(json.toRequestBody("application/json; charset=utf-8".toMediaType()).singleUse())
         headers.forEach { (key, value) -> builder.header(key, value) }
         client().newCall(builder.build()).execute().use { resp ->
             return readResponse(resp, null)
@@ -138,7 +167,7 @@ actual class HttpEngine actual constructor(
                 )
             }
             .build()
-        val builder = Request.Builder().url(url).post(body)
+        val builder = Request.Builder().url(url).post(body.singleUse())
         headers.forEach { (key, value) -> builder.header(key, value) }
         client().newCall(builder.build()).execute().use { resp ->
             return readResponse(resp, null)
@@ -252,7 +281,7 @@ actual class HttpEngine actual constructor(
      *  不能在下载结束时移除：还在排队的第二个下载会拿到新锁失去互斥。 */
     private val downloadGates = java.util.concurrent.ConcurrentHashMap<String, Any>()
 
-    actual fun openStream(url: String, headers: Map<String, String>): InputStream {
+    actual fun openStream(url: String, headers: Map<String, String>): HttpStream {
         val builder = Request.Builder().url(url).get()
         headers.forEach { (key, value) -> builder.header(key, value) }
         val resp = client().newCall(builder.build()).execute()
@@ -264,25 +293,19 @@ actual class HttpEngine actual constructor(
             resp.close()
             error("响应为空")
         }
-        return object : FilterInputStream(body.byteStream()) {
-            override fun close() {
-                runCatching { super.close() }
-                resp.close()
-            }
+        val policy = resp.cacheControl
+        val age = resp.header("Age")?.toIntOrNull()?.coerceAtLeast(0) ?: 0
+        val until = when {
+            resp.code != 200 || policy.noStore || policy.noCache || policy.isPrivate || resp.header("Vary") == "*" -> 0L
+            policy.maxAgeSeconds >= 0 -> resp.receivedResponseAtMillis + (policy.maxAgeSeconds - age) * 1000L
+            else -> resp.headers.getDate("Expires")?.time ?: Long.MAX_VALUE
         }
+        return HttpStream(body.byteStream(), body.contentType()?.let { "${it.type}/${it.subtype}" }, body.contentLength(), until)
     }
 
     private fun readResponse(resp: okhttp3.Response, maxBytes: Int?): HttpResponse {
         val bytes = if (maxBytes != null) {
-            val stream = resp.body?.byteStream() ?: return HttpResponse(resp.code, ByteArray(0), headersOf(resp))
-            val buf = ByteArray(maxBytes)
-            var n = 0
-            while (n < maxBytes) {
-                val read = stream.read(buf, n, maxBytes - n)
-                if (read <= 0) break
-                n += read
-            }
-            buf.copyOf(n)
+            resp.peekBody(maxBytes.toLong()).bytes()
         } else {
             resp.body?.bytes() ?: ByteArray(0)
         }
