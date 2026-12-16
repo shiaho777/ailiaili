@@ -16,6 +16,47 @@ import kotlin.test.assertTrue
 
 class OfflineCacheTest {
     @Test
+    fun retriesReuseOnlyIntactStagedTracks() {
+        val dir = Files.createTempDirectory("staged-download").toFile()
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        val videos = java.util.concurrent.atomic.AtomicInteger()
+        val audio = java.util.concurrent.atomic.AtomicInteger()
+        server.createContext("/") { exchange ->
+            exchange.use {
+                if (it.requestURI.path == "/video") {
+                    videos.incrementAndGet()
+                } else if (audio.incrementAndGet() <= 2) {
+                    it.sendResponseHeaders(404, -1)
+                    return@use
+                }
+                it.sendResponseHeaders(200, 6)
+                it.responseBody.write("abcdef".toByteArray())
+            }
+        }
+        server.start()
+        try {
+            val cache = OfflineCache(AppFile(dir.path))
+            val client = HttpEngine(2000, 2000)
+            val base = "http://127.0.0.1:${server.address.port}"
+            val request = DownloadRequest("BVtest", 1L, "episode", "", 80)
+            val info = PlayInfo("$base/video", "$base/audio", emptyList(), 0, emptyList(), 80)
+            fun attempt() = cache.download(request, info, client, DownloadCancellation()) { _, _, _ -> }
+            repeat(2) { assertFailsWith<IllegalStateException> { attempt() } }
+            assertEquals(1, videos.get())
+            assertTrue(cache.list().isEmpty())
+            dir.resolve("BVtest/1/.pending-80/video.m4s").writeText("ab")
+            val saved = attempt()
+            assertEquals(2, videos.get())
+            assertEquals("abcdef", File(saved.videoPath).readText())
+            assertEquals("abcdef", File(checkNotNull(saved.audioPath)).readText())
+            assertEquals(saved, cache.list().single())
+        } finally {
+            server.stop(0)
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
     fun deletionChecksTheDisplayedCopyAndPreservesOtherPartsAndPartialDownloads() {
         val dir = Files.createTempDirectory("offline-selection").toFile()
         try {

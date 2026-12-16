@@ -73,6 +73,28 @@ class OfflineLibraryTest {
     }
 
     @Test
+    fun failedExportKeepsPlaybackAndDirectorySelectionAvailable() = runComposeUiTest {
+        val entry = videos.first().entry
+        val request = DownloadRequest(entry.bvid, entry.cid, entry.title, "", 80, destination = "content://folder")
+        val failed = DownloadTask(request, DownloadPhase.Failed, savedVideoPath = entry.videoPath, exportPending = true)
+        val queue = mutableStateOf(listOf(failed))
+        var played: CacheEntry? = null
+        setContent {
+            MaterialTheme {
+                Box(Modifier.size(380.dp, 720.dp)) {
+                    OfflinePage(videos, queue, DownloadNetwork.Offline, true, 0, false, null, false, true,
+                        {}, {}, {}, { played = it }, onDelete = {})
+                }
+            }
+        }
+        onNodeWithText("已缓存，导出未完成").assertIsDisplayed()
+        onNodeWithText("重试导出").assertHasClickAction()
+        onNodeWithText("另选目录").assertHasClickAction()
+        onNodeWithText("播放已缓存视频").performClick()
+        assertEquals(entry, played)
+    }
+
+    @Test
     fun phoneKeepsQueryWhenShowingTasksAndPlaysTheChosenPart() = runComposeUiTest {
         var played: CacheEntry? = null
         val queue = mutableStateOf(tasks)

@@ -69,6 +69,7 @@ object AppGraph {
             },
             removePartial = cache::discard,
             savedEntry = cache::savedEntry,
+            exportDestination = cache::exportDestination,
             saveExtras = { request, entry ->
                 cachePlaybackExtras(repo, request, entry) {
                     downloads.network.value == DownloadNetwork.Available

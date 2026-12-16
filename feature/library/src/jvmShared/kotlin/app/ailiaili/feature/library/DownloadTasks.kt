@@ -231,6 +231,7 @@ private fun DownloadTaskCard(
     task: DownloadTask, network: DownloadNetwork, modifier: Modifier, onPrioritize: (() -> Unit)?,
     onPlay: (() -> Unit)?, onDiscard: () -> Unit,
 ) {
+    val scope = rememberCoroutineScope()
     val colors = MaterialTheme.colorScheme
     val transferring = task.phase == DownloadPhase.Video || task.phase == DownloadPhase.Audio
     val showBytes = transferring || task.phase.canResume && task.savedVideoPath == null
@@ -261,6 +262,8 @@ private fun DownloadTaskCard(
                     Text(task.request.title.ifBlank { task.request.bvid }, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), itemVerticalAlignment = Alignment.CenterVertically) {
                         val status = when {
+                            task.exportPending && task.phase == DownloadPhase.Failed -> "已缓存，导出未完成"
+                            task.exportPending && task.phase == DownloadPhase.Finalizing -> "正在导出"
                             task.savedVideoPath != null && task.phase == DownloadPhase.Failed -> "附加内容未完成"
                             task.savedVideoPath != null && task.phase == DownloadPhase.Finalizing -> "正在保存附加内容"
                             else -> phaseLabel(task.phase, network)
@@ -315,9 +318,24 @@ private fun DownloadTaskCard(
                     if (onPlay != null) TaskActionPill("播放已缓存视频", onPlay)
                     if (task.phase.canResume) {
                         TaskActionPill(
-                            if (task.savedVideoPath != null) "补下附加内容" else if (task.phase == DownloadPhase.Failed) "重试" else "继续",
+                            when {
+                                task.exportPending -> "重试导出"
+                                task.savedVideoPath != null -> "补下附加内容"
+                                task.phase == DownloadPhase.Failed -> "重试"
+                                else -> "继续"
+                            },
                             { AppGraph.downloads.resume(task.request.key) },
                         )
+                        if (task.exportPending) {
+                            TaskActionPill("另选目录", {
+                                scope.launch {
+                                    val destination = app.ailiaili.core.data.chooseDirectory() ?: return@launch
+                                    withContext(ioDispatcher) {
+                                        runCatching { AppGraph.downloads.retryExport(task.request.key, destination) }
+                                    }.onFailure { QuickActions.showToast("无法保存导出目录，请重试") }
+                                }
+                            })
+                        }
                         TaskActionPill("移除任务", onDiscard)
                     }
                 }
