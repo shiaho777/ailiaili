@@ -160,32 +160,32 @@ actual class PlayerEngine actual constructor(private val preview: Boolean) {
             )
         }
 
-    actual fun setMediaInfo(title: String, artist: String) {
-        if (preview) return
-        // Windows 全局媒体键：起播时把控制权登记给当前引擎。
-        // macOS/Linux 无系统媒体会话（MPRIS/Now Playing 待立项），start 内部直接跳过。
-        DesktopMediaKeys.start()
-        DesktopMediaKeys.handler = DesktopMediaKeys.Handler { action ->
+    private val mediaKeys = object : DesktopMediaKeys.Handler {
+        override fun onMediaKey(action: Int) {
+            if (dead || DesktopMediaKeys.handler !== this) return
             when (action) {
                 0 -> if (isPlaying) pause() else play()
                 3 -> pause()
-                // 上一曲/下一曲由播放器层消费（队列/分P），引擎层只做暂停兜底。
                 else -> mediaKeyNav?.invoke(action)
             }
         }
     }
 
-    /** 播放器登记的媒体键导航回调（1=下一条 2=上一条）；离开播放页置 null。 */
+    @Synchronized
+    actual fun setMediaInfo(title: String, artist: String) {
+        if (preview || dead) return
+        DesktopMediaKeys.start()
+        DesktopMediaKeys.bind(mediaKeys)
+    }
+
     @Volatile
     private var mediaKeyNav: ((Int) -> Unit)? = null
 
+    @Synchronized
     actual fun setMediaKeyNav(nav: ((Int) -> Unit)?) {
-        if (preview) return
+        if (preview || dead) return
         mediaKeyNav = nav
-        if (nav == null && DesktopMediaKeys.handler != null) {
-            // 离开播放页：不再响应媒体键，避免误触已冻结的引擎。
-            DesktopMediaKeys.handler = null
-        }
+        if (nav == null) DesktopMediaKeys.unbind(mediaKeys)
     }
 
     actual fun play() {
@@ -356,8 +356,9 @@ actual class PlayerEngine actual constructor(private val preview: Boolean) {
         clock.acceptSpeed(speed)
     }
 
+    @Synchronized
     actual fun addListener(listener: PlaybackListener) {
-        listeners.add(listener)
+        if (!dead) listeners.add(listener)
     }
 
     actual fun removeListener(listener: PlaybackListener) {
@@ -456,8 +457,28 @@ actual class PlayerEngine actual constructor(private val preview: Boolean) {
         start(videoUrl.orEmpty(), audioUrl, positionMs)
     }
 
-    actual fun release() {
+    @Synchronized
+    private fun beginRelease(): Boolean {
+        if (dead) return false
         dead = true
+        DesktopMediaKeys.unbind(mediaKeys)
+        mediaKeyNav = null
+        listeners.clear()
+        pump.halt()
+        return true
+    }
+
+    internal actual fun dispose() {
+        if (beginRelease()) {
+            ioDispatcher.dispatch(kotlin.coroutines.EmptyCoroutineContext) { releaseResources() }
+        }
+    }
+
+    actual fun release() {
+        if (beginRelease()) releaseResources()
+    }
+
+    private fun releaseResources() {
         synchronized(gate) {
             playbackWorker.shutdownNow()
             runCatching { media?.release() }
@@ -506,7 +527,7 @@ actual class PlayerEngine actual constructor(private val preview: Boolean) {
         }, 150, TimeUnit.MILLISECONDS)
     }
 
-    fun peekImage() = pump.peek()
+    internal fun withFrame(draw: (org.jetbrains.skia.Image) -> Unit) = pump.withFrame(draw)
 
     actual suspend fun snapshot(displayName: String): String? =
         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
@@ -579,7 +600,7 @@ actual class PlayerEngine actual constructor(private val preview: Boolean) {
             add(":http-user-agent=${app.ailiaili.core.model.effectiveUserAgent()}")
             val bufferedTracks = input != url && (slave == null || audio != slave) && prebufferFraction > 0
             val software = softwareRecovery || !hardwareDecoding
-            val clockBuffer = BufferPolicy.desktopPresentationMs(software)
+            val clockBuffer = BufferPolicy.desktopPresentationMs(software, isMac)
             add(":network-caching=${if (bufferedTracks) clockBuffer else networkCaching}")
             if (!live) add(":file-caching=$clockBuffer")
             if (software) {
@@ -611,13 +632,33 @@ actual class PlayerEngine actual constructor(private val preview: Boolean) {
     }
 
     private fun notify(block: (PlaybackListener) -> Unit) {
+        if (dead || listeners.isEmpty()) return
         val copy = listeners.toList()
-        EventQueue.invokeLater { copy.forEach(block) }
+        EventQueue.invokeLater {
+            for (listener in copy) {
+                if (!dead && listener in listeners) block(listener)
+            }
+        }
     }
 
     private fun openPlayer(): Pair<MediaPlayerFactory, EmbeddedMediaPlayer> {
         val created = openFactory(highQualityAudio && windows)
-        val player = created.mediaPlayers().newEmbeddedMediaPlayer()
+        try {
+            val player = created.mediaPlayers().newEmbeddedMediaPlayer()
+            try {
+                installCallbacks(created, player)
+                return created to player
+            } catch (failure: Throwable) {
+                runCatching { player.release() }
+                throw failure
+            }
+        } catch (failure: Throwable) {
+            runCatching { created.release() }
+            throw failure
+        }
+    }
+
+    private fun installCallbacks(created: MediaPlayerFactory, player: EmbeddedMediaPlayer) {
         val formatCallback = object : BufferFormatCallback {
             override fun getBufferFormat(sourceWidth: Int, sourceHeight: Int): BufferFormat {
                 if (sourceWidth > 0 && sourceHeight > 0) decodedAspectRatio = sourceWidth.toFloat() / sourceHeight
@@ -633,9 +674,9 @@ actual class PlayerEngine actual constructor(private val preview: Boolean) {
                 val width = bufferFormat.width
                 val height = bufferFormat.height
                 if (width <= 0 || height <= 0) return
-                val pitch = bufferFormat.pitches.firstOrNull()?.takeIf { it >= width * 4 } ?: (width * 4)
-                pump.publish(source, width, height, pitch)
-                if (preview && !firstFrameDelivered.get() && firstFrameDelivered.compareAndSet(false, true)) {
+                val pitch = bufferFormat.pitches.firstOrNull() ?: return
+                if (!pump.publish(source, width, height, pitch)) return
+                if ((preview || live) && !firstFrameDelivered.get() && firstFrameDelivered.compareAndSet(false, true)) {
                     notify { it.onFirstFrame() }
                 }
             }
@@ -745,7 +786,6 @@ actual class PlayerEngine actual constructor(private val preview: Boolean) {
         }
         eventAdapter = events
         player.events().addMediaPlayerEventListener(events)
-        return created to player
     }
 
     private fun acceptTime(newTime: Long) {
@@ -830,6 +870,10 @@ actual class PlayerEngine actual constructor(private val preview: Boolean) {
 internal fun localMediaUri(path: String): String = Path.of(path).toUri().toASCIIString()
 
 @Composable
+actual fun rememberPlayerEngine(configure: PlayerEngine.() -> Unit): PlayerEngine =
+    androidx.compose.runtime.remember { PlayerEngine().apply(configure) }
+
+@Composable
 actual fun VideoSurface(engine: PlayerEngine, modifier: Modifier, scale: PlayerScale) {
     Box(
         modifier
@@ -890,11 +934,10 @@ private class VideoFrameNode(
         invalidateDraw()
     }
 
-    override fun ContentDrawScope.draw() {
-        val image = engine.peekImage() ?: return
+    override fun ContentDrawScope.draw() = engine.withFrame { image ->
         val srcW = image.width.toFloat()
         val srcH = image.height.toFloat()
-        if (srcW < 1f || srcH < 1f) return
+        if (srcW < 1f || srcH < 1f) return@withFrame
         val horizontal = size.width / srcW
         val vertical = size.height / srcH
         val factor = if (scale == PlayerScale.Crop) maxOf(horizontal, vertical) else minOf(horizontal, vertical)

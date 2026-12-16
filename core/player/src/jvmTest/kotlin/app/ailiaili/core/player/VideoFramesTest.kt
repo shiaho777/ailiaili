@@ -4,6 +4,8 @@ import java.nio.ByteBuffer
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 
 class VideoFramesTest {
     @Test
@@ -40,11 +42,9 @@ class VideoFramesTest {
 
     @Test
     fun shrinksAfterLargeFrameWithPadding() {
-        // 先拷一帧大的把行缓冲撑大（带 pitch 填充走慢路径），再拷小帧：
-        // 行缓冲只增不缩，整段 get/put 会逐行错位甚至越界。
         val bigPitch = 8
         val big = ByteBuffer.allocate(bigPitch * 2)
-        VideoFrames.copyRv32(big, srcPitch = bigPitch, width = 1, height = 2, dest = ByteBuffer.allocate(bigPitch * 2), destPitch = bigPitch)
+        VideoFrames.copyRv32(big, srcPitch = bigPitch, width = 2, height = 2, dest = ByteBuffer.allocate(bigPitch * 2), destPitch = bigPitch)
 
         val src = ByteBuffer.wrap(
             byteArrayOf(
@@ -74,5 +74,50 @@ class VideoFramesTest {
         val out = ByteArray(8)
         dest.get(out)
         assertContentEquals(byteArrayOf(1, 2, 3, 4, 5, 6, 7, 8), out)
+    }
+
+    @Test
+    fun handlesDifferentPitchesWithoutTrailingPadding() {
+        val src = ByteBuffer.wrap(byteArrayOf(1, 2, 3, 4, 0, 5, 6, 7, 8))
+        src.position(3)
+        val dest = ByteBuffer.wrap(ByteArray(10) { 9 })
+        assertTrue(VideoFrames.copyRv32(src, 5, 1, 2, dest, 6))
+        assertEquals(3, src.position())
+        assertEquals(0, dest.position())
+        assertContentEquals(byteArrayOf(1, 2, 3, 4, 9, 9, 5, 6, 7, 8), dest.array())
+    }
+
+    @Test
+    fun rejectsBrokenLayoutsBeforeWriting() {
+        val src = ByteBuffer.allocate(16)
+        val dest = ByteBuffer.wrap(ByteArray(16) { 5 })
+        assertFalse(VideoFrames.copyRv32(src, 9, 2, 2, dest, 8))
+        assertFalse(VideoFrames.copyRv32(src, 8, 2, 2, dest, 9))
+        assertFalse(VideoFrames.copyRv32(src, 7, 2, 2, dest, 8))
+        assertFalse(VideoFrames.copyRv32(src, 8, Int.MAX_VALUE, Int.MAX_VALUE, dest, 8))
+        assertContentEquals(ByteArray(16) { 5 }, dest.array())
+    }
+
+    @Test
+    fun holdsIndependentFramesAndIgnoresTruncatedResizes() {
+        val pump = FramePump()
+        try {
+            val pixels = ByteBuffer.allocateDirect(16)
+            pump.publish(pixels, 2, 2, 8)
+            pump.withFrame { original ->
+                val before = original.encodeToData()!!.use { it.bytes }
+                repeat(4) { pixels.putInt(-1) }
+                pump.publish(pixels, 2, 2, 8)
+                assertFalse(pump.publish(pixels, 4, 4, 16))
+                assertEquals(2, pump.frameGeneration)
+                assertContentEquals(before, original.encodeToData()!!.use { it.bytes })
+                pump.snapshotCopy()!!.use { copy ->
+                    assertEquals(2, copy.width)
+                    assertFalse(before.contentEquals(copy.encodeToData()!!.use { it.bytes }))
+                }
+            }
+        } finally {
+            pump.release()
+        }
     }
 }

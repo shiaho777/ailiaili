@@ -5,6 +5,13 @@ import kotlin.test.assertEquals
 
 class BufferPolicyTest {
     @Test
+    fun macHardwareDecodingUsesTheLongerPresentationBuffer() {
+        assertEquals(400, BufferPolicy.desktopPresentationMs(softwareDecoding = false, macOS = true))
+        assertEquals(400, BufferPolicy.desktopPresentationMs(softwareDecoding = true, macOS = false))
+        assertEquals(10, BufferPolicy.desktopPresentationMs(softwareDecoding = false, macOS = false))
+    }
+
+    @Test
     fun autoWithoutMeasurementFallsBackToOldDefault() {
         assertEquals(
             1_000,

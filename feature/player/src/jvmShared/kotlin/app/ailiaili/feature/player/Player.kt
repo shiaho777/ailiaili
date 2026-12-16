@@ -237,7 +237,8 @@ import app.ailiaili.core.network.LiveDanmaku
 import app.ailiaili.core.model.LiveRoomInfo
 import app.ailiaili.core.player.PlaybackListener
 import app.ailiaili.core.player.playbackResumePosition
-import app.ailiaili.core.player.PlayerEngine
+import app.ailiaili.core.player.ReleasePlayerOnDispose
+import app.ailiaili.core.player.rememberPlayerEngine
 import app.ailiaili.core.player.playbackSeekTarget
 import app.ailiaili.core.model.PlayerScale
 import androidx.compose.material.icons.filled.Lock
@@ -253,7 +254,6 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
@@ -344,12 +344,11 @@ fun PlayerRoute(
     val recordLocal by rememberUpdatedState(onLocalStarted)
     val haptic = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
-    val engine = remember {
+    val engine = rememberPlayerEngine {
         val settings = AppGraph.repo.settings.value
-        PlayerEngine().apply {
-            configureCompatibility(settings.desktopHardwareDecoding, settings.desktopHighQualityAudio)
-        }
+        configureCompatibility(settings.desktopHardwareDecoding, settings.desktopHighQualityAudio)
     }
+    ReleasePlayerOnDispose(engine)
     fun leavePlayer() {
         engine.freeze()
         onBack()
@@ -976,12 +975,6 @@ fun PlayerRoute(
             fireHistory(now = true)
             engine.removeListener(listener)
             engine.freeze()
-            // ExoPlayer 必须在主线程 release；VLC 的 release 可能阻塞，放 IO。
-            if (isDesktopHost()) {
-                CoroutineScope(ioDispatcher).launch { engine.release() }
-            } else {
-                engine.release()
-            }
         }
     }
 
