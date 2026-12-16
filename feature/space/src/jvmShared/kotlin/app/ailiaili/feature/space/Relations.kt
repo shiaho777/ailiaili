@@ -27,7 +27,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -40,6 +39,7 @@ import app.ailiaili.core.designsystem.AliMaterial
 import app.ailiaili.core.designsystem.AliStageBody
 import app.ailiaili.core.designsystem.AliStagePageHeader
 import app.ailiaili.core.designsystem.BiliSearchField
+import app.ailiaili.core.designsystem.LoadMoreOnScroll
 import app.ailiaili.core.designsystem.LocalWheelSpeed
 import app.ailiaili.core.designsystem.RegisterPageRefresh
 import app.ailiaili.core.designsystem.aliControlFeedback
@@ -114,10 +114,9 @@ fun RelationsRoute(
                     val list = rememberLazyListState()
                     val shown = remember(page.rows, query) { page.rows.filter { it.matchesPerson(query.trim()) } }
                     val navBottom = shellBottomClearance()
-                    LaunchedEffect(list, shown.size, query, visible) {
-                        if (query.isNotBlank() || !visible || shown.isEmpty()) return@LaunchedEffect
-                        snapshotFlow { list.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: -1 }.collect { index ->
-                            if (index >= 0 && index >= shown.size - 4 && page.error == null) page.load()
+                    if (query.isBlank() && visible && page.error == null) {
+                        LoadMoreOnScroll(shown.size, { page.load() }) {
+                            list.layoutInfo.visibleItemsInfo.lastOrNull()?.index
                         }
                     }
                     Column {

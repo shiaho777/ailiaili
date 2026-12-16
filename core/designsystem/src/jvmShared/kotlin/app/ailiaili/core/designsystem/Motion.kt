@@ -22,8 +22,12 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.interaction.InteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.BlurEffect
+import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
@@ -81,12 +85,18 @@ fun AnimatedContentTransitionScope<*>.aliScreenTransition(
 }
 
 @Composable
-fun AnimatedVisibilityScope.aliTransitionBlur(max: Dp = 18.dp): Dp {
-    val radius by transition.animateDp(
+fun AnimatedVisibilityScope.aliTransitionBlur(max: Dp = 18.dp): Modifier {
+    val radius = transition.animateDp(
         transitionSpec = { aliSpring(AliSpring.Gentle) },
         label = "ali-transition-blur",
     ) { state -> if (state == EnterExitState.Visible) 0.dp else max }
-    return radius
+    val active by remember(radius) { derivedStateOf { radius.value > .5.dp } }
+    if (!active) return Modifier
+    return Modifier.graphicsLayer {
+        val px = radius.value.toPx()
+        renderEffect = if (px > 0f) BlurEffect(px, px, TileMode.Clamp) else null
+        clip = true
+    }
 }
 
 @Composable

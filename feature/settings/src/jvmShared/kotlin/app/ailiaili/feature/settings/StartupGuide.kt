@@ -72,10 +72,16 @@ private fun GuideArticle(
         contentAlignment = Alignment.Center,
     ) {
         val wide = maxWidth >= 600.dp && maxHeight >= 500.dp
-        val inset = if (wide) 36.dp else 20.dp
         val short = maxHeight < 440.dp
         val margin = if (wide) 20.dp else if (review && !short) 12.dp else 0.dp
-        val compact = (maxWidth - margin * 2) / LocalDensity.current.fontScale < 340.dp
+        val textWidth = (maxWidth - margin * 2) / LocalDensity.current.fontScale
+        val compact = textWidth < 340.dp
+        val narrow = textWidth < 240.dp
+        val inset = when {
+            narrow -> 10.dp
+            wide -> 36.dp
+            else -> 20.dp
+        }
         Surface(
             modifier = Modifier.padding(margin).widthIn(max = 688.dp).fillMaxWidth()
                 .then(if (wide) Modifier.heightIn(max = 700.dp) else Modifier),
@@ -99,8 +105,10 @@ private fun GuideArticle(
                             .padding(top = if (wide) 30.dp else 16.dp, bottom = 12.dp),
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Image(appIconPainter(), null, Modifier.size(34.dp))
-                            Spacer(Modifier.width(12.dp))
+                            if (!narrow) {
+                                Image(appIconPainter(), null, Modifier.size(34.dp))
+                                Spacer(Modifier.width(12.dp))
+                            }
                             Text("首次启动说明", Modifier.weight(1f), color = ink, style = MaterialTheme.typography.titleSmall)
                             Text("v$APP_VERSION", color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
                         }
@@ -110,7 +118,11 @@ private fun GuideArticle(
                         }
                         Spacer(Modifier.height(if (wide) 26.dp else 20.dp))
                         Text("欢迎使用 ailiaili", Modifier.semantics { heading() }, color = ink, fontWeight = FontWeight.Bold,
-                            style = if (wide) MaterialTheme.typography.headlineLarge else MaterialTheme.typography.headlineMedium)
+                            style = when {
+                                narrow -> MaterialTheme.typography.titleLarge
+                                wide -> MaterialTheme.typography.headlineLarge
+                                else -> MaterialTheme.typography.headlineMedium
+                            })
                         Spacer(Modifier.height(14.dp))
                         Text("不登录也能搜索和观看公开视频。扫码登录后，登录凭据只保存在本机。",
                             color = colors.onSurface, style = MaterialTheme.typography.bodyLarge, lineHeight = 27.sp)
@@ -142,9 +154,12 @@ private fun GuideArticle(
                             haptic.performHapticFeedback(HapticFeedbackType.Confirm)
                             onAccept()
                         }
-                    }, shape = MaterialTheme.shapes.medium, colors = ButtonDefaults.buttonColors(
-                        containerColor = ink, contentColor = colors.background,
-                    )) {
+                    }, shape = MaterialTheme.shapes.medium,
+                        contentPadding = if (narrow) PaddingValues(horizontal = 8.dp, vertical = 8.dp) else ButtonDefaults.ContentPadding,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = ink, contentColor = colors.background,
+                        ),
+                    ) {
                         Text(when {
                             review -> "关闭"
                             compact -> "同意并开始"

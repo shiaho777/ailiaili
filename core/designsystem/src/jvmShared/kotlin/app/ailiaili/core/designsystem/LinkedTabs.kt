@@ -19,6 +19,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -233,12 +234,13 @@ fun <T> AliTabContent(
         settle.snapTo(0f)
         settle.aliSpringTo(1f, kind = AliSpring.Gentle)
     }
-    val progress = settle.value
+    val settled by remember { derivedStateOf { settle.value >= .999f } }
     Box(
-        if (progress >= .999f) {
+        if (settled) {
             modifier
         } else {
             modifier.graphicsLayer {
+                val progress = settle.value
                 val sigma = (1f - progress) * blur.toPx()
                 renderEffect = if (sigma > .5f) BlurEffect(sigma, sigma, TileMode.Decal) else null
                 val size = scale + (1f - scale) * progress

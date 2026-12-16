@@ -57,10 +57,8 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -102,6 +100,7 @@ import app.ailiaili.core.designsystem.BiliPaginationFooter
 import app.ailiaili.core.designsystem.ContentFilter
 import app.ailiaili.core.designsystem.FilterAutoLoad
 import app.ailiaili.core.designsystem.LoadBox
+import app.ailiaili.core.designsystem.LoadMoreOnScroll
 import app.ailiaili.core.designsystem.LocalWheelSpeed
 import app.ailiaili.core.designsystem.LocalWindowForm
 import app.ailiaili.core.designsystem.MetaRow
@@ -439,14 +438,8 @@ internal fun BangumiGrid(
     footer: (@Composable () -> Unit)? = null,
 ) {
     val state = rememberLazyGridState()
-    val loadLatest by rememberUpdatedState(onLoadMore)
-    if (onLoadMore != null) {
-        LaunchedEffect(state, items.size) {
-            snapshotFlow { state.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0 }
-                .collect { last ->
-                    if (items.isNotEmpty() && last >= items.size - 4) loadLatest?.invoke()
-                }
-        }
+    LoadMoreOnScroll(items.size, onLoadMore) {
+        state.layoutInfo.visibleItemsInfo.lastOrNull()?.index
     }
     LazyVerticalGrid(
         columns = GridCells.Adaptive(LocalWindowForm.current.gridMin),
@@ -459,7 +452,7 @@ internal fun BangumiGrid(
         items(items, key = { it.seasonId }) { item ->
             BangumiCard(item, onClick, Modifier.animateItem())
         }
-        if (footer != null) item(span = { GridItemSpan(maxLineSpan) }) { footer() }
+        if (footer != null) item(contentType = "footer", span = { GridItemSpan(maxLineSpan) }) { footer() }
     }
 }
 
@@ -543,14 +536,8 @@ private fun UserSearchList(
     footer: (@Composable () -> Unit)?,
 ) {
     val state = rememberLazyListState()
-    val loadLatest by rememberUpdatedState(onLoadMore)
-    if (onLoadMore != null) {
-        LaunchedEffect(state, users.size) {
-            snapshotFlow { state.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0 }
-                .collect { last ->
-                    if (users.isNotEmpty() && last >= users.size - 4) loadLatest?.invoke()
-                }
-        }
+    LoadMoreOnScroll(users.size, onLoadMore) {
+        state.layoutInfo.visibleItemsInfo.lastOrNull()?.index
     }
     LazyColumn(
         state = state,
@@ -641,6 +628,6 @@ private fun UserSearchList(
                 }
             }
         }
-        if (footer != null) item { footer() }
+        if (footer != null) item(contentType = "footer") { footer() }
     }
 }
