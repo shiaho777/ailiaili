@@ -1,6 +1,6 @@
 # Release notes
 
-[正式发行包 / Published builds](https://github.com/shiaho777/ailiaili/releases) · [中文说明](../../README.zh-CN.md) · [English](../../README.md)
+[正式发行包 / Published builds](https://github.com/shiaho777/ailiaili/releases) · [中文说明](../../README.md) · [English](../../README.en.md)
 
 [构建 146](#2026-12-16--构建-146) · [构建 145](#2026-12-15--构建-145) · [首次发布](#首次发布) · [早期开发记录](#早期开发记录)
 

@@ -1,363 +1,366 @@
 <div align="center">
   <h1><img src="static/branding/sky.svg" width="100%" alt="ailiaili"></h1>
-  <p><strong>An unofficial Bilibili client for Android, Windows, macOS and Linux</strong></p>
-  <p>Plan a queue, jump to a line of dialogue and take your playlist offline.</p>
+  <p><strong>支持 Android、Windows、macOS 和 Linux 的第三方哔哩哔哩客户端</strong></p>
+  <p>按时间挑片，搜台词跳到想看的那一秒，出发前把片单下载到手机。</p>
   <p>
-    <a href="https://github.com/shiaho777/ailiaili/releases/latest"><img src="https://img.shields.io/github/v/release/shiaho777/ailiaili?style=flat-square&amp;label=Release&amp;color=377dac" alt="Latest release"></a>
-    <a href="https://github.com/shiaho777/ailiaili/actions/workflows/ci.yml"><img src="https://github.com/shiaho777/ailiaili/actions/workflows/ci.yml/badge.svg?branch=main" alt="Build and test status for main"></a>
+    <a href="https://github.com/shiaho777/ailiaili/releases/latest"><img src="https://img.shields.io/github/v/release/shiaho777/ailiaili?style=flat-square&amp;label=Release&amp;color=377dac" alt="最新版本"></a>
+    <a href="https://github.com/shiaho777/ailiaili/actions/workflows/ci.yml"><img src="https://github.com/shiaho777/ailiaili/actions/workflows/ci.yml/badge.svg?branch=main" alt="主分支构建与测试"></a>
     <a href="LICENSE"><img src="https://img.shields.io/badge/License-GPL--3.0-8068a2?style=flat-square" alt="GPL-3.0"></a>
   </p>
   <p>
-    <strong><a href="https://github.com/shiaho777/ailiaili/releases/latest">Download</a></strong> · <a href="#download">Install</a> · <a href="#quick-start">Guide</a> · <a href="#faq">FAQ</a> · <a href="README.zh-CN.md">简体中文</a>
+    <strong><a href="https://github.com/shiaho777/ailiaili/releases/latest">下载</a></strong> · <a href="#下载">安装</a> · <a href="#快速上手">指南</a> · <a href="#常见问题">常见问题</a> · <a href="README.en.md">English</a>
   </p>
 </div>
 
-## Screenshots
+## 截图
 
-Build 146 · Select an image for the full view.
+构建 146 · 点击截图查看原图
 
-**macOS · Dark mode**
-
-<p align="center">
-  <a href="static/screenshot/home.jpg"><img src="static/screenshot/home.jpg" width="49%" alt="Home with navigation on the left and four columns of recommended videos"></a>
-  <a href="static/screenshot/player.jpg"><img src="static/screenshot/player.jpg" width="49%" alt="Desktop player with playback controls and recommendations beside the video"></a>
-</p>
-
-**Android · Light mode**
+**macOS · 深色模式**
 
 <p align="center">
-  <a href="static/screenshot/android-home.png"><img src="static/screenshot/android-home.png" width="31%" alt="Home with a resume card and two columns of videos"></a>
-  <a href="static/screenshot/android-search.png"><img src="static/screenshot/android-search.png" width="31%" alt="Search results with tabs for videos, live streams, series and users"></a>
-  <a href="static/screenshot/android-player.png"><img src="static/screenshot/android-player.png" width="31%" alt="Portrait player with the description and video actions below the picture"></a>
+  <a href="static/screenshot/home.jpg"><img src="static/screenshot/home.jpg" width="49%" alt="桌面首页，左侧为频道和资料库，右侧为四列推荐视频"></a>
+  <a href="static/screenshot/player.jpg"><img src="static/screenshot/player.jpg" width="49%" alt="桌面播放器，左侧为视频画面和播放控件，右侧为相关推荐"></a>
 </p>
 
-## Download
+**Android · 浅色模式**
 
-**[Get the latest release](https://github.com/shiaho777/ailiaili/releases/latest)** · [Release notes](static/doc/release-notes.md) · [Build from source](#build-from-source)
+<p align="center">
+  <a href="static/screenshot/android-home.png"><img src="static/screenshot/android-home.png" width="31%" alt="首页的继续观看卡片和双列推荐"></a>
+  <a href="static/screenshot/android-search.png"><img src="static/screenshot/android-search.png" width="31%" alt="搜索结果中的视频、直播、番剧和用户分类"></a>
+  <a href="static/screenshot/android-player.png"><img src="static/screenshot/android-player.png" width="31%" alt="竖屏播放器下方的视频简介和互动按钮"></a>
+</p>
 
-### Supported platforms
+## 下载
 
-| Device | File | Installation |
+**[下载最新版本](https://github.com/shiaho777/ailiaili/releases/latest)** · [发行说明](static/doc/release-notes.md) · [从源码构建](#从源码构建)
+
+### 支持平台
+
+| 设备 | 文件 | 安装方法 |
 | --- | --- | --- |
-| Android 8.0 or later | APK | Open the APK to install or update a release build. If you use a preview, follow the migration steps below first. |
-| Windows x64 | MSI | Run the installer for your account, then open ailiaili from the Start menu. |
-| Windows x64 without installation | ZIP | Extract the entire ZIP and run `ailiaili.exe`. If you move the app, move the whole folder. |
-| Mac with Apple silicon | DMG | Install VLC for Apple silicon. Open the DMG and drag ailiaili into Applications. |
-| Linux | DEB | Install VLC for your architecture and [build the package on Linux](#build-from-source). |
+| Android 8.0 及以上 | APK | 正式版可直接安装或更新。预览版用户请先按下方步骤备份。 |
+| Windows x64 | MSI | 双击安装，完成后从开始菜单打开。 |
+| Windows x64 免安装 | ZIP | 完整解压后运行文件夹里的 `ailiaili.exe`。移动时请复制整个文件夹。 |
+| Mac（Apple 芯片） | DMG | 先安装 Apple 芯片版 VLC，再打开 DMG，把 ailiaili 拖入「应用程序」。 |
+| Linux | DEB | 安装同架构的 VLC，在 Linux 上[从源码构建](#从源码构建)。 |
 
 <details>
-<summary>How do I keep my settings when switching from an Android preview?</summary>
+<summary>Android 预览版换正式版，卸载前怎么备份？</summary>
 
-The release cannot replace the preview because the signing keys differ. **Back up your settings before uninstalling. Uninstalling removes offline videos and in-app backups.**
+预览版和正式版签名不同，无法覆盖安装。**卸载会清除应用内的离线视频和本机备份。**
 
-1. Open Settings → Downloads and storage → Settings backup and tap Export settings (导出设置).
-2. Use the Android share sheet to save `ailiaili-settings.json` to cloud storage or your Downloads folder. Check that you can find it outside the app before uninstalling the preview.
-3. Install the release APK. Return to Settings backup, tap Import settings (导入设置) and select the file you saved.
+1. 打开「设置 → 下载与存储 → 设置备份」，点「导出设置」。
+2. 在系统分享菜单中，把 `ailiaili-settings.json` 保存到网盘或手机的「下载」目录。确认能在应用外找到文件，再卸载预览版。
+3. 安装正式版，在同一位置点「导入设置」，选中刚才保存的文件。
 
-The backup contains preferences only. Sign in again and download any videos you want to watch offline.
+导入后请重新登录。设置备份不含视频，需要离线观看的内容请重新下载。
 
 </details>
 
 <details>
-<summary>Are the desktop packages signed? How do I check a download?</summary>
+<summary>Windows 和 macOS 的安装包有签名吗？怎么校验文件？</summary>
 
-Both Windows packages are unsigned. They include Java and LibVLC and share the same data in the `.ailiaili` folder in your home directory. The Mac build has no Apple Developer ID signature or notarization, so macOS may block it on first launch.
+Windows 两种安装包均未签名，已包含 Java 和 LibVLC，共用用户主目录下的 `.ailiaili` 数据。macOS 版未经 Apple 开发者 ID 签名和公证，系统可能会阻止首次启动。
 
-Run the command in the download folder, replacing the example filename with yours. Compare the output with the entry for that file in `SHA256SUMS` on the release page. If the values differ, do not install the file.
+在安装包所在目录运行对应命令，把示例文件名换成实际文件名。将输出与发布页 `SHA256SUMS` 中同名文件的值比对。如果不一致，请勿安装。
 
-| System | Command |
+| 系统 | 命令 |
 | --- | --- |
 | Windows PowerShell | `Get-FileHash -Algorithm SHA256 -LiteralPath "ailiaili.msi"` |
-| macOS Terminal | `shasum -a 256 "ailiaili.dmg"` |
+| macOS 终端 | `shasum -a 256 "ailiaili.dmg"` |
 
 </details>
 
-## Quick start
+## 快速上手
 
-| Task | Steps |
+| 想做什么 | 操作步骤 |
 | --- | --- |
-| Pick videos for a 30-minute break | Open the planner (这次看) in Watch Later. Select 30 minutes and enable auto-fill (自动补齐). Choose 换一组 for a different selection or 播放片单 to play it. |
-| Share a scene | On a video with subtitles, open Subtitles → Find dialogue (查找台词). Search for a phrase and select the line to jump to it. Under Share, choose 复制此刻 to copy a link that starts there. |
-| Download one part of a video | Open Offline → New download (新建下载). Paste the link or BV ID and select Next. Open the parts list (选择分 P) and select just the part you want. Return to the options, choose quality and subtitles, then select 加入队列. |
+| 按 30 分钟选片 | 打开「稍后再看 → 这次看」，选「30 分」，开启「自动补齐」。点「换一组」更换推荐，选好后点「播放片单」。 |
+| 分享视频中的一句台词 | 播放有字幕的视频时，点「字幕 → 查找台词」。搜到台词后点它跳转，再点「分享 → 复制此刻」，就能复制带时间点的链接。 |
+| 只下载指定分 P | 打开「离线 → 新建下载」，粘贴链接或 BV 号，点「下一步」。在「选择分 P」里只勾选需要的那一集，点「返回选项」，选好画质和字幕后点「加入队列」。 |
 
-[Find videos](#find-videos) · [Playback and interaction](#playback-and-interaction) · [Desktop shortcuts](#desktop-shortcuts) · [Library and downloads](#library-and-downloads) · [Accounts and settings](#accounts-and-settings)
+[找视频](#找视频) · [播放与互动](#播放与互动) · [桌面快捷键](#桌面快捷键) · [资料库与离线](#资料库与离线) · [账号与设置](#账号与设置)
 
-### Find videos
+### 找视频
 
 <details>
-<summary>Home, previews and content filters</summary>
+<summary>首页、封面预览与内容筛选</summary>
 
-- Home opens in Grid. Recommended, Popular, Rankings and Live each keep their content and position during the session. Wide windows remember your choice of large or compact covers. Use the menu beside a title to add it to Watch Later or block content.
-- Hover over a cover on desktop to preview a video. Pause, mute or seek in place. Moving away stops the preview. Card and Feed previews start with sound on and share your mute preference.
-- Refresh Recommended and use the arrows to revisit the last five batches and their scroll positions. The next batch is also available in the overflow menu on narrow screens. Start Feed from a specific video using its menu. Returning to the grid brings that video into view.
-- On Home, use the left side of the search bar to search Bilibili or Find on the right to search loaded items by title, creator, BV ID or room ID. Select the current channel again to scroll to the top without refreshing. Expand the inclusion or blocking controls to preview how many results would remain. Apply the rules globally to save them. Closing Find clears the local query and scope while keeping saved rules. Filter Popular by duration or jump to a range in Rankings. Filtering keeps the original rank numbers.
-- Open content filters from Home. Use inclusion keywords to show matching titles or creators, and block keywords, individual titles, or creators. You can also import your Bilibili blocklist. Select Apply to save both groups. Block rules take precedence.
+- 首页默认显示网格。推荐、热门、排行榜和直播分别保留本次浏览的内容和位置。宽屏可选「大图」或「紧凑」，应用会记住选择。点标题旁的菜单可以加入稍后再看或屏蔽内容。
+- 桌面端悬停在封面上即可预览，可暂停、静音或拖动进度条。移开鼠标会停止预览。卡片和片流预览默认有声，共用静音设置。
+- 推荐页的「换一批」保留最近五批内容和浏览位置。用左右箭头回看，在较窄的窗口里也可从更多菜单找下一批。点视频菜单里的「从这里看片流」从指定视频开始，返回网格时定位到正在看的视频。
+- 首页搜索栏左侧进入全站搜索，右侧的「本页查找」可按标题、UP 主、BV 号或直播间号查找已加载内容。再次点当前频道可回到顶部，列表不会刷新。展开「只看」或「屏蔽」可预览当前结果中会保留多少条。点「应用到全局」保存规则，退出查找只会清除本页查找词和查找范围。热门可按时长挑片，排行榜可按名次段跳转。筛选后仍显示原始榜单名次。
+- 在首页打开「内容筛选」，用「只看」挑选感兴趣的标题或 UP 主，用「屏蔽」排除关键词、指定标题或 UP 主，也可导入 B 站黑名单。两组规则点「应用」后同时生效，屏蔽优先。
 
 </details>
 
 <details>
-<summary>Feed and queue editing</summary>
+<summary>片流、选片与队列编排</summary>
 
-- Select Feed for immersive playback. Swipe vertically on mobile or use the scroll wheel or arrow keys on desktop. Desktop controls sit below the video. Select Grid or press Esc on desktop to return.
-- Wide windows open Feed with a docked directory. Collapse it to enlarge playback. Filter by length, add all matches to your queue, or locate the current video to reset the filters. Closing comments restores the directory and its search. Previous, play and next sit together below the picture. Feed speed carries over between videos during the session. When space and preview images are available, click a timestamped frame to seek. Escape closes the current panel before returning to the grid. Filter loaded comments and replies by text, creator or images. Feed keeps drafts separate for each video and reply recipient.
-- Select videos across Recommended, Popular and Rankings. The grid and Feed share a numbered queue. Batch add unselected results or move a video to the front by selecting it in the wide sidebar. In the queue editor, move individual picks, put short videos first, reverse or shuffle the list. Select a video to start there or undo the last edit. The queue belongs to the current account and session and does not sync to Watch Later.
-
-</details>
-
-<details>
-<summary>Search, links and categories</summary>
-
-- In Search on desktop, press ⌘K or Ctrl+K to select the query. Use the arrow keys to select suggestions, Enter to open, Tab to complete a keyword and Esc to dismiss suggestions. Paste a Bilibili link into the search field to see what it opens, including the part and timestamp when available. Open a b23.tv short link or pasted share message from Search.
-- Switch between video, live, series, and user search results or change the video sort order. Each view keeps its results and scroll position for the current query.
-- Select a recent or trending query to search, or use its diagonal arrow to edit it first. Use Manage to remove selected searches and Undo to restore them. Turning off recording pauses local history for this visit. Submitted searches still go to Bilibili.
-- Pin a search from the results page to save its keyword, category and video sort order. Clearing recent searches leaves pins in place.
-- Browse categories and videos in independently scrolling panes on wide screens. On phones, swipe through the category strip or open the directory with the grid icon. Find categories by name, common alias or ID. Pins are local to each account. Pin at least two categories to mix their videos in alternating order without duplicates.
-- Search loaded category videos by title, creator or BV ID and filter by duration. Sort by upload date or views and optionally keep only the first video per creator in that order. Load more or play the results as a queue. Each category keeps its own filters and scroll position.
-- Before opening an external page, review the source, destination site and full address. Copy the link, cancel to stay in the app or confirm to open it with your system.
+- 点「片流」进入沉浸播放，手机上下滑动换片，桌面用滚轮或方向键。桌面播放和互动控件在画面下方。点「网格」或在桌面按 Esc 返回。
+- 宽屏片流默认在右侧显示目录，点「收起目录」可放大画面。按时长和关键词筛选后，可批量选入匹配视频，点定位按钮清除条件并回到当前视频。关闭评论后，原来的目录和搜索词会恢复。画面下方可以切片、播放和调倍速，换片时沿用本次的片流倍速。空间充足且视频提供预览图时，点击带时间的画面即可跳转。按 Esc 先关闭当前面板，再返回网格。可按文字、作者和图片筛选已加载的评论与回复。在片流内，评论和不同回复对象的草稿分开保留。
+- 点「选片」跨推荐、热门和排行榜挑选视频。片流与网格共用队列，已选视频标出播放顺序。可从当前结果批量加入未选视频，点宽屏侧栏里的视频移到队首。在「编排」里可上移、下移、置顶、短片优先、倒序或随机打乱。点视频从该条开始连播，点「撤销」可恢复上一步操作前的队列。临时队列仅保留在当前账号的本次会话中，不会同步至稍后再看。
 
 </details>
 
 <details>
-<summary>Activity and creator profiles</summary>
+<summary>搜索、链接与分区</summary>
 
-- Activity has separate views for the timeline, videos, posts and live rooms. Pick a creator or star several to follow their updates together. Select the new posts prompt to bring in updates without losing your place while reading.
-- Filter loaded activity by title, text or author, hide reposts and queue the matching videos. Opening an item marks it as read. Mark the filtered results as read in one step and select Undo to reverse it. Stars and the last 4,000 read markers stay on this device for each account.
-- Activity details show the post and comments side by side on wide screens, with independent scrolling. On smaller screens, tap Comments below the post to jump to the discussion. Switch between popular and recent comments, refresh just the discussion, or expand and collapse replies.
-- Use thumbnails to browse photos in Activity details. Closing the image viewer keeps the current photo selected. Open the original post directly from a repost.
-- Creator profiles keep each tab’s search, filters and scroll position. Resume a recent video from Home, search all uploads, or find a post, collection or public folder among loaded items. Filter videos by duration and play or shuffle the visible results. In a collection or another creator’s public folder, choose **Load all** to include later pages. Back closes search before returning to the list.
-
-</details>
-
-### Playback and interaction
-
-<details>
-<summary>Video, live streams, quality, speed and seeking</summary>
-
-- Watch videos and live streams with danmaku. Select a name in the live chat list to open that user's profile. If you change live quality several times, the last selection takes priority. Reconnecting tries the last quality that played successfully. Use subtitles, quality and speed controls, resume playback, and optionally skip sponsored segments with SponsorBlock.
-- Open quality to see the active stream. The speed menu estimates the time left at the selected rate. Pick a preset or use the plus and minus buttons to adjust speed in 0.05× steps.
-- Move the mouse or tap the video to reveal the player. Click the elapsed time or press J on desktop to jump to a timestamp, a number of seconds, a relative offset such as +30 or -1:00, or a percentage. The dialog previews the remaining time at the current speed. After a jump of at least ten seconds, select the timestamp above the timeline to return to your previous position. The timestamp clears when the bottom bar hides.
-- For videos with separate audio tracks, playback starts with the highest-bitrate standard AAC track available. You can select other available tracks in the player.
-- Drag the volume slider beside the speaker on wide desktop players. On touch screens and narrow players, tap the percentage to open the slider. Click the speaker to mute or restore the last audible level. The desktop wheel and Up/Down keys adjust volume in 5% steps.
-- Fit, crop, or stretch the picture in the full player, and lock the fullscreen controls to avoid accidental input.
-- Open **More playback options → Playback information** to see progress, remaining time at the current speed, codecs and buffered time when available. The copy button captures a summary without stream URLs or local paths.
-- At the end of a video, select Replay in the center or use the playback button on the timeline to start over. When another video is queued, the countdown shows its title. You can play it immediately, cancel autoplay or replay the current video.
+- 桌面端在搜索页按 ⌘K 或 Ctrl+K 可选中搜索词。用上下键选择建议，回车打开，Tab 补全普通词条，Esc 关闭建议。搜索框支持直接粘贴 B 站链接，并提示将要打开的内容、分 P 和时间点。搜索框也能识别 b23.tv 短链接和分享文案里的短链接。
+- 搜索同一关键词时，切换视频、直播、番剧、用户或视频排序，会保留各自的结果和浏览位置。
+- 点击最近搜索或热搜的文字直接搜索，点右侧斜箭头只填入搜索框。「管理」支持勾选删除和撤销。「不记录」只暂停本次搜索页的本机记录，提交搜索时仍会向 B 站发送关键词。
+- 在搜索结果页点击图钉，将关键词、类型和视频排序固定到「常用搜索」。清空最近搜索不会删除固定项。
+- 分区目录和视频在宽屏上可独立滚动。手机横滑切换分区，点网格图标打开完整目录。按名称、常见别称或编号查找分区，置顶保存在当前账号本地。置顶至少两个分区后，点「混合浏览」交替查看各分区的视频，重复视频只出现一次。
+- 在分区内按标题、UP 主、BV 号和时长筛选已加载的视频。选「每位 UP 一条」只保留每位作者在当前排序下的第一条视频。可按发布时间或播放量排序，继续加载或按当前结果连播。切换分区会保留筛选和浏览位置。
+- 打开外部网页前会显示来源、目标网站和完整地址。可以先复制链接，或点「继续打开」交给系统处理。取消后留在应用内。
 
 </details>
 
 <details>
-<summary>Subtitle search, timestamped notes and danmaku</summary>
+<summary>动态与 UP 主空间</summary>
 
-- Open Subtitles → Find dialogue to search the loaded subtitles. Select a line to jump to it, or save an online video’s line as a note. Downloaded subtitles are searchable offline.
-- Select the bookmark beside an online video title or use More playback options to save a timestamp with an optional note. Select a note below the video to jump back. Search by note, video, part or creator in History → Notes. Guests can use notes too. Notes and pinned searches stay on the device, separate for each account.
-- Danmaku uses outlined text with the background off by default. Open Danmaku settings in More playback options to add a translucent black background, adjust coverage and opacity, or change timing for on-demand videos. On-demand videos also offer audio-only listening in this menu.
-- Temporarily clear on-screen danmaku from the player menu while keeping subtitles.
-- Click 弹 to toggle danmaku, or right-click or long-press it to open settings. Choose a position and color in the danmaku composer. Tap the swatch to reveal the palette in narrow windows. Press Enter to send or Esc to keep a draft for this video. On narrow screens, find additional actions under More playback options.
+- 动态页可切换综合、视频、图文和直播。选择一位 UP 主，或点亮星标集中浏览多位作者的动态。阅读时有新动态会先提示，点击后再更新列表。
+- 在已加载的动态中按标题、正文或作者搜索，可隐藏转发、筛选未读或连播匹配的视频。点开一条动态会标记为已读，也可将当前结果批量标为已读并撤销。星标与最近 4000 条已读标记按账号保存在本机。
+- 动态详情在宽屏下并排显示正文和评论，两边可以独立滚动。窄屏点正文下方的「评论」即可跳到讨论区。切换热门或最新、单独刷新评论、展开或收起回复都无需重新打开原帖。
+- 在动态详情中用缩略图切换图片，关闭大图后仍停在刚看的那张。转发内容可直接打开原动态。
+- UP 主空间的各个标签会保留搜索条件、筛选和滚动位置。主页可以续看，也可以查找已加载的内容，回车搜索全部投稿。动态支持按视频、图文和转发筛选。合集和其他 UP 主的公开收藏夹可按时长筛选、倒序或随机播放。播放队列只包含当前已加载的匹配视频，点「加载全部」可补齐后续页面。返回时先收起搜索，再回到列表。
+
+</details>
+
+### 播放与互动
+
+<details>
+<summary>视频与直播、画质、倍速和跳转</summary>
+
+- 播放视频和直播，支持弹幕、字幕、画质与倍速调节、续播，也可启用 SponsorBlock 跳过赞助片段。点击直播弹幕列表里的昵称可打开对应用户的主页。连续切换直播画质时以最后一次选择为准，断流重连时优先尝试上次播放的画质。
+- 点画质查看当前播放档位，点倍速查看按所选速度估算的剩余时间。可以直接选常用倍速，或按加减按钮以 0.05 倍为一步微调。
+- 桌面端移动鼠标或手机端点按画面可唤出播放控件。点已播放时间或在桌面按 J，输入时间、秒数、相对偏移（如 +30、-1:00）或百分比，可预览按当前倍速还需看多久。跳转至少 10 秒后，点进度条上方的原时间即可返回。标记随底栏收起，再次唤出底栏时不会重复显示。
+- 视频提供独立音轨时，播放器默认优先选择码率最高的标准 AAC 音轨，也可在播放器里手动切换其他可用音轨。
+- 桌面宽窗口可直接拖动喇叭旁的音量条，触屏和窄窗口可点音量百分比打开滑杆。点击喇叭可切换静音，解除静音时恢复之前的音量。桌面滚轮和上下方向键每次调节 5%。
+- 完整播放器支持适应、裁切和拉伸画面，全屏时可锁定控件以防误触。
+- 在「更多播放选项 → 播放信息」查看播放进度、预计剩余时间和音视频编码。播放器能提供缓冲数据时也会显示已缓冲时长。点右上角的复制按钮可复制当前摘要，不含播放地址或本地路径。
+- 视频结束后，点画面中央的「重播」或底栏的重播图标即可从头播放。自动连播时会显示下一条标题和倒计时，可以立即播放、取消连播或重播当前视频。
 
 </details>
 
 <details>
-<summary>Episodes, video details and sharing</summary>
+<summary>字幕检索、时间笔记与弹幕</summary>
 
-- Expand a series description or reverse the episode order. Jump by range in series with more than 30 episodes. The play button shows the local resume time or the next episode.
-- For landscape videos in wide windows, the title and actions sit below the picture. Browse recommendations, comments or collections on the right. Open a collection at the current episode and use the position button to find it again. The queue opens beside the video on wide screens or as a bottom sheet on narrow screens.
-- The description groups labeled links by destination and keeps the original text available. Copy a single link or the full description, check the destination before opening an external site, or select a chapter or timestamp to seek.
-- Sort related videos by views or publication date. Use search to filter by title, creator, BV ID and duration. Open the row menu to visit the creator, copy a link or add a video to Watch Later.
-- Select Data under a video title to see views and six interaction counts, both as totals and per 1,000 views. Select a count to copy the raw number or Copy Data for the full summary. Refreshing keeps your current part and playback position.
-- Open Share to copy the current part, a timed link or the BV ID. Long-press Like to review the coin cost and favorite folder before confirming the combined action.
-- Check your remaining balance before spending coins. Create a private folder without losing your other picks. In Share, set a start time and scan the QR code to open the same part on your phone. In Download, select uncached parts and choose whether to include danmaku and subtitles.
+- 在播放器的「字幕 → 查找台词」中搜索已加载的字幕，点一句台词定位播放。在线字幕可直接记为时间笔记，已缓存字幕可离线查找。
+- 点在线视频标题旁的书签图标或「更多播放选项 → 记下此刻」，可直接保存时间点，也可以写下笔记。在视频下方点笔记跳回原处，在「历史 → 笔记」按文字、标题、分 P 或 UP 主搜索。访客也可使用。本机笔记和常用搜索按账号区分，不会上传。
+- 弹幕文字带有细描边，默认关闭黑底。在播放器的「更多播放选项 → 弹幕设置」中可开启半透明黑底、调整显示区域与不透明度，点播还可调整时间偏移。可在「更多播放选项」切到听视频。播放器支持临时清屏，隐藏画面上的弹幕并保留字幕。
+- 单击「弹」开关弹幕，右键或长按打开弹幕设置。点「发弹幕」可选择滚动、顶部或底部和文字颜色。窄窗口里点色块展开色板。按回车发送，按 Esc 收起并保留当前视频的草稿。窗口较窄时可在「更多播放选项」里找到底栏放不下的操作。
 
 </details>
 
 <details>
-<summary>Comments, replies and messages</summary>
+<summary>番剧选集、视频详情与分享</summary>
 
-- Hot comments, recent comments and reply threads keep separate reading positions. Search or filter the loaded comments and replies, then load more to extend the results. Select a timestamp below a comment to seek. Drafts stay separate for each recipient while the video is open.
-- Search loaded comments and replies by author or text, or filter for the creator, images or threads with replies. Open a single thread and return to your reading position. While the detail page stays open, each reply target has a separate draft.
-- Scroll to the bottom of comments or replies to load the next page. Select Reply to see an excerpt above the composer. Sign in to delete your own comments and replies on videos and activity posts.
-- Select the smiley to find emotes by name. Expand the composer to see the character count or insert the current playback time on the video page. Drafts over 1,000 characters stay intact until you shorten them. On desktop, press Enter for a new line or Ctrl+Enter or Command+Enter to send.
-- Open Messages below Activity in the sidebar or from the bottom bar on narrow screens. The badge counts unread notifications and private messages. Read replies, mentions and likes in the app. System notices ask for confirmation before opening in a browser.
-- Search conversations by name, UID, latest message or draft. Start a chat with a UID or profile link. Drafts stay in memory for the current account until the app closes. Each image can be up to 10 MiB. Uploading and failed images share a 20 MiB limit per account. Retry or remove failed images to free up space.
-- Search loaded chat messages, load earlier history and open shared videos or posts. When reading older messages, use the new message prompt to return to the latest one. On desktop, press Ctrl+Enter or ⌘+Enter to send and Enter for a new line.
-
-</details>
-
-<details>
-<summary>Android picture-in-picture and landscape controls</summary>
-
-- On Android devices that allow picture-in-picture, go Home while a video is playing to keep watching in a small window. Paused videos and audio-only playback stay out of picture-in-picture. If Android closes the app in the background, a paused video stays paused when you restore the player from Recents.
-- In landscape on Android, tap the video to see the battery level and the title. Long titles scroll automatically. On regular online videos you can like, read comments, save to favorites, or share without leaving the player. Swipe in from an edge to reveal the system bars in fullscreen.
-- On Android, the danmaku editor sits above the keyboard. Tap the swatch to change position and color, or close the editor to keep the draft. Swipe horizontally to reach additional filters and actions in fullscreen comments.
+- 番剧详情可展开简介，按正序或倒序选集。超过 30 集时可按区间跳转。播放按钮显示本机续看时间或下一集。
+- 宽屏播放横版视频时，标题和互动按钮位于画面下方，右侧可切换推荐、评论和合集。打开合集会定位到正在播放的条目，滚动后点「定位当前」即可回到该集。播放队列在宽屏显示于右侧，窄屏从底部展开。
+- 简介中单独成行的链接会显示名称和域名，可单独复制。点击外链先预览地址，点「看原文」可切回完整简介。点章节或时间点跳到对应片段。
+- 在播放器的推荐列表里按播放量或发布时间排序，点搜索图标按标题、UP 主、BV 号和时长查找。视频旁的菜单可以打开作者主页、复制链接或加入稍后再看。
+- 点击视频标题下的「数据」查看播放量、六项互动总数和每千次播放的互动次数。点单项复制原始数字，点「复制数据」复制整份摘要。刷新数据会保留当前分 P 和播放进度。
+- 打开「分享」可以复制当前分 P 链接、带播放时间的链接或 BV 号。长按点赞，核对投币数量和收藏夹后确认三连。
+- 投币前可查看投后余额。新建私密收藏夹时会保留其他勾选。「分享」里可指定起播时间，用手机扫码打开对应分 P。「缓存」里可批量选择未缓存的分 P，单独选择是否保存弹幕和字幕。
 
 </details>
 
 <details>
-<summary>Desktop theater mode, mini-player and mouse controls</summary>
+<summary>评论、回复与私信</summary>
 
-- Press T on desktop to fill the window with video. Use the player controls to open comments or select a part in theater mode or full screen. Longer part lists support search by number or title and show local progress. On wide screens the side panel sits beside the video.
-- On desktop, select the mini-player button or press P to keep the current video in a draggable, always-on-top window. Press Escape to restore the player.
-- During desktop playback, move the pointer to reveal the bottom bar and move near the top edge for the corner buttons. Controls hide after about 1.2 seconds of inactivity.
-- Tap Left or Right to seek. Hold either key to play at 2× by default and release it to restore the regular speed. The player remembers the boost speed you choose.
-- Use the player’s previous and next buttons to revisit videos, live streams, and downloads played in the current app session. The default desktop shortcuts are Alt+Left and Alt+Right. Hover over playback controls to see their current key bindings.
-- Use mouse side buttons to go back and forward through pages and navigation tabs.
+- 评论的热门、最新和楼中楼分别记住阅读位置。搜索和「只看 UP」包括已加载的回复，可继续加载更多。点评论下的时间点跳转播放。切换回复对象时，当前视频的各份草稿会分别保留，离开播放器后清除。
+- 按用户名或内容搜索已加载的评论和回复，也可以筛选 UP 主、有图或有回复的讨论。点「只看此楼」阅读完整对话，返回时保留原位置。详情页内，回复不同的人和直接评论各有独立草稿。
+- 评论和回复滑到底部会自动加载下一页。点「回复」可在输入框上方查看原文摘要。登录后可以删除自己在视频或动态下发表的评论和回复。
+- 点笑脸可按名称查找表情。展开输入框可查看字数，在视频播放页还可插入当前播放时间。超过 1000 字时会保留草稿并提示缩短。桌面端按 Enter 换行，按 Ctrl+Enter 或 Command+Enter 发送。
+- 从左侧栏「动态」下方的「消息」查看私信和站内未读总数，窄屏可从底栏进入。可在应用内浏览回复、提及和点赞，系统通知会先确认再打开网页。
+- 在私信列表按昵称、UID、最近消息或草稿内容查找，也可以通过 UID 或个人空间链接发起私信。草稿按账号保留在内存中，退出应用后清除。单张图片上限为 10 MiB，每个账号正在上传和发送失败的图片合计最多保留 20 MiB。可重试或移除发送失败的图片以腾出空间。
+- 在会话里查找已加载的文字，向前加载更早的记录，或直接打开分享的视频和动态。翻看旧消息时，点新消息提示即可回到最新位置。桌面端使用 Ctrl 或 ⌘ 加回车发送，单独回车换行。
 
 </details>
 
-### Desktop shortcuts
+<details>
+<summary>Android 画中画与横屏操作</summary>
 
-| Action | Default keys |
+- Android 设备支持且允许画中画时，播放视频期间返回桌面可在小窗中继续观看。暂停或使用「听视频」时不会自动进入画中画。如果系统回收了应用进程，从最近任务恢复播放页时，原先暂停的视频会保持暂停。
+- Android 横屏播放时，轻点画面可查看电量和视频标题，长标题会自动滚动。在线投稿可直接点赞、看评论、收藏或转发。全屏时从屏幕边缘滑入可临时显示系统栏。
+- Android 的弹幕输入条贴在键盘上方。点左侧色块切换位置和颜色，点叉号保留草稿。全屏评论里可左右滑动查看放不下的筛选项和互动按钮。
+
+</details>
+
+<details>
+<summary>桌面影院模式、小窗与鼠标操作</summary>
+
+- 桌面端按 T 在当前窗口进入影院模式。影院和全屏模式都能打开评论或选集，宽屏时面板与视频并排显示。分集列表显示本机观看进度，超过 5 集可按标题或序号查找。
+- 桌面可通过播放器的小窗按钮或默认快捷键 P 切到可拖动的置顶小窗，按 Esc 还原播放器。
+- 播放时，桌面端移动鼠标会显示底栏，靠近画面上沿才显示两角的按钮。鼠标静止约 1.2 秒后控件自动收起。
+- 轻按左右方向键分别快退、快进，长按任一方向键默认以 2 倍速播放，松手恢复原速。播放器会记住手动选择的长按倍速。
+- 播放器支持在本次应用会话看过的视频、直播和离线缓存之间前进或后退。桌面默认使用 Alt+← 和 Alt+→。悬停在播放控件上可以看到当前绑定的按键。
+- 鼠标侧键可在页面和导航标签之间前进或后退。
+
+</details>
+
+### 桌面快捷键
+
+| 操作 | 默认按键 |
 | --- | --- |
-| Play or pause · Mute | `Space` · `M` |
-| Seek backward or forward · Jump to time | `←` / `→` · `J` |
-| Previous or next video | `Alt + ←` / `Alt + →` |
-| Adjust volume | `↑` / `↓` |
-| Full screen · Theater mode · Mini-player | `F` · `T` · `P` |
-| Danmaku · Subtitles · Clear screen | `D` · `C` · `G` |
-| Shift subtitles 0.2 seconds earlier or later | `Z` / `X` |
-| Like · Open creator profile · Refresh page | `L` · `U` · `F5` |
+| 播放或暂停 · 静音 | `空格` · `M` |
+| 快退或快进 · 跳到指定时间 | `←` / `→` · `J` |
+| 上一个或下一个视频 | `Alt + ←` / `Alt + →` |
+| 调节音量 | `↑` / `↓` |
+| 全屏 · 影院模式 · 置顶小窗 | `F` · `T` · `P` |
+| 弹幕 · 字幕 · 临时清屏 | `D` · `C` · `G` |
+| 字幕提前或延后 0.2 秒 | `Z` / `X` |
+| 点赞 · 打开 UP 主空间 · 刷新页面 | `L` · `U` · `F5` |
 
-In Settings → Shortcuts, search by action or key, change a binding or filter to customized shortcuts. Global media keys are Windows-only. In-app shortcuts also work on macOS and Linux.
+在「设置 → 快捷键」按操作名称或按键查找、修改绑定，也可只看已修改的按键。全局媒体键仅支持 Windows。macOS 和 Linux 也可使用窗口内快捷键。
 
-### Library and downloads
+### 资料库与离线
 
 <details>
-<summary>Resume playback, History and My Library</summary>
+<summary>继续观看、历史与我的资料库</summary>
 
-- Resume up to eight unfinished videos or parts on Home. The shelf shows one part per video, sorted by recency or shortest remaining time. Use the arrows or swipe horizontally to browse the shelf. Select All to see the other parts. Dismissing a card keeps its saved position. Use Undo to restore a dismissed card or a single video removed from Watch Later. In Share, copy a link to the current part and timestamp. Paste it into Search to open it.
-- In History, filter by viewing date or progress. Combine title, creator, BV ID and local note keywords with spaces. Calendar marks and counts reflect loaded matches. Each filtered search can fetch up to three more pages automatically. Continue manually to look further back. Video and live history keep separate filters and scroll positions.
-- Select a record to resume, or use More to start over, see up to three neighboring records on either side or jump to a note for that part. Guests can resume recent videos on the device. Select all applies to loaded matches. Clearing all cloud history removes both video and live records and keeps local notes and downloads.
-- On wide screens, the creator list below your profile and My Library scroll independently. Select a creator to filter videos and notes, or use the arrow to open their profile. On narrow screens, use the creator button in My Library. Followed series are in the page header. Select your UID to copy it.
-- My Library combines playback progress, notes and downloads by video and part. Select a note count to expand timestamps or play the offline copy directly. The ten-minute filter sorts unfinished videos by time remaining at normal speed. Search videos, notes and loaded folder names together using space-separated keywords. Pinned folders stay on this device for the current account.
-- Under Notes in My Library, select a timestamp to play that part or copy a whole group of notes in chronological order. While searching, only matching notes are copied.
+- 首页保留最近八条未看完的在线视频或分 P。「继续观看」每个视频展示一个分 P，可按「最近」或「快看完」排序。用左右箭头或横向滑动翻组，点「全部」查看所有分 P 的进度。移出卡片会保留播放进度。误移出卡片或移出单条稍后再看视频时，可点「撤销」原位恢复。播放器的「分享 → 复制此刻」可复制带分 P 和时间点的链接，粘贴到搜索框即可打开。
+- 在「历史」按观看日期和进度筛选，或用空格组合标题、UP 主、BV 号和本机笔记关键词。日历标记和数量只统计已加载的匹配记录。筛选时每轮最多自动多查三页，可手动继续向前查找。视频和直播分别记住筛选条件与滚动位置。
+- 点历史记录从上次的位置继续播放，也可在「更多」里从头播放、查看前后各三条记录或跳到当前分 P 的笔记。访客可以打开本机续看记录。「全选」只选当前已加载的筛选结果，「清空全部云端历史」同时影响视频和直播，不删除本机笔记和缓存。
+- 「我的」在宽屏上分为两栏，个人资料下方的 UP 主列表和资料库可以独立滚动。点 UP 主筛选该作者的视频和笔记，点旁边的箭头打开个人空间。窄屏可从资料库右上角选择 UP 主。追番在页顶，点 UID 可复制。
+- 「我的资料库」按视频和分 P 合并本机续看、笔记和离线版本。点笔记数量展开时间点，点「离线播放」打开缓存。「还剩 10 分钟内」按原速剩余时长从短到长排列。搜索可同时查找视频、时间笔记和已加载的收藏夹名称，支持空格分词。置顶收藏夹仅保存在本机当前账号。
+- 在「我的资料库 → 笔记」按视频和分 P 回顾时间点。点一条笔记回到原处，点复制可按时间顺序复制这一组笔记。搜索时只复制匹配项。
 
 </details>
 
 <details>
-<summary>Watch Later, timed playlists and Favorites</summary>
+<summary>稍后再看、按时间选片与收藏夹</summary>
 
-- Search Watch Later by title, creator, or BV ID and play the matching visible videos.
-- In Watch Later, paste a link, BV ID or av ID and preview the video before adding it. Filter by progress or sort by date added and remaining length. Pins stay on this device for the current account and appear first in the default sort. Review finished videos before removing them. Cleanup skips pins and only affects the current results.
-- In the session panel, choose a preset or enter 1–180 minutes or a finish time such as 22:30. The time is converted to whole minutes when confirmed. Use + to pick videos in order. Refreshing suggestions keeps your picks. Automatic suggestions skip finished, excluded and unknown-length videos. Estimates include part progress, playback speed and autoplay countdowns, excluding buffering. Playback stops at the end of the queue. The time budget does not interrupt playback.
-- Select multiple videos to play, remove or append to the local travel playlist in Offline. Existing picks stay in place and duplicate parts are skipped. Confirm in Offline to start downloads.
-- Favorites opens directly to videos. Scroll folders and videos independently on wide screens or switch folders with the top tabs on smaller screens. Search folder names or videos within a folder. Each folder keeps its page and scroll position as you switch. Pinned folders also appear first when saving from the player.
-- Switch between covers and lists in Favorites and select the page number to jump to a page. The cover grid adjusts the number of videos per page to fit whole rows as the window changes width. Shuffle a folder or search results, or select videos on the current page to see their combined duration and play just those videos. Removing videos or deleting a folder requires confirmation.
-
-</details>
-
-<details>
-<summary>Travel playlists, download tasks and storage</summary>
-
-- In **Offline → Travel playlist**, choose saved videos, unfinished videos or Watch Later, or paste one link per line. Set 1–360 minutes and fill the remaining time from the filtered list. Estimates use remaining runtime at normal speed. Manual picks stay in order. The playlist is local to each account and removing an item keeps its files. Confirm downloads to queue only missing parts. Playback uses ready files only and follows your autoplay setting.
-- In **Offline**, select **New download** and enter a video link, BV ID or av ID. Choose quality, parts, subtitles and danmaku before queuing. Search the part list when there are more than eight parts. When the library is empty, you can also pick unfinished videos from the current account.
-- Downloads save available video chapters for offline playback in the app. You can also save subtitles and danmaku.
-- On wide screens the download queue and saved videos scroll independently. Switch between them on smaller screens. Prioritize a waiting task without interrupting the current transfer. Search saved videos by title, part or BV ID, filter by playback progress, and sort by size, time left, download date or title.
-- Add individual parts or whole multi-part videos to the download queue. Playback stays open after queuing. Select **View queue** in the confirmation to see the tasks. Pause, resume, or retry tasks in **Offline**.
-- Filter download tasks by status and retry failed downloads together.
-- Android requests notification access when you first use background downloads or enable live alerts. Allow notifications to view progress and pause tasks from the notification. Downloads still work if you decline. You can also restrict them to unmetered networks.
-- Resume unfinished tasks after restarting the app. After a temporary transfer error the app retries up to twice. If the network drops while saving subtitles or danmaku, the queue keeps the video and resumes the missing items when the connection is available again. If the byte range, length, or resource validator no longer matches when resuming, the app requests the file again from the beginning. Existing files are replaced only after the transfer passes validation.
-- Select multiple downloads and review the estimated space savings before deleting. Select all applies to the current results and excludes videos with pending tasks. Deletion removes only the selected local copies and associated files. Playback history is retained.
-- Downloads and Storage shows space used by saved videos and cached covers separately. Public Bilibili thumbnails can be reused for up to 24 hours. The disk cache is limited to 256 MiB. Clearing it keeps offline videos.
-
-</details>
-
-### Accounts and settings
-
-<details>
-<summary>First launch, navigation, QR sign-in and account switching</summary>
-
-- On first launch, read the introduction and open the full statement before choosing whether to continue. Revisit both under Settings → About → 首次启动说明.
-- The sidebar gives direct access to Watch Later, History, Offline and Favorites. Use the menu button to collapse it on wide screens. On phones, these destinations and Settings are under More in the bottom bar. Settings uses a category sidebar on wide screens and a horizontally scrollable category bar on smaller screens. Each category keeps its scroll position.
-- Sign in by QR code to access history, favorites, Watch Later, messages, and account interactions.
-- Switch accounts to keep them available on this device. Signing out removes the current account from the saved list and leaves the others available. Local playback positions are separate for each account and for guests, including offline playback.
-- The app keeps the view state of up to eight recent searches, creator profiles and series pages. Older pages may reopen at the top. Switching accounts or signing out clears this temporary state.
+- 稍后再看支持按标题、UP 主或 BV 号搜索，「播放搜索结果」只连播当前匹配且可见的视频。
+- 「稍后再看」支持粘贴视频链接、BV 号或 av 号，预览后确认加入。可按进度筛选、按加入时间或剩余时长排序。在默认排序下，本机为当前账号置顶的视频排在最前。「整理已看完」只移出当前筛选结果里未置顶的已看完视频，确认前可核对列表。
+- 在「这次看」选择分钟数，或点日历图标输入 1–180 分钟或结束时间（如 22:30）。按确认时剩余的整分钟搭配。点 ＋ 手选，换一组时保留手选顺序。自动补齐从筛选结果里跳过已看完、未知时长和临时排除的视频。估算考虑分 P 进度、当前倍速和自动连播倒计时，不含缓冲。播放到片单末尾停止，结束时间用于选片，不会强制中断播放。
+- 多选可播放所选、移出或加入「离线 → 随身片单」。已有片单会保留，重复分 P 会跳过，在离线页确认后才下载。
+- 「收藏夹」直接显示视频。宽屏左右两栏独立滚动，窄屏用顶部标签切换。可以分别搜索收藏夹和夹内视频，切换后保留各自的页码和浏览位置。置顶顺序也会用于播放器的收藏弹窗。
+- 收藏夹支持封面和列表两种视图，点页码可跳页。封面视图会根据窗口宽度调整每页数量，按整行排列视频。可以随机播放当前收藏夹或搜索结果，也可以多选本页视频，查看总时长后只播放所选视频。移出视频和删除收藏夹前会要求确认。
 
 </details>
 
 <details>
-<summary>Settings search, themes, fonts, network and backups</summary>
+<summary>随身片单、下载任务与缓存管理</summary>
 
-- On desktop, choose a custom cache directory and use the system tray where supported.
-- Search Settings for the startup page, forward and backward seek steps, download quality or download folder. Press Enter to open the first result or Esc to return to the previous category.
-- In Subtitles and Danmaku, adjust subtitle size and position, change danmaku timing and preview the style. Edit the HTTP proxy and User-Agent separately under Network. Save changes to the danmaku blocklist, proxy or User-Agent before leaving.
-- In Settings → Appearance, choose Ivory, Pale Blue, Pale Green, Pale Pink or Smoky Purple and adjust the background tint to Soft, Standard or Rich. Pages, sidebars, cards and dialogs follow the theme in both light and dark modes. Open Custom to adjust hue, saturation and brightness or enter a hex code, preview both modes and select Apply to save. Switching to a preset keeps the last custom color. On supported Android devices, Custom also offers the system palette. New installs use Ivory and follow the system appearance. Restore defaults returns the theme to Ivory with Standard tint.
-- The in-app ailiaili icon previews the current theme. Saving it updates the desktop window, tray and Mac Dock icons. Android receives the new icon for use in Recents where supported. Finder and the Android launcher keep the default ivory icon. Navigation, search and comments also follow the light or dark theme.
-- The interface and danmaku use MiSans by default, with system and imported fonts available in Settings → Appearance.
-- Exported JSON settings backups exclude sign-in credentials. Choose a backup to preview the startup page, playback quality, download quality and proxy status before importing. Android also offers the last backup exported on the device.
-- Imported fonts can be up to 64 MiB each. Settings backups are limited to 4 MiB for both import and export.
-
-</details>
-
-## FAQ
-
-[Report a problem](#contribute-and-get-help) · [Browse issues](https://github.com/shiaho777/ailiaili/issues)
-
-<details>
-<summary>What if desktop playback fails to start or the picture freezes?</summary>
-
-Check the [platform requirements](#supported-platforms). Windows packages include LibVLC. On macOS, Linux or when running from source, install VLC for the same architecture as the app.
-
-If the playback clock advances while the picture stays frozen, the desktop player tries software decoding at the current position. If the player cannot start, check the VLC message on the video and retry.
+- 在「离线 → 随身片单」从已缓存、最近在看、稍后再看选片，或每行粘贴一个链接。设置 1–360 分钟后，「按剩余时间补齐」会保留手选顺序，按正常倍速估算剩余时长，从当前筛选结果补入未看完的视频。片单按账号保存在本机，移出条目会保留缓存。确认下载时会跳过已有文件和队列中的任务。播放只使用已就绪的本地文件，沿用自动连播设置。
+- 在「离线」点「新建下载」，粘贴视频链接、BV 号或 av 号，确认画质、分 P、字幕和弹幕后加入队列。超过 8 个分 P 时可以搜索。没有缓存时，可从当前账号最近没看完的普通视频直接选择要下载的分 P。
+- 下载时会保存可用的视频章节，断网时也能在应用里查看和跳转。也可以一并保存字幕和弹幕。
+- 宽屏可同时浏览缓存和下载任务，两栏独立滚动。窄屏可以切换查看。「优先下载」把等待中的任务移到队首，当前传输会继续。已缓存的视频可按标题、分 P 或 BV 号搜索，用「继续看」和「已看完」筛选，再按大小、剩余时长、下载时间或标题排序。
+- 可以批量将分 P 加入下载队列。加入后留在播放器，点确认提示里的「查看队列」可打开下载任务。在「离线」里暂停、继续或重试任务。
+- 下载任务可按状态筛选并批量重试失败项。
+- Android 在首次使用后台下载或开启开播提醒时按需申请通知权限。允许通知后可在通知栏查看进度或暂停任务。拒绝通知仍可下载，也可设置仅在非计费网络下载。
+- 重启 App 后可继续未完成的任务。遇到临时传输错误时最多自动重试两次。保存字幕或弹幕时断网，队列会保留已下载的视频，联网后继续补齐缺失内容。如果续传时服务器返回的字节范围、长度或文件版本标识不一致，应用会从头重新请求，下载通过校验后才替换原文件。
+- 「管理缓存」可多选并预览预计释放的空间。全选只包含当前结果中没有关联下载任务的视频。确认删除只移除选中的本地版本及其附加内容，保留观看记录。
+- 「下载与存储」分别显示已下载视频和封面缓存的大小。B 站公开缩略图最多可复用 24 小时，磁盘缓存上限为 256 MiB。清除封面缓存会保留离线视频。
 
 </details>
 
-<details>
-<summary>Why are some quality options or AI subtitles missing?</summary>
+### 账号与设置
 
-Stream quality and subtitles depend on the video, account, and device. Bilibili often limits AI subtitles to signed-in users.
+<details>
+<summary>首次启动、导航、扫码登录与切换账号</summary>
+
+- 首次启动时可阅读简短介绍，点「查看完整声明」了解使用条款，再决定是否继续。之后可在「设置 → 关于 → 首次启动说明」重看。
+- 宽屏侧栏可以直接打开稍后再看、历史、离线和收藏夹。点左上角菜单可折叠侧栏。手机端可从底部「更多」打开这些页面和设置。设置在宽窗口中显示分类侧栏，在窄窗口中横向滑动切换分类，各分类分别记住滚动位置。
+- 扫码登录后可同步历史、收藏、稍后再看、私信及互动。
+- 切换账号会保留本机登录信息。退出登录会从本机已保存的账号中移除当前账号，其他账号仍可切换使用。每个账号和访客的播放进度分别保存，离线播放也按账号续播。
+- 搜索、个人空间和番剧详情合计保留最近 8 个页面的界面状态。较早的页面重新打开时可能回到顶部。切换账号或退出登录会清除这些临时状态。
 
 </details>
 
 <details>
-<summary>Do I have to download the video again if Android export fails?</summary>
+<summary>设置搜索、主题、字体、网络与备份</summary>
 
-No. Play the cached copy, retry export in the download queue or choose another folder. Android can merge compatible tracks into an MP4. In development builds the custom download folder holds exports, while the app keeps a cached copy. Desktop downloads retain separate tracks.
+- 桌面端支持自定义缓存目录，系统支持时还可使用托盘。
+- 在设置页顶部搜索启动页、快进和快退步长、下载画质或保存位置。按回车打开首个结果，按 Esc 返回原分类。
+- 在「字幕与弹幕」调整字幕字号、位置和弹幕时间偏移，预览弹幕样式。在「网络」分别编辑 HTTP 代理和 User-Agent。修改弹幕屏蔽词、代理或 User-Agent 后点「保存」生效。
+- 在「设置 → 外观」选择米白、浅蓝、浅绿、浅粉或烟紫，再把「底色浓度」调为柔和、标准或浓郁。浅色和深色模式下，页面、侧栏、卡片和弹窗都会跟着变色。打开「自定义」可分别拖动色相、饱和度和亮度滑杆，或输入十六进制色号，预览两种模式后点「应用」保存。切换预设会保留上次自定义的颜色。支持系统配色的 Android 设备可在「自定义」中选择「使用系统配色」。新安装默认使用米白主题，明暗跟随系统。点击「恢复默认」会回到米白和标准底色浓度。
+- 应用内的 ailiaili 图标会随选色实时预览。保存后，桌面端的窗口、托盘和 Mac Dock 图标也会跟着变色。Android 会将新图标用于最近任务，实际显示取决于系统。访达和 Android 桌面仍使用默认米白图标。导航、搜索和评论也跟随应用明暗主题。
+- 界面和弹幕默认使用 MiSans，可在「设置 → 外观」切换到系统默认字体或导入字体。
+- 导出的 JSON 设置备份不含登录凭据。导入时可先查看启动页、播放画质、下载画质和代理状态。Android 还可以恢复上次在本机导出的备份。
+- 导入字体时，单个文件上限为 64 MiB。设置备份的导入和导出上限均为 4 MiB。
+
+</details>
+
+## 常见问题
+
+[反馈问题](#贡献与反馈) · [查看已有反馈](https://github.com/shiaho777/ailiaili/issues)
+
+<details>
+<summary>桌面端打不开视频，或进度在走但画面不动怎么办？</summary>
+
+先核对[平台要求](#支持平台)。Windows 发布包已内置 LibVLC。macOS、Linux 和从源码运行的桌面版需要另装与应用架构一致的 VLC。
+
+桌面端播放视频时，如果进度在走但画面持续停住，播放器会尝试从当前位置切换到软件解码。若播放器无法启动，可根据画面上的 VLC 提示排查后重试。
 
 </details>
 
 <details>
-<summary>How does seeking on desktop affect the cache and audio sync?</summary>
+<summary>为什么有些画质或 AI 字幕不可用？</summary>
 
-The desktop player caches parts of on-demand streams for backward seeks and releases them when you leave the player.
-
-On desktop, resuming after a series of paused seeks realigns separate audio and video tracks at the last selected time. The player can retry a missing or stalled audio track. On macOS, the low end of the volume slider compensates for extra attenuation. At 0% playback is muted.
+画质与字幕取决于视频、账号和设备。B 站通常只向登录用户提供 AI 字幕。
 
 </details>
 
 <details>
-<summary>When do the sleep timer, live alerts and proxy settings apply?</summary>
+<summary>Android 导出失败后要重新下载吗？</summary>
 
-The sleep timer runs while the player page is open. Live notifications require the app to be running. The in-app proxy covers API, image, download, and live danmaku requests. Media streams use the playback engine's own connection.
+不用。可直接播放应用内缓存，也可在下载任务中重试导出或另选目录。Android 可将兼容的音视频轨道合成 MP4。开发版的自定义下载目录用于导出，应用缓存仍保留一份。桌面端分别保存音视频轨道。
 
 </details>
 
-## Build from source
+<details>
+<summary>桌面端回退时会重新下载吗？拖动进度条后如何同步声音？</summary>
 
-Run Gradle with **JDK 21** to match CI. On the first build, Gradle downloads MiSans Regular from Xiaomi and verifies its SHA-256 digest. On Windows, use `gradlew.bat` in place of `./gradlew`.
+桌面点播会临时缓存已读取的流数据，回退到已播片段时可复用本地字节，离开播放器后释放缓存。
 
-| Goal | Additional requirements | Command |
+桌面端暂停时连续拖动进度条，恢复播放时会按最后选择的时间重新对齐分离的音视频轨道。音轨未启动或中断时，播放器会尝试恢复。macOS 会补偿低音量档位的额外衰减，调到 0% 时静音。
+
+</details>
+
+<details>
+<summary>睡眠定时器、开播提醒和代理有哪些限制？</summary>
+
+睡眠定时器在播放页打开时生效。开播通知要求应用保持运行。应用内代理覆盖 API、图片、下载与直播弹幕请求，媒体流由播放引擎自行连接。
+
+</details>
+
+<a id="build-from-source"></a>
+
+## 从源码构建
+
+用 **JDK 21** 运行 Gradle，与 CI 保持一致。首次构建时，Gradle 从小米官网下载 MiSans Regular 并校验 SHA-256。Windows 请将 `./gradlew` 换成 `gradlew.bat`。
+
+| 目标 | 额外准备 | 命令 |
 | --- | --- | --- |
-| Build the Android debug APK | Configure the SDK path and install SDK Platform 37.0 and Build Tools 37.0.0 | `./gradlew :androidApp:assembleDebug` |
-| Run the desktop app | JDK 17 for the Gradle toolchain and VLC for the same architecture | `./gradlew :desktopApp:run` |
-| Package the desktop app | JDK 17 on the target operating system | `./gradlew :desktopApp:packageDistributionForCurrentOS` |
-| Package a Windows x64 MSI | JDK 17 and WiX 3 on PATH | `gradlew.bat :desktopApp:packageMsi` |
+| 构建 Android 调试包 | 配置 SDK 路径，安装 SDK Platform 37.0 和 Build Tools 37.0.0 | `./gradlew :androidApp:assembleDebug` |
+| 运行桌面版 | 为 Gradle 工具链提供 JDK 17，安装同架构的 VLC | `./gradlew :desktopApp:run` |
+| 打包当前桌面平台 | JDK 17，在目标系统上执行 | `./gradlew :desktopApp:packageDistributionForCurrentOS` |
+| 打包 Windows x64 MSI | JDK 17，将 WiX 3 加入 PATH | `gradlew.bat :desktopApp:packageMsi` |
 
-Find the debug APK in `androidApp/build/outputs/apk/debug/` and desktop packages in `desktopApp/build/compose/binaries/`. Windows packaging downloads VideoLAN.LibVLC.Windows from NuGet and verifies its SHA-256 digest.
+调试 APK 位于 `androidApp/build/outputs/apk/debug/`，桌面安装包位于 `desktopApp/build/compose/binaries/`。Windows 打包时会从 NuGet 下载 VideoLAN.LibVLC.Windows 并校验 SHA-256。
 
-## Contribute and get help
+<a id="contribute-and-get-help"></a>
 
-Check the [issue tracker](https://github.com/shiaho777/ailiaili/issues) for existing reports. Include the app version, platform, and reproduction steps. In **Settings → About** (设置 → 关于), you can copy the version and optionally copy diagnostics for playback or network issues. Review diagnostics, logs, and screenshots for private information before posting.
+## 贡献与反馈
 
-For changes, use an existing issue when one covers the work, open a pull request against `main`, and include the checks you ran. A PR that fixes an issue can use `Fixes #123` to close it on merge. The [development guide](static/doc/development.md) covers the code layout and shared conventions. [CI](.github/workflows/ci.yml) defines JVM tests, desktop compilation, and the Android debug build.
+请先在 [Issues](https://github.com/shiaho777/ailiaili/issues) 查找已有反馈。报告问题时请附上版本、平台和复现步骤。可以在「设置 → 关于」复制版本号，反馈播放或网络问题时也可复制诊断信息。提交前请检查诊断信息、日志和截图中的隐私内容。
 
-Use `./gradlew verifyJvm` to run the same JVM tests and desktop compilation as CI.
+贡献改动时，请复用已有的相关 Issue，向 `main` 提交 PR，并说明实际执行过的验证。修复对应 Issue 时可用 `Fixes #123` 在合并时关闭它。[开发指南](static/doc/development.md) 记录代码结构与共用约定，[CI 配置](.github/workflows/ci.yml) 包含 JVM 测试、桌面编译和 Android 调试构建。
 
-Open [shiaho’s Bilibili profile](https://space.bilibili.com/2127032909) from **Settings → About → 作者 shiaho**.
+运行 `./gradlew verifyJvm` 可执行与 CI 相同的 JVM 测试和桌面编译。
 
-## License and credits
+在「设置 → 关于」点「作者 shiaho」，即可打开 [shiaho 的哔哩哔哩主页](https://space.bilibili.com/2127032909)。
 
-Source code is licensed under [GPL-3.0](LICENSE). ailiaili is an unofficial, noncommercial project independent of Bilibili. Bilibili content and trademarks remain with their respective owners.
+## 许可与致谢
 
-[MiSans](https://hyperos.mi.com/font/zh/) is provided by Xiaomi under the MiSans Font License Agreement.
+源码采用 [GPL-3.0](LICENSE) 许可证。ailiaili 是非官方、非商业的独立项目，与哔哩哔哩官方无关。哔哩哔哩内容和商标归各自权利人所有。
 
-Thanks to [BiliDesk](https://github.com/ABING1111/BiliDesk), Kotlin, Compose Multiplatform, Media3, LibVLC, OkHttp, Coil, and the contributors to these projects.
+[MiSans 字体](https://hyperos.mi.com/font/zh/)由小米提供，遵循 MiSans 字体许可协议。
 
-<p align="center"><a href="#screenshots">Screenshots</a> · <a href="#download">Installation</a> · <a href="#quick-start">User guide</a></p>
+感谢 [BiliDesk](https://github.com/ABING1111/BiliDesk)、Kotlin、Compose Multiplatform、Media3、LibVLC、OkHttp、Coil 及这些项目的贡献者。
+
+<p align="center"><a href="#截图">返回截图</a> · <a href="#下载">下载安装</a> · <a href="#快速上手">使用指南</a></p>

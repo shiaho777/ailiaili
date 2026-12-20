@@ -6,6 +6,7 @@ from urllib.parse import unquote, urlsplit
 ROOT = Path(__file__).resolve().parents[2]
 DOCUMENTS = [
     ROOT / "README.md",
+    ROOT / "README.en.md",
     ROOT / "README.zh-CN.md",
     ROOT / "AGENTS.md",
     *sorted((ROOT / "static/doc").glob("*.md")),

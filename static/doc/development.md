@@ -1,6 +1,6 @@
 # Development guide
 
-[Project home](../../README.md) · [Build from source](../../README.md#build-from-source) · [Verification](#verification) · [Contributing](../../README.md#contribute-and-get-help)
+[Project home](../../README.md) · [Build from source](../../README.en.md#build-from-source) · [Verification](#verification) · [Contributing](../../README.en.md#contribute-and-get-help)
 
 ## Code layout
 
@@ -75,7 +75,7 @@ Use `BiliPaginationFooter` for list pagination that can fail after content is vi
 
 ## Verification
 
-See the [build requirements](../../README.md#build-from-source) and [CI workflow](../../.github/workflows/ci.yml).
+See the [build requirements](../../README.en.md#build-from-source) and [CI workflow](../../.github/workflows/ci.yml).
 
 | Check | Command |
 | --- | --- |
