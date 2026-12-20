@@ -8,7 +8,7 @@
     <a href="LICENSE"><img src="https://img.shields.io/badge/License-GPL--3.0-8068a2?style=flat-square" alt="GPL-3.0"></a>
   </p>
   <p>
-    <strong><a href="https://github.com/shiaho777/ailiaili/releases/latest">Download</a></strong> · <a href="#download">Install</a> · <a href="#features">Guide</a> · <a href="#faq">FAQ</a> · <a href="README.zh-CN.md">简体中文</a>
+    <strong><a href="https://github.com/shiaho777/ailiaili/releases/latest">Download</a></strong> · <a href="#download">Install</a> · <a href="#quick-start">Guide</a> · <a href="#faq">FAQ</a> · <a href="README.zh-CN.md">简体中文</a>
   </p>
 </div>
 
@@ -37,33 +37,48 @@ Build 146 · Select an image for the full view.
 
 ### Supported platforms
 
-| Platform | Package | Installation and playback |
+| Device | File | Installation |
 | --- | --- | --- |
-| Android 8.0+ (API 26) | Signed release APK | Uses Media3. No VLC installation required. |
-| Windows x64 | MSI installer or ZIP archive | Both include Java and LibVLC. Both are unsigned. |
-| macOS on Apple silicon | DMG | Install VLC for the same architecture, open the DMG and drag ailiaili into Applications. |
-| Linux | [Build a DEB on Linux](#build-from-source) | Install VLC for the same architecture as the app. |
-
-> [!IMPORTANT]
-> **Switching from an Android preview? Back up your data first.**
->
-> CI previews and releases use different signing keys. Before uninstalling the preview, search Settings for 备份, select Export settings (导出设置) and save any other local data you need separately. Uninstalling deletes offline videos. Future releases signed with the same key can update in place.
+| Android 8.0 or later | APK | Open the APK to install or update a release build. If you use a preview, follow the migration steps below first. |
+| Windows x64 | MSI | Run the installer for your account, then open ailiaili from the Start menu. |
+| Windows x64 without installation | ZIP | Extract the entire ZIP and run `ailiaili.exe`. If you move the app, move the whole folder. |
+| Mac with Apple silicon | DMG | Install VLC for Apple silicon. Open the DMG and drag ailiaili into Applications. |
+| Linux | DEB | Install VLC for your architecture and [build the package on Linux](#build-from-source). |
 
 <details>
-<summary>Desktop installation notes and file verification</summary>
+<summary>How do I keep my settings when switching from an Android preview?</summary>
 
-- **Windows** — The MSI installs for the current user. For the ZIP, extract the entire archive and run `ailiaili.exe`. Keep the `app` and `runtime` folders alongside it. Both packages share data in `.ailiaili` in your home directory.
-- **macOS** — The DMG has no Apple Developer ID signature or notarization. macOS may block first launch.
-- **Other desktop environments** — [Build from source](#build-from-source) on the target system. Running from source also requires VLC for the same architecture as the app.
-- **Verify a file** — Compare its SHA-256 digest with the matching entry in `SHA256SUMS` on the release page.
+The release cannot replace the preview because the signing keys differ. **Back up your settings before uninstalling. Uninstalling removes offline videos and in-app backups.**
+
+1. Open Settings → Downloads and storage → Settings backup and tap Export settings (导出设置).
+2. Use the Android share sheet to save `ailiaili-settings.json` to cloud storage or your Downloads folder. Check that you can find it outside the app before uninstalling the preview.
+3. Install the release APK. Return to Settings backup, tap Import settings (导入设置) and select the file you saved.
+
+The backup contains preferences only. Sign in again and download any videos you want to watch offline.
 
 </details>
 
-## Features
+<details>
+<summary>Are the desktop packages signed? How do I check a download?</summary>
 
-- **Plan a queue.** Open Watch Later → 这次看, enter 30 minutes, pick a few videos and let the app fill the remaining time.
-- **Find a moment.** Search Subtitles → Find dialogue (查找台词) for a phrase. Select a result to jump to it, then use Share → 复制此刻 to copy a timed link.
-- **Watch offline.** In Offline → Travel playlist (随身片单), choose videos and parts, then confirm the download. Downloaded subtitles stay searchable offline.
+Both Windows packages are unsigned. They include Java and LibVLC and share the same data in the `.ailiaili` folder in your home directory. The Mac build has no Apple Developer ID signature or notarization, so macOS may block it on first launch.
+
+Run the command in the download folder, replacing the example filename with yours. Compare the output with the entry for that file in `SHA256SUMS` on the release page. If the values differ, do not install the file.
+
+| System | Command |
+| --- | --- |
+| Windows PowerShell | `Get-FileHash -Algorithm SHA256 -LiteralPath "ailiaili.msi"` |
+| macOS Terminal | `shasum -a 256 "ailiaili.dmg"` |
+
+</details>
+
+## Quick start
+
+| Task | Steps |
+| --- | --- |
+| Pick videos for a 30-minute break | Open the planner (这次看) in Watch Later. Select 30 minutes and enable auto-fill (自动补齐). Choose 换一组 for a different selection or 播放片单 to play it. |
+| Share a scene | On a video with subtitles, open Subtitles → Find dialogue (查找台词). Search for a phrase and select the line to jump to it. Under Share, choose 复制此刻 to copy a link that starts there. |
+| Download one part of a video | Open Offline → New download (新建下载). Paste the link or BV ID and select Next. Open the parts list (选择分 P) and select just the part you want. Return to the options, choose quality and subtitles, then select 加入队列. |
 
 [Find videos](#find-videos) · [Playback and interaction](#playback-and-interaction) · [Desktop shortcuts](#desktop-shortcuts) · [Library and downloads](#library-and-downloads) · [Accounts and settings](#accounts-and-settings)
 
@@ -345,4 +360,4 @@ Source code is licensed under [GPL-3.0](LICENSE). ailiaili is an unofficial, non
 
 Thanks to [BiliDesk](https://github.com/ABING1111/BiliDesk), Kotlin, Compose Multiplatform, Media3, LibVLC, OkHttp, Coil, and the contributors to these projects.
 
-<p align="center"><a href="#screenshots">Screenshots</a> · <a href="#download">Installation</a> · <a href="#features">User guide</a></p>
+<p align="center"><a href="#screenshots">Screenshots</a> · <a href="#download">Installation</a> · <a href="#quick-start">User guide</a></p>

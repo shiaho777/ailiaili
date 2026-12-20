@@ -8,7 +8,7 @@
     <a href="LICENSE"><img src="https://img.shields.io/badge/License-GPL--3.0-8068a2?style=flat-square" alt="GPL-3.0"></a>
   </p>
   <p>
-    <strong><a href="https://github.com/shiaho777/ailiaili/releases/latest">下载</a></strong> · <a href="#下载">安装</a> · <a href="#功能">指南</a> · <a href="#常见问题">FAQ</a> · <a href="README.md">English</a>
+    <strong><a href="https://github.com/shiaho777/ailiaili/releases/latest">下载</a></strong> · <a href="#下载">安装</a> · <a href="#快速上手">指南</a> · <a href="#常见问题">FAQ</a> · <a href="README.md">English</a>
   </p>
 </div>
 
@@ -37,33 +37,48 @@
 
 ### 支持平台
 
-| 平台 | 选择安装包 | 安装与播放 |
+| 设备 | 文件 | 安装方法 |
 | --- | --- | --- |
-| Android 8.0+（API 26） | 正式签名的 APK | 使用 Media3 播放，无需安装 VLC。 |
-| Windows x64 | MSI 安装版或 ZIP 压缩包 | 两者都内置 Java 和 LibVLC，均未签名。 |
-| macOS（Apple 芯片） | DMG | 先安装同架构的 VLC，再打开 DMG，将 ailiaili 拖入「应用程序」。 |
-| Linux | [在本机构建 DEB](#从源码构建) | 安装与应用架构一致的 VLC。 |
-
-> [!IMPORTANT]
-> **Android 预览版用户请先备份**
->
-> CI 预览版与正式版签名不同。卸载前，在设置里搜索「备份」，选择「导出设置」，并另行保存需要的本地数据。卸载会删除离线视频。后续同签名的正式版可直接覆盖安装。
+| Android 8.0 及以上 | APK | 正式版可直接安装或更新。预览版用户请先按下方步骤备份。 |
+| Windows x64 | MSI | 双击安装，完成后从开始菜单打开。 |
+| Windows x64 免安装 | ZIP | 完整解压后运行文件夹里的 `ailiaili.exe`。移动时请复制整个文件夹。 |
+| Mac（Apple 芯片） | DMG | 先安装 Apple 芯片版 VLC，再打开 DMG，把 ailiaili 拖入「应用程序」。 |
+| Linux | DEB | 安装同架构的 VLC，在 Linux 上[从源码构建](#从源码构建)。 |
 
 <details>
-<summary>桌面安装注意事项与文件校验</summary>
+<summary>Android 预览版换正式版，卸载前怎么备份？</summary>
 
-- **Windows**　MSI 安装到当前用户。使用 ZIP 时，完整解压后运行 `ailiaili.exe`，保留同目录的 `app` 和 `runtime` 文件夹。两种方式共用用户目录下的 `.ailiaili` 数据。
-- **macOS**　DMG 未经 Apple 开发者 ID 签名和公证，macOS 可能会阻止首次启动。
-- **其他桌面环境**　可在目标系统上[从源码构建](#从源码构建)。从源码运行桌面版时也需要同架构的 VLC。
-- **校验文件**　计算安装包的 SHA-256，与发布页 `SHA256SUMS` 中对应文件的值比对。
+预览版和正式版签名不同，无法覆盖安装。**卸载会清除应用内的离线视频和本机备份。**
+
+1. 打开「设置 → 下载与存储 → 设置备份」，点「导出设置」。
+2. 在系统分享菜单中，把 `ailiaili-settings.json` 保存到网盘或手机的「下载」目录。确认能在应用外找到文件，再卸载预览版。
+3. 安装正式版，在同一位置点「导入设置」，选中刚才保存的文件。
+
+导入后请重新登录。设置备份不含视频，需要离线观看的内容请重新下载。
 
 </details>
 
-## 功能
+<details>
+<summary>Windows 和 macOS 的安装包有签名吗？怎么校验文件？</summary>
 
-- **选片连播**　在「稍后再看 → 这次看」输入 30 分钟，先选想看的视频，再让应用补齐剩余时间。
-- **定位片段**　在「字幕 → 查找台词」搜一句话，点结果跳到那一刻。选择「分享 → 复制此刻」即可分享带时间点的链接。
-- **离线观看**　在「离线 → 随身片单」选好视频和分 P，确认下载。缓存的字幕在断网时也能搜索。
+Windows 两种安装包均未签名，已包含 Java 和 LibVLC，共用用户主目录下的 `.ailiaili` 数据。macOS 版未经 Apple 开发者 ID 签名和公证，系统可能会阻止首次启动。
+
+在安装包所在目录运行对应命令，把示例文件名换成实际文件名。将输出与发布页 `SHA256SUMS` 中同名文件的值比对。如果不一致，请勿安装。
+
+| 系统 | 命令 |
+| --- | --- |
+| Windows PowerShell | `Get-FileHash -Algorithm SHA256 -LiteralPath "ailiaili.msi"` |
+| macOS 终端 | `shasum -a 256 "ailiaili.dmg"` |
+
+</details>
+
+## 快速上手
+
+| 想做什么 | 操作步骤 |
+| --- | --- |
+| 按 30 分钟选片 | 打开「稍后再看 → 这次看」，选「30 分」，开启「自动补齐」。点「换一组」更换推荐，选好后点「播放片单」。 |
+| 分享视频中的一句台词 | 播放有字幕的视频时，点「字幕 → 查找台词」。搜到台词后点它跳转，再点「分享 → 复制此刻」，就能复制带时间点的链接。 |
+| 只下载指定分 P | 打开「离线 → 新建下载」，粘贴链接或 BV 号，点「下一步」。在「选择分 P」里只勾选需要的那一集，点「返回选项」，选好画质和字幕后点「加入队列」。 |
 
 [找视频](#找视频) · [播放与互动](#播放与互动) · [桌面快捷键](#桌面快捷键) · [资料库与离线](#资料库与离线) · [账号与设置](#账号与设置)
 
@@ -344,4 +359,4 @@
 
 感谢 [BiliDesk](https://github.com/ABING1111/BiliDesk)、Kotlin、Compose Multiplatform、Media3、LibVLC、OkHttp、Coil 及这些项目的贡献者。
 
-<p align="center"><a href="#截图">返回截图</a> · <a href="#下载">下载安装</a> · <a href="#功能">使用指南</a></p>
+<p align="center"><a href="#截图">返回截图</a> · <a href="#下载">下载安装</a> · <a href="#快速上手">使用指南</a></p>
