@@ -1,19 +1,15 @@
 package app.ailiaili.feature.search
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
+import app.ailiaili.core.designsystem.StageAvatar
+import app.ailiaili.core.designsystem.BrowseRow
+import app.ailiaili.core.designsystem.BrowseCard
+import app.ailiaili.core.designsystem.stageGridItem
+import app.ailiaili.core.designsystem.StageLazyGrid
+import app.ailiaili.core.designsystem.StageLazyColumn
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
-import app.ailiaili.core.designsystem.offerUndo
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -26,29 +22,23 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.runtime.rememberCoroutineScope
-import app.ailiaili.core.data.PinnedSearch
-import kotlinx.coroutines.launch
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Tv
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -57,11 +47,11 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.key.Key
@@ -79,24 +69,24 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.ailiaili.core.data.AppGraph
+import app.ailiaili.core.data.PinnedSearch
 import app.ailiaili.core.data.isDesktopHost
-import app.ailiaili.core.designsystem.AliTabContent
-import app.ailiaili.core.designsystem.AliMaterial
-import app.ailiaili.core.designsystem.AliSpring
 import app.ailiaili.core.designsystem.AliStageBody
 import app.ailiaili.core.designsystem.AliStageIconButton
+import app.ailiaili.core.designsystem.AliTabContent
 import app.ailiaili.core.designsystem.BiliBadge
 import app.ailiaili.core.designsystem.BiliBadgeStyle
 import app.ailiaili.core.designsystem.BiliBadgeTone
 import app.ailiaili.core.designsystem.BiliEmptyState
 import app.ailiaili.core.designsystem.BiliFilterChip
 import app.ailiaili.core.designsystem.BiliPaginationFooter
+import app.ailiaili.core.designsystem.BiliSnackbarHost
+import app.ailiaili.core.designsystem.BiliTextButton
 import app.ailiaili.core.designsystem.ContentFilter
 import app.ailiaili.core.designsystem.FilterAutoLoad
 import app.ailiaili.core.designsystem.LoadBox
@@ -108,12 +98,10 @@ import app.ailiaili.core.designsystem.MetaSpec
 import app.ailiaili.core.designsystem.MetricTone
 import app.ailiaili.core.designsystem.QuickActions
 import app.ailiaili.core.designsystem.RegisterPageRefresh
+import app.ailiaili.core.designsystem.StageReveal
 import app.ailiaili.core.designsystem.VideoGrid
+import app.ailiaili.core.designsystem.offerUndo
 import app.ailiaili.core.designsystem.pageViewModel
-import app.ailiaili.core.designsystem.aliControlFeedback
-import app.ailiaili.core.designsystem.aliMaterial
-import app.ailiaili.core.designsystem.aliSpring
-import app.ailiaili.core.designsystem.biliPressScale
 import app.ailiaili.core.designsystem.rememberContentFilterEditor
 import app.ailiaili.core.designsystem.rememberFilteredEntries
 import app.ailiaili.core.designsystem.rememberFilteredVideos
@@ -128,6 +116,7 @@ import app.ailiaili.core.model.cdnThumb
 import app.ailiaili.core.model.formatCount
 import app.ailiaili.core.model.searchEmptyMessage
 import coil3.compose.AsyncImage
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -238,7 +227,7 @@ fun SearchRoute(
                 true
             } else false
         },
-        snackbarHost = { SnackbarHost(feedback) },
+        snackbarHost = { BiliSnackbarHost(feedback) },
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             SearchHeader(vm.editor, { submit(vm.draft) }, link != null,
@@ -291,13 +280,8 @@ fun SearchRoute(
                     }
                 }
             }
-            AnimatedVisibility(
-                visible = panelVisible,
-                modifier = Modifier.align(Alignment.TopCenter).widthIn(max = 1100.dp).fillMaxWidth()
-                    .padding(horizontal = 14.dp, vertical = 4.dp),
-                enter = fadeIn(aliSpring(AliSpring.Gentle)) + expandVertically(aliSpring(AliSpring.Spatial), Alignment.Top),
-                exit = fadeOut(aliSpring(AliSpring.Gentle)) + shrinkVertically(aliSpring(AliSpring.Spatial), Alignment.Top),
-            ) {
+            StageReveal(panelVisible, modifier = Modifier.align(Alignment.TopCenter).widthIn(max = 1100.dp).fillMaxWidth()
+                    .padding(horizontal = 14.dp, vertical = 4.dp), alignment = Alignment.TopCenter) {
                 BoxWithConstraints(Modifier.fillMaxWidth()) {
                     val inset = if (maxWidth >= 820.dp) (if (pin == null) 374.dp else 426.dp) else 0.dp
                     SearchSuggestionPanel(suggestions, selectedSuggestion, ::choose, ::fill, vm.draft,
@@ -341,7 +325,7 @@ private fun SearchResultContent(
                         BiliFilterChip(
                             selected = results.query.order == order,
                             onClick = { vm.selectOrder(order) },
-                            label = { Text(order.label) },
+                            label = order.label,
                         )
                     }
                 }
@@ -374,7 +358,7 @@ private fun SearchResultContent(
         if (updating && !empty && results.error != null) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(results.error, Modifier.weight(1f), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
-                TextButton(onClick = vm::retry) { Text("重试刷新") }
+                BiliTextButton(onClick = vm::retry) { Text("重试刷新") }
             }
         }
         val autoLoadMore = if (content.hasMore && results.error == null) vm::loadMore else null
@@ -402,6 +386,7 @@ private fun SearchResultContent(
             empty = empty,
             emptyText = searchEmptyMessage(kind),
             onRetry = vm::retry,
+            onRefresh = vm::refresh, refreshEnabled = !results.loading,
             emptyMessage = "试试缩短关键词、切换搜索类型，或粘贴 B 站链接",
         ) {
             when {
@@ -411,7 +396,7 @@ private fun SearchResultContent(
                     icon = Icons.Filled.FilterList,
                     modifier = Modifier.fillMaxSize(),
                     action = {
-                        TextButton(onClick = manageFilters) { Text("调整内容筛选") }
+                        BiliTextButton(onClick = manageFilters) { Text("调整内容筛选") }
                         footer?.invoke()
                     },
                 )
@@ -441,7 +426,7 @@ internal fun BangumiGrid(
     LoadMoreOnScroll(items.size, onLoadMore) {
         state.layoutInfo.visibleItemsInfo.lastOrNull()?.index
     }
-    LazyVerticalGrid(
+    StageLazyGrid(
         columns = GridCells.Adaptive(LocalWindowForm.current.gridMin),
         state = state,
         modifier = Modifier.fillMaxSize().smoothWheelScroll(state, LocalWheelSpeed.current),
@@ -450,19 +435,10 @@ internal fun BangumiGrid(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         items(items, key = { it.seasonId }) { item ->
-            BangumiCard(item, onClick, Modifier.animateItem())
+            BangumiCard(item, onClick, stageGridItem())
         }
         if (footer != null) item(contentType = "footer", span = { GridItemSpan(maxLineSpan) }) { footer() }
     }
-}
-
-@Composable
-private fun Modifier.resultButton(onClick: () -> Unit): Modifier {
-    val interaction = remember { MutableInteractionSource() }
-    return biliPressScale(interaction, .975f)
-        .clip(MaterialTheme.shapes.medium)
-        .aliControlFeedback(interaction, leadingMark = true)
-        .clickable(interaction, indication = null, role = Role.Button, onClick = onClick)
 }
 
 @Composable
@@ -471,12 +447,7 @@ private fun BangumiCard(
     onClick: (BangumiItem) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Column(
-        modifier
-            .fillMaxWidth()
-            .aliMaterial(AliMaterial.Panel, MaterialTheme.shapes.medium)
-            .resultButton { onClick(item) },
-    ) {
+    BrowseCard(modifier.fillMaxWidth(), onClick = { onClick(item) }) {
         Box {
             AsyncImage(
                 model = cdnThumb(item.cover, 480, 640),
@@ -539,43 +510,25 @@ private fun UserSearchList(
     LoadMoreOnScroll(users.size, onLoadMore) {
         state.layoutInfo.visibleItemsInfo.lastOrNull()?.index
     }
-    LazyColumn(
+    StageLazyColumn(
         state = state,
         modifier = Modifier.fillMaxSize().smoothWheelScroll(state, LocalWheelSpeed.current),
         contentPadding = PaddingValues(12.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         items(users, key = { it.mid }) { user ->
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .animateItem()
-                    .aliMaterial(AliMaterial.Panel, MaterialTheme.shapes.medium)
-                    .resultButton { onUser(user) }
-                    .padding(12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                if (user.face.isNotBlank()) {
-                    AsyncImage(
+            BrowseRow(Modifier.fillMaxWidth(), onClick = { onUser(user) }, padding = PaddingValues(12.dp)) {
+                StageAvatar(52.dp) {
+                    if (user.face.isNotBlank()) AsyncImage(
                         model = cdnThumb(user.face, 110),
                         contentDescription = user.name,
-                        modifier = Modifier.size(52.dp).clip(CircleShape),
+                        modifier = Modifier.fillMaxSize(),
                         contentScale = ContentScale.Crop,
+                    ) else Text(
+                        user.name.take(1).ifBlank { "用" },
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.titleMedium,
                     )
-                } else {
-                    Box(
-                        Modifier
-                            .size(52.dp)
-                            .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.surfaceContainerHigh),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            user.name.take(1).ifBlank { "用" },
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            style = MaterialTheme.typography.titleMedium,
-                        )
-                    }
                 }
                 Column(
                     Modifier.weight(1f).padding(start = 12.dp),

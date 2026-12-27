@@ -1,21 +1,19 @@
 package app.ailiaili.feature.player
 
-import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.background
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.ailiaili.core.data.AppGraph
 import app.ailiaili.core.designsystem.*
@@ -79,7 +77,7 @@ internal fun VideoSupportDialog(
     VideoActionDialog(Icons.Filled.MonetizationOn, if (combo) "一键三连" else "投币支持", title,
         onDismiss, busy, submitError ?: failure, footer = {
             if (submitError != null || failure != null) {
-                TextButton(onDismiss) { Text("取消") }
+                BiliTextButton(onDismiss) { Text("取消") }
                 ActionConfirm("重新核对") {
                     onRecheck()
                     failure = null
@@ -90,7 +88,7 @@ internal fun VideoSupportDialog(
                 Text(if (plan.coins > 0) "投后剩余 ${coinAmount(data.balance - count)} 枚" else "不消耗硬币",
                     Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
                 ActionConfirm(if (combo) "确认操作" else if (plan.like) "投 ${plan.coins} 枚并点赞" else "投 ${plan.coins} 枚", busy = busy) { onConfirm(plan) }
-            } else TextButton(onDismiss) { Text("关闭") }
+            } else BiliTextButton(onDismiss) { Text("关闭") }
         }) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             when {
@@ -148,9 +146,8 @@ private fun CoinOption(n: Int, reason: String, selected: Boolean, enabled: Boole
         enabled -> colors.onSurface
         else -> colors.onSurfaceVariant.copy(alpha = .55f)
     }
-    Column(modifier.clip(MaterialTheme.shapes.medium)
-        .background(if (selected) colors.primaryContainer else colors.surfaceContainer)
-        .aliControlFeedback(interaction)
+    Column(modifier.biliSelection(interaction, selected)
+        .stagePress(interaction, MaterialTheme.shapes.medium)
         .selectable(selected, interaction, null, enabled, Role.RadioButton, onSelect)
         .padding(vertical = 14.dp), horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(5.dp)) {

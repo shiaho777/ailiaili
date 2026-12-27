@@ -35,6 +35,29 @@ class NetPolicyTest {
     }
 
     @Test
+    fun leavingTheFirstPageDoesNotRestartTheOtherReadersRequest() = runBlocking {
+        val flight = SingleFlight<String, Int>()
+        val started = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        var count = 0
+        suspend fun read() = flight.run("shared") {
+            count++
+            started.complete(Unit)
+            release.await()
+            42
+        }
+        val first = async { read() }
+        started.await()
+        val others = List(6) { async(start = CoroutineStart.UNDISPATCHED) { read() } }
+        first.cancel()
+        first.join()
+        release.complete(Unit)
+        assertEquals(List(6) { 42 }, others.map { it.await() })
+        assertEquals(1, count)
+        assertEquals(57, flight.run("shared") { 57 })
+    }
+
+    @Test
     fun refreshChangesTheRequestGroupAndRejectsLateCacheWrites() = runBlocking {
         val cache = ShortTtlCache<String, String>()
         val original = cache.generation("key", false)

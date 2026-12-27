@@ -1,8 +1,10 @@
 package app.ailiaili.feature.home
 
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.graphics.Color
+import app.ailiaili.core.designsystem.StageSurface
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -14,13 +16,9 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.painter.Painter
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import app.ailiaili.core.data.BiliRepository
 import app.ailiaili.core.designsystem.AliColors
-import app.ailiaili.core.designsystem.aliControlFeedback
-import app.ailiaili.core.designsystem.aliPlaybackAccent
-import app.ailiaili.core.designsystem.biliPressScale
 import app.ailiaili.core.model.ShotFrame
 import app.ailiaili.core.model.VideoShot
 import app.ailiaili.core.model.formatClock
@@ -60,26 +58,20 @@ internal fun FeedFilmstrip(
         (result as? AsyncImagePainter.State.Success)?.let { sheets[url] = it.painter }
     }
     if (samples.any { it.second.url !in sheets }) return
-    val accent = aliPlaybackAccent()
     Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp).padding(top = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally)) {
         for ((time, frame) in samples) key(time) {
-            val interaction = remember { MutableInteractionSource() }
             val sheet = sheets.getValue(frame.url)
             val label = formatClock(time)
-            Box(Modifier.weight(1f, fill = false).widthIn(max = 124.dp).aspectRatio(16f / 9f)
-                .biliPressScale(interaction).clip(MaterialTheme.shapes.small)
+            StageSurface(Modifier.weight(1f, fill = false).widthIn(max = 124.dp).aspectRatio(16f / 9f)
+                .semantics { onClick("跳转至 $label", null) }.clip(MaterialTheme.shapes.small)
                 .drawBehind {
                     val cell = size
                     translate(-cell.width * frame.column, -cell.height * frame.row) {
                         with(sheet) { draw(Size(cell.width * frame.columns, cell.height * frame.rows)) }
                     }
-                }
-                .aliControlFeedback(interaction, focusColor = accent)
-                .clickable(interaction, null, role = Role.Button, onClickLabel = "跳转至 $label") {
-                    playback.seek(time)
-                }, contentAlignment = Alignment.BottomEnd) {
-                Text(label, Modifier.background(AliColors.StageMedia, MaterialTheme.shapes.extraSmall)
+                }, shape = MaterialTheme.shapes.small, color = Color.Transparent, onClick = { playback.seek(time) }) {
+                Text(label, Modifier.align(Alignment.BottomEnd).background(AliColors.StageMedia, MaterialTheme.shapes.extraSmall)
                     .padding(horizontal = 4.dp, vertical = 1.dp), color = AliColors.StageInk,
                     style = MaterialTheme.typography.labelSmall, maxLines = 1)
             }

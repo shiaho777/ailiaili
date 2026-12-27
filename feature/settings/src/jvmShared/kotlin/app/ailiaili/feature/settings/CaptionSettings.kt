@@ -55,13 +55,13 @@ internal fun SettingsPane.CaptionSettings() {
     var area by remember(prefs.danmakuAreaPercent) { mutableIntStateOf(prefs.danmakuAreaPercent) }
     SettingsCard {
         DanmakuPreview(prefs, opacity, area, tab != 0)
-        AliStageTabs(listOf("字幕", "弹幕", "过滤与同步"), tab, { tab = it }, Modifier.fillMaxWidth().padding(horizontal = 10.dp))
+        StageSegments(listOf("字幕", "弹幕", "过滤与同步"), tab, { tab = it }, Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp))
     }
     val defaults = remember { AppSettings() }
-    AliTabContent(tab, Modifier.fillMaxWidth()) { selected ->
+    StageSwap(tab, Modifier.fillMaxWidth()) { selected ->
         when (selected) {
             0 -> SettingsCard("字幕样式", Icons.Filled.ClosedCaption, anchor(SettingTarget.Subtitle), action = {
-                TextButton(onClick = {
+                BiliTextButton(onClick = {
                     update { it.copy(subtitleFontSp = defaults.subtitleFontSp, subtitleBottomPercent = defaults.subtitleBottomPercent) }
                 }, enabled = prefs.subtitleFontSp != defaults.subtitleFontSp ||
                     prefs.subtitleBottomPercent != defaults.subtitleBottomPercent) { Text("还原样式") }
@@ -85,7 +85,6 @@ internal fun SettingsPane.CaptionSettings() {
                 PrecisionSlider("同屏上限", prefs.danmakuMaxOnScreen, 10..80, " 条") { value ->
                     update { it.copy(danmakuMaxOnScreen = value) }
                 }
-                SettingsDivider()
                 BiliSwitchRow("彩色弹幕", prefs.danmakuColorful, { on -> update { it.copy(danmakuColorful = on) } })
                 BiliSwitchRow("弹幕文字底衬", prefs.danmakuPillBackground, { on -> update { it.copy(danmakuPillBackground = on) } })
             }
@@ -102,7 +101,8 @@ private fun SettingsPane.Filters() {
         val types = listOf("滚动" to prefs.danmakuFilterScroll, "固定" to prefs.danmakuFilterFixed,
             "彩色" to prefs.danmakuFilterColorful, "高级" to prefs.danmakuFilterAdvanced)
         BiliSettingsLabel("显示的类型", supporting = if (types.none { it.second }) "所有类型都已隐藏" else null)
-        FlowRow(Modifier.padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FlowRow(Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             types.forEachIndexed { index, (label, enabled) ->
                 BiliFilterChip(enabled, {
                     update {
@@ -113,7 +113,7 @@ private fun SettingsPane.Filters() {
                             else -> it.copy(danmakuFilterAdvanced = !enabled)
                         }
                     }
-                }, { Text(label) })
+                }, label)
             }
         }
         EditSetting("弹幕关键词", prefs.danmakuBlockKeywords, "${keywordTokens(prefs.danmakuBlockKeywords).size} 条屏蔽规则",

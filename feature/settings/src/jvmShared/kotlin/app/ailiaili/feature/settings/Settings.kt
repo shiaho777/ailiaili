@@ -1,5 +1,7 @@
 package app.ailiaili.feature.settings
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.relocation.BringIntoViewRequester
@@ -8,12 +10,9 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import app.ailiaili.core.data.*
@@ -32,10 +31,18 @@ internal class SettingsPane(
     private val requester: BringIntoViewRequester,
 ) {
     @Composable
-    fun anchor(item: SettingTarget): Modifier = if (item == target) {
-        Modifier.bringIntoViewRequester(requester)
-            .border(1.5.dp, MaterialTheme.colorScheme.primary, MaterialTheme.shapes.medium)
-    } else Modifier
+    fun anchor(item: SettingTarget): Modifier {
+        val focused = item == target
+        val intensity by animateFloatAsState(
+            if (focused) 1f else 0f,
+            animationSpec = if (reduceAppearanceMotion()) snap() else aliSpring(AliSpring.Gentle),
+            label = "settings-highlight",
+        )
+        val anchor = if (focused) Modifier.bringIntoViewRequester(requester) else Modifier
+        return if (intensity <= 0f) anchor else anchor.border(
+            1.5.dp, MaterialTheme.colorScheme.primary.copy(alpha = intensity.coerceIn(0f, 1f)), MaterialTheme.shapes.medium,
+        )
+    }
 }
 
 @Composable
@@ -70,6 +77,7 @@ fun SettingsRoute(
     }) {
         SettingsWorkspace(
             section, desktop, target,
+            phoneLayout = prefs.appearance.layout == app.ailiaili.core.model.LayoutMode.Phone,
             select = { target = null; section = it }, clear = { if (it == target) target = null },
         ) { page, requester ->
             val pane = SettingsPane(prefs, repo::updateSettings, desktop, target, requester)
@@ -115,24 +123,39 @@ internal fun SettingsWorkspace(
     target: SettingTarget?,
     select: (SettingsSection) -> Unit,
     clear: (SettingTarget) -> Unit,
+    phoneLayout: Boolean = false,
     content: @Composable (SettingsSection, BringIntoViewRequester) -> Unit,
 ) {
     val sections = SettingsSection.entries.filter { desktop || it != SettingsSection.Shortcuts }
     val state = rememberSaveableStateHolder()
     val bottom = shellBottomClearance()
+    val scope = rememberCoroutineScope()
+    val reduceMotion = reduceAppearanceMotion()
+    var currentScroll by remember { mutableStateOf<ScrollState?>(null) }
+    fun navigate(page: SettingsSection) {
+        if (section == page) currentScroll?.let { scroll ->
+            scope.launch {
+                if (reduceMotion) scroll.scrollTo(0) else scroll.animateScrollTo(0, aliSpring(AliSpring.Gentle))
+            }
+        }
+        select(page)
+    }
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        val wide = maxWidth >= 720.dp
+        val wide = maxWidth >= 720.dp && !phoneLayout
         Column(Modifier.fillMaxSize().padding(horizontal = if (wide) 18.dp else 10.dp)) {
-            if (!wide) SettingsNavigation(sections, section, false, select)
+            if (!wide) SettingsNavigation(sections, section, false, ::navigate)
             Row(Modifier.fillMaxSize().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(18.dp)) {
                 if (wide) {
-                    Column(Modifier.width(174.dp).verticalScroll(rememberScrollState()).padding(bottom = bottom + 20.dp)) {
-                        SettingsNavigation(sections, section, true, select)
+                    val rail = rememberScrollState()
+                    Column(Modifier.width(186.dp).smoothWheelScroll(rail, LocalWheelSpeed.current)
+                        .verticalScroll(rail, flingBehavior = appearanceFlingBehavior()).padding(bottom = bottom + 20.dp)) {
+                        SettingsNavigation(sections, section, true, ::navigate)
                     }
                 }
-                AliTabContent(section, Modifier.weight(1f).fillMaxHeight().clipToBounds()) { page ->
+                StageSwap(section, Modifier.weight(1f).fillMaxHeight().clipToBounds()) { page ->
                     state.SaveableStateProvider(page.name) {
                         val scroll = rememberScrollState()
+                        if (page == section) SideEffect { currentScroll = scroll }
                         val requester = remember { BringIntoViewRequester() }
                         LaunchedEffect(target) {
                             val item = target ?: return@LaunchedEffect
@@ -146,7 +169,7 @@ internal fun SettingsWorkspace(
                         Column(
                             Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)
                                 .smoothWheelScroll(scroll, LocalWheelSpeed.current)
-                                .verticalScroll(scroll).padding(bottom = bottom + 24.dp),
+                                .verticalScroll(scroll, flingBehavior = appearanceFlingBehavior()).padding(bottom = bottom + 24.dp),
                             verticalArrangement = Arrangement.spacedBy(12.dp),
                         ) { content(page, requester) }
                     }
@@ -163,33 +186,14 @@ private fun SettingsNavigation(
     vertical: Boolean,
     select: (SettingsSection) -> Unit,
 ) {
-    val colors = MaterialTheme.colorScheme
-    val selected = pages.indexOf(section)
-    val scroll = rememberScrollState()
-    val density = LocalDensity.current
-    val cell = 90.dp
-    LaunchedEffect(selected, vertical, density, scroll.viewportSize) {
-        if (!vertical) scroll.animateScrollTo(with(density) { (cell * (selected + .5f)).roundToPx() } - scroll.viewportSize / 2)
+    if (!vertical) {
+        AliStageTabs(pages.map { it.title }, pages.indexOf(section), { select(pages[it]) },
+            Modifier.fillMaxWidth(), underline = true, drag = AliTabDrag.None)
+        return
     }
-    AliStagePanel(contentPadding = PaddingValues(if (vertical) 6.dp else 2.dp)) {
-        AliLinkedTabs(
-            count = pages.size, selected = selected, onSelect = { select(pages[it]) },
-            vertical = vertical, drag = AliTabDrag.None,
-            modifier = if (vertical) Modifier.fillMaxWidth() else Modifier.horizontalScroll(scroll).width(cell * pages.size),
-            itemSpacing = if (vertical) 4.dp else 0.dp,
-            indicatorCorner = 12.dp, itemShape = MaterialTheme.shapes.medium, itemMinHeight = 46.dp,
-        ) { index, active ->
-            val page = pages[index]
-            val color = if (active) colors.onPrimaryContainer else colors.onSurfaceVariant
-            Row(
-                Modifier.fillMaxWidth().padding(horizontal = if (vertical) 14.dp else 2.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = if (vertical) Arrangement.spacedBy(12.dp) else Arrangement.Center,
-            ) {
-                if (vertical) Icon(page.icon, null, Modifier.size(20.dp), tint = color)
-                Text(page.title, color = color, style = MaterialTheme.typography.titleSmall,
-                    fontWeight = if (active) FontWeight.Bold else FontWeight.Medium)
-            }
+    AliStagePanel(contentPadding = PaddingValues(vertical = 8.dp)) {
+        pages.forEach { page ->
+            SettingsDestination(page.title, page.icon, page == section) { select(page) }
         }
     }
 }

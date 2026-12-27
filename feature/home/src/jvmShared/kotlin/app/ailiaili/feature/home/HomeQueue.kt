@@ -1,9 +1,7 @@
 package app.ailiaili.feature.home
 
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
@@ -15,10 +13,8 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -164,10 +160,10 @@ internal fun QueueSidebar(queue: HomeQueue, modifier: Modifier) {
                 Text("从左侧挑选视频", style = MaterialTheme.typography.titleSmall)
                 Text("切换频道也会保留已选内容", style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
             }
-        } else LazyColumn(Modifier.weight(1f).smoothWheelScroll(state, LocalWheelSpeed.current), state = state,
+        } else StageLazyColumn(Modifier.weight(1f).smoothWheelScroll(state, LocalWheelSpeed.current), state = state,
             verticalArrangement = Arrangement.spacedBy(6.dp)) {
             itemsIndexed(entries, key = { _, video -> video.bvid }) { index, video ->
-                MediaPickRow(video, index, index == 0, Modifier.animateItem(),
+                MediaPickRow(video, index, index == 0, Modifier,
                     if (index == 0) "第一条" else "移到队首", if (index == 0) null else ({ queue.move(video, -index) })) {
                     AliStageIconButton(Icons.Filled.Close, "移出队列：${video.title}", { queue.toggle(video) }, Modifier.size(34.dp))
                 }
@@ -180,13 +176,15 @@ internal fun QueueSidebar(queue: HomeQueue, modifier: Modifier) {
 
 @Composable
 private fun QueueSortMenu(queue: HomeQueue) {
-    var menu by remember { mutableStateOf(false) }
-    Box {
-        AliStageIconButton(Icons.AutoMirrored.Filled.Sort, "调整播放顺序", { menu = true }, enabled = queue.items.size > 1)
-        AliStageMenu(menu, { menu = false }) {
-            HomeMenuEntry("短片优先", Icons.Filled.Timer) { menu = false; queue.shortestFirst() }
-            HomeMenuEntry("倒序排列", Icons.Filled.SwapVert) { menu = false; queue.reverse() }
-            HomeMenuEntry("随机打乱", Icons.Filled.Shuffle) { menu = false; queue.shuffle() }
+    StageDropdown(
+        "调整播放顺序", listOf("短片优先", "倒序排列", "随机打乱"),
+        icon = Icons.AutoMirrored.Filled.Sort, enabled = queue.items.size > 1,
+        optionIcons = listOf(Icons.Filled.Timer, Icons.Filled.SwapVert, Icons.Filled.Shuffle),
+    ) { index ->
+        when (index) {
+            0 -> queue.shortestFirst()
+            1 -> queue.reverse()
+            2 -> queue.shuffle()
         }
     }
 }
@@ -197,19 +195,15 @@ internal fun MediaPickRow(
     action: String, onClick: (() -> Unit)?, directory: Boolean = false, trailing: @Composable RowScope.() -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
-    val interaction = remember { MutableInteractionSource() }
     val ink = if (highlighted) colors.onPrimaryContainer else colors.onSurface
     val fill = when {
-        highlighted -> AliMaterial.Accent
-        directory -> AliMaterial.Panel
-        else -> AliMaterial.Inset
+        highlighted -> colors.primaryContainer
+        directory -> colors.surfaceContainer
+        else -> colors.surfaceContainerHigh
     }
-    Row(modifier.fillMaxWidth().aliMaterial(fill, MaterialTheme.shapes.medium)
-        .padding(end = 3.dp), verticalAlignment = Alignment.CenterVertically) {
-        Row(Modifier.weight(1f).clip(MaterialTheme.shapes.medium)
-            .then(if (onClick == null) Modifier else Modifier.aliControlFeedback(interaction, leadingMark = true)
-                .clickable(interaction, null, role = Role.Button, onClickLabel = action, onClick = onClick))
-            .padding(horizontal = 7.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically,
+    BrowseRow(modifier.fillMaxWidth(), color = fill, padding = PaddingValues(end = 3.dp)) {
+        BrowseRow(Modifier.weight(1f), onClick, action, color = Color.Transparent,
+            padding = PaddingValues(horizontal = 7.dp, vertical = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(9.dp)) {
             val time = when {
                 video.isLive -> "直播"
@@ -248,8 +242,8 @@ internal fun QueueDialog(queue: HomeQueue, onPlay: (List<VideoItem>) -> Unit, on
     val colors = MaterialTheme.colorScheme
     val entries = queue.items
     AliStageDialog(
+        spacious = true,
         onDismissRequest = { queue.editing = false },
-        keepActionsVisible = true,
         title = {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
@@ -266,15 +260,15 @@ internal fun QueueDialog(queue: HomeQueue, onPlay: (List<VideoItem>) -> Unit, on
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(if (entries.isEmpty()) "还没有选片" else if (clearing) "清空这 ${entries.size} 条？" else "点视频从该条开始连播",
                         Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
-                    if (clearing) TextButton({ clearing = false }) { Text("取消") }
-                    if (entries.isNotEmpty()) TextButton({ if (clearing) queue.clear() else clearing = true }) {
+                    if (clearing) BiliTextButton({ clearing = false }) { Text("取消") }
+                    if (entries.isNotEmpty()) BiliTextButton({ if (clearing) queue.clear() else clearing = true }) {
                         Text(if (clearing) "确认清空" else "清空", color = if (clearing) colors.error else colors.onSurfaceVariant)
                     }
                 }
-                LazyColumn(Modifier.fillMaxWidth().heightIn(max = 410.dp).smoothWheelScroll(state, LocalWheelSpeed.current),
+                StageLazyColumn(Modifier.fillMaxWidth().heightIn(max = 410.dp).smoothWheelScroll(state, LocalWheelSpeed.current),
                     state = state, verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     itemsIndexed(entries, key = { _, video -> video.bvid }) { index, video ->
-                        BoxWithConstraints(Modifier.animateItem()) {
+                        BoxWithConstraints {
                             val narrow = maxWidth < 380.dp * LocalDensity.current.fontScale
                             MediaPickRow(video, index, index == 0, Modifier, "从第 ${index + 1} 条开始连播",
                                 { queue.play(index, onPlay) }) {
@@ -307,7 +301,7 @@ internal fun QueueDialog(queue: HomeQueue, onPlay: (List<VideoItem>) -> Unit, on
                 }
             }
         },
-        dismissButton = { TextButton({ queue.editing = false; onSelect() }) { Text("继续选片") } },
+        dismissButton = { BiliTextButton({ queue.editing = false; onSelect() }) { Text("继续选片") } },
         confirmButton = {
             BiliPrimaryButton({ queue.play(onPlay = onPlay) }, enabled = entries.isNotEmpty()) { Text("按顺序播放") }
         },

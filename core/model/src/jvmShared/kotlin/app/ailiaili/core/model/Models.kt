@@ -479,6 +479,7 @@ data class AudioQuality(
     val url: String,
     val bandwidth: Long = 0,
     val codecs: String = "",
+    val standby: String? = null,
 )
 
 fun audioQnLabel(id: Int): String = when (id) {
@@ -506,7 +507,11 @@ data class PlayInfo(
     /** 选中流的编码串（avc1…/hev1…/av01…），离线合流按它选容器轨格式。 */
     val videoCodecs: String = "",
     val audioCodecs: String = "",
+    val videoStandby: String? = null,
+    val retrySlowConnection: Boolean = false,
 ) {
+    val audioStandby: String? get() = audioQualities.firstOrNull { it.url == audioUrl }?.standby
+
     fun withAudio(track: AudioQuality): PlayInfo =
         copy(audioUrl = track.url, audioQn = track.id, audioCodecs = track.codecs)
 }
@@ -973,6 +978,27 @@ data class Partition(val name: String, val tid: Int, val tint: Long = 0xFFFB7299
 
 enum class ThemeMode { System, Light, Dark }
 
+enum class ThemePalette { TonalSpot, Expressive, Vibrant, Neutral }
+
+enum class NavigationStyle { Automatic, Bottom, Rail, Sidebar }
+
+enum class HeaderStyle { Plain, SolidFade, TranslucentFade }
+
+enum class LayoutMode { Automatic, Phone, Tablet }
+
+data class AppearanceOptions(
+    val palette: ThemePalette = ThemePalette.TonalSpot,
+    val pureBlack: Boolean = false,
+    val nothingPalette: Boolean = false,
+    val serifTitles: Boolean = false,
+    val navigation: NavigationStyle = NavigationStyle.Automatic,
+    val layout: LayoutMode = LayoutMode.Automatic,
+    val smallestWidth: Int = 0,
+    val headerStyle: HeaderStyle = HeaderStyle.SolidFade,
+    val predictiveBack: Boolean = true,
+    val replayGuide: Boolean = false,
+)
+
 enum class BackgroundTint { Soft, Standard, Rich }
 
 enum class CdnMode { Auto, Manual, Server }
@@ -1024,6 +1050,7 @@ enum class HoldPlaybackSpeed(val factor: Float) {
 
 data class AppSettings(
     val theme: ThemeMode = ThemeMode.System,
+    val appearance: AppearanceOptions = AppearanceOptions(),
     val startupPage: StartupPage = StartupPage.Home,
     val favoriteGrid: Boolean = true,
     val compactHomeGrid: Boolean = false,

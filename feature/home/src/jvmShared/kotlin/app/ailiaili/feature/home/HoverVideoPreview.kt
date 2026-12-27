@@ -17,6 +17,7 @@ import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.collectAsState
@@ -37,6 +38,12 @@ import app.ailiaili.core.player.VideoSurface
 @Composable
 fun HoverVideoPreview(item: VideoItem, modifier: Modifier = Modifier) {
     val settings by AppGraph.repo.settings.collectAsState()
+    if (item.cid > 0 && !item.isLive && item.bvid.isNotBlank()) {
+        LaunchedEffect(item.bvid) {
+            kotlinx.coroutines.delay(250)
+            AppGraph.repo.video(item.bvid)
+        }
+    }
     val muted = settings.previewMuted
     var retry by remember { mutableIntStateOf(0) }
     val playback = rememberFeedPlayback(item, allowed = true, volume = settings.previewVolume, retry = retry)

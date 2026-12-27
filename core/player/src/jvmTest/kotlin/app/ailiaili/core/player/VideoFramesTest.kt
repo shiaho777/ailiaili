@@ -99,6 +99,20 @@ class VideoFramesTest {
     }
 
     @Test
+    fun snapshotOwnsItsPixelsAfterTheDecoderReusesItsBufferAndShutsDown() {
+        val pump = FramePump()
+        val source = ByteBuffer.allocateDirect(16)
+        pump.publish(source, 2, 2, 8)
+        checkNotNull(pump.snapshotCopy()).use { image ->
+            val before = image.encodeToData()!!.use { it.bytes }
+            repeat(4) { source.putInt(-1) }
+            pump.publish(source, 2, 2, 8)
+            pump.release()
+            assertContentEquals(before, image.encodeToData()!!.use { it.bytes })
+        }
+    }
+
+    @Test
     fun holdsIndependentFramesAndIgnoresTruncatedResizes() {
         val pump = FramePump()
         try {

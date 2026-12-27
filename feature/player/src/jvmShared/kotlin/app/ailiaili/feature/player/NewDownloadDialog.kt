@@ -10,6 +10,8 @@ import app.ailiaili.core.data.AppGraph
 import app.ailiaili.core.data.BiliRepository
 import app.ailiaili.core.designsystem.AliStageDialog
 import app.ailiaili.core.designsystem.BiliSearchField
+import app.ailiaili.core.designsystem.BiliTaskProgress
+import app.ailiaili.core.designsystem.StageAction
 import app.ailiaili.core.model.PlayInfo
 import app.ailiaili.core.model.UrlHit
 import app.ailiaili.core.model.UrlParser
@@ -71,20 +73,18 @@ fun NewDownloadDialog(seed: VideoItem?, onDismiss: () -> Unit, onQueued: (Int) -
     LaunchedEffect(seed) { if (seed != null) resolve() }
     AliStageDialog(
         onDismissRequest = onDismiss,
-        title = { Text("新建下载") },
+        heading = "新建下载",
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                BiliSearchField(input, { input = it; error = null }, ::resolve, "视频链接、BV 号或 av 号",
+                BiliSearchField(input, { input = it; error = null }, { resolve() }, "视频链接、BV 号或 av 号",
                     Modifier.fillMaxWidth(), autoFocus = true, accessibilityLabel = "下载视频链接", submitLabel = "下一步")
-                if (loading) LinearProgressIndicator(Modifier.fillMaxWidth())
+                if (loading) BiliTaskProgress(Modifier.fillMaxWidth())
                 Text(error ?: "支持哔哩哔哩分享链接。下一步选择画质、分 P 和字幕。",
                     color = if (error != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
                     style = MaterialTheme.typography.bodySmall, maxLines = 3)
             }
         },
-        confirmButton = { TextButton(::resolve, enabled = !loading && input.isNotBlank()) {
-            Text(if (loading) "读取中…" else "下一步")
-        } },
-        dismissButton = { TextButton(onDismiss) { Text("取消") } },
+        primary = StageAction(if (loading) "读取中…" else "下一步", enabled = !loading && input.isNotBlank()) { resolve() },
+        secondary = StageAction("取消", onClick = onDismiss),
     )
 }

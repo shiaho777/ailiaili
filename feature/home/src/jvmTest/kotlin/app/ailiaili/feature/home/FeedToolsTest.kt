@@ -81,7 +81,7 @@ internal class FeedToolsTest {
             }
         }
         onNodeWithText("推荐 视频 23").assertIsDisplayed()
-        onNodeWithContentDescription("查找片流目录").performTextInput("作者19")
+        onNode(hasSetTextAction() and hasAnyAncestor(hasContentDescription("查找片流目录"))).performTextInput("作者19")
         onNodeWithText("匹配 1 条").assertIsDisplayed()
         onNodeWithContentDescription("加入队列：推荐 视频 19").performClick()
         assertEquals(listOf(entries[18]), queue.items)
@@ -123,7 +123,7 @@ internal class FeedToolsTest {
         onNodeWithText("选入 4 条").performClick()
         assertEquals(entries.take(5), queue.items)
         onNodeWithText("已全部选中").assertIsNotEnabled()
-        onNodeWithContentDescription("查找片流目录").performTextInput("作者2")
+        onNode(hasSetTextAction() and hasAnyAncestor(hasContentDescription("查找片流目录"))).performTextInput("作者2")
         onNodeWithText("匹配 1 条").assertIsDisplayed()
         runOnIdle { visible = false }
         runOnIdle {

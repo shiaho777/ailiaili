@@ -1,27 +1,13 @@
 package app.ailiaili.feature.login
 
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
-import androidx.compose.animation.shrinkVertically
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -48,7 +34,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -61,12 +46,13 @@ import app.ailiaili.core.designsystem.AliStageIconButton
 import app.ailiaili.core.designsystem.AliStagePageHeader
 import app.ailiaili.core.designsystem.AliStagePanel
 import app.ailiaili.core.designsystem.BiliBusyIndicator
+import app.ailiaili.core.designsystem.BiliPrimaryButton
+import app.ailiaili.core.designsystem.StageReveal
+import app.ailiaili.core.designsystem.StageSwap
 import app.ailiaili.core.designsystem.aliAmbient
-import app.ailiaili.core.designsystem.aliControlFeedback
 import app.ailiaili.core.designsystem.aliMaterial
 import app.ailiaili.core.designsystem.aliSpring
 import app.ailiaili.core.designsystem.appIconPainter
-import app.ailiaili.core.designsystem.biliPressScale
 import app.ailiaili.core.model.QrStatus
 import kotlinx.coroutines.delay
 
@@ -175,17 +161,7 @@ fun LoginRoute(onBack: () -> Unit, onSuccess: () -> Unit) {
                             .padding(14.dp),
                         contentAlignment = Alignment.Center,
                     ) {
-                        AnimatedContent(
-                            targetState = stage,
-                            transitionSpec = {
-                                (fadeIn(aliSpring(AliSpring.Gentle)) +
-                                    scaleIn(aliSpring(AliSpring.Spatial), initialScale = .94f) togetherWith
-                                    fadeOut(aliSpring(AliSpring.Gentle)) +
-                                    scaleOut(aliSpring(AliSpring.Spatial), targetScale = .96f))
-                                    .using(SizeTransform { _, _ -> aliSpring(AliSpring.Spatial) })
-                            },
-                            label = "login-qr",
-                        ) { target ->
+                        StageSwap(stage, alignment = Alignment.Center) { target ->
                             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                                 when (target) {
                                     0 -> BiliBusyIndicator(Modifier.size(28.dp))
@@ -242,15 +218,7 @@ fun LoginRoute(onBack: () -> Unit, onSuccess: () -> Unit) {
                         }
                     }
                     Box(Modifier.semantics { liveRegion = LiveRegionMode.Polite }) {
-                        AnimatedContent(
-                            targetState = message,
-                            transitionSpec = {
-                                (fadeIn(aliSpring(AliSpring.Gentle)) togetherWith
-                                    fadeOut(aliSpring(AliSpring.Gentle)))
-                                    .using(SizeTransform { _, _ -> aliSpring(AliSpring.Spatial) })
-                            },
-                            label = "login-message",
-                        ) { text ->
+                        StageSwap(message, alignment = Alignment.Center) { text ->
                             Text(
                                 text,
                                 color = if (failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
@@ -259,12 +227,7 @@ fun LoginRoute(onBack: () -> Unit, onSuccess: () -> Unit) {
                             )
                         }
                     }
-                    AnimatedVisibility(
-                        visible = failed,
-                        enter = fadeIn(aliSpring(AliSpring.Gentle)) + expandVertically(aliSpring(AliSpring.Spatial)),
-                        exit = fadeOut(aliSpring(AliSpring.Gentle)) + shrinkVertically(aliSpring(AliSpring.Spatial)),
-                        label = "login-retry",
-                    ) {
+                    StageReveal(failed) {
                         LoginActionButton("重新获取") { refresh++ }
                     }
                 }
@@ -275,34 +238,9 @@ fun LoginRoute(onBack: () -> Unit, onSuccess: () -> Unit) {
 
 @Composable
 private fun LoginActionButton(label: String, onClick: () -> Unit) {
-    val interaction = remember { MutableInteractionSource() }
-    Row(
-        Modifier
-            .heightIn(min = 44.dp)
-            .biliPressScale(interaction, .96f)
-            .aliMaterial(AliMaterial.Accent, MaterialTheme.shapes.small)
-            .aliControlFeedback(interaction)
-            .clickable(
-                interactionSource = interaction,
-                indication = null,
-                role = Role.Button,
-                onClick = onClick,
-            )
-            .padding(horizontal = 22.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Icon(
-            Icons.Filled.Refresh,
-            contentDescription = null,
-            modifier = Modifier.size(18.dp),
-            tint = MaterialTheme.colorScheme.onPrimaryContainer,
-        )
-        Text(
-            label,
-            color = MaterialTheme.colorScheme.onPrimaryContainer,
-            style = MaterialTheme.typography.labelLarge,
-        )
+    BiliPrimaryButton(onClick) {
+        Icon(Icons.Filled.Refresh, null, Modifier.size(18.dp))
+        Text(label)
     }
 }
 

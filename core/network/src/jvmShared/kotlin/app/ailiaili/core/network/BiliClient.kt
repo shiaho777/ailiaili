@@ -2,6 +2,7 @@ package app.ailiaili.core.network
 
 import app.ailiaili.core.model.UrlHit
 import app.ailiaili.core.model.AppSettings
+import app.ailiaili.core.model.CdnMode
 import app.ailiaili.core.model.BangumiDetail
 import app.ailiaili.core.model.BangumiItem
 import app.ailiaili.core.model.BlockedUp
@@ -46,6 +47,7 @@ import app.ailiaili.core.model.ViewChapter
 import app.ailiaili.core.model.normalizeUrl
 import app.ailiaili.core.model.epochMs
 import app.ailiaili.core.model.ioDispatcher
+import app.ailiaili.core.model.playbackDispatcher
 import app.ailiaili.core.model.searchReferer
 import app.ailiaili.core.model.searchType
 import app.ailiaili.core.model.signed
@@ -424,13 +426,14 @@ class BiliClient(
         list.map { it.str("keyword").trim() }.filter { it.isNotBlank() }.distinctBy { it.lowercase() }
     }
 
-    suspend fun video(bvid: String): Result<VideoDetail> = api {
+    suspend fun video(bvid: String): Result<VideoDetail> = api(playbackDispatcher) {
         ensureBuvid()
         if (bvid.isBlank()) error("没有视频号")
         val resp = reads.get(
             "https://api.bilibili.com/x/web-interface/view",
             mapOf("bvid" to bvid),
             requestGroup = Any(),
+            raceSlowResponse = usesLibVlc,
         )
         val data = resp.data
         if (resp.code != 0 || data == null) {
@@ -486,7 +489,7 @@ class BiliClient(
         settings: AppSettings,
         forceDash: Boolean = false,
         qnOverride: Int? = null,
-    ): Result<PlayInfo> = api {
+    ): Result<PlayInfo> = api(playbackDispatcher) {
         ensureBuvid()
         val qn = qnOverride?.coerceAtLeast(0)?.takeIf { it > 0 } ?: settings.defaultQn
 
@@ -495,7 +498,7 @@ class BiliClient(
         // 1080P 及以上继续走 DASH，避免被 durl 的 720P 上限锁死画质。
         // 听视频模式需要独立音轨，必须强制 DASH（durl 没有 audioUrl）。
         val single = if (!forceDash && app.ailiaili.core.model.shouldPreferDurl(qn)) {
-            parseDurl(bvid, cid, qn)
+            parseDurl(bvid, cid, qn, settings)
         } else {
             null
         }
@@ -517,7 +520,10 @@ class BiliClient(
             ps["dm_img_inter"] = """{"ds":[],"wh":[0,0,0],"of":[0,0,0]}"""
         }
         val resp = try {
-            reads.get("https://api.bilibili.com/x/player/wbi/playurl", ps, sign = true, transportRetry = false)
+            reads.get(
+                "https://api.bilibili.com/x/player/wbi/playurl", ps, sign = true, transportRetry = false,
+                raceSlowResponse = usesLibVlc && !forceDash && settings.cdnMode == CdnMode.Auto,
+            )
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (failure: Exception) {
@@ -531,7 +537,7 @@ class BiliClient(
             val parsed = decodeDash(dash, data.lng("timelength"), qn, settings)
             if (parsed != null && (single == null || parsed.actualQn >= single.actualQn)) return@api parsed
         }
-        single ?: parseDurl(bvid, cid, qn) ?: error(resp.message ?: "没有可播放的地址，可能是大会员或付费专属")
+        single ?: parseDurl(bvid, cid, qn, settings) ?: error(resp.message ?: "没有可播放的地址，可能是大会员或付费专属")
     }
 
     /**
@@ -574,7 +580,7 @@ class BiliClient(
             decodeDash(dash, data.lng("timelength"), qn, settings)?.let { return@api it }
         }
         // PGC 低清晰度可能只给 durl；单段才可用，多段切片拒绝后由上层回退。
-        decodeDurl(data) ?: error(resp.message ?: "没有可播放的地址，可能是大会员或付费专属")
+        decodeDurl(data, settings) ?: error(resp.message ?: "没有可播放的地址，可能是大会员或付费专属")
     }
 
     /** 弹幕按 6 分钟一段。segmentIndex 从 1 开始。304 表示这一段是空的。 */
@@ -2195,7 +2201,10 @@ class BiliClient(
         data.arr(arrayKey)?.objects().orEmpty().mapNotNull { parseVideo(it) }
     }
 
-    private suspend fun <T> api(block: suspend () -> T): Result<T> = withContext(ioDispatcher) {
+    private suspend fun <T> api(
+        dispatcher: kotlinx.coroutines.CoroutineDispatcher = ioDispatcher,
+        block: suspend () -> T,
+    ): Result<T> = withContext(dispatcher) {
         val result = runCatching { block() }
         when (val error = result.exceptionOrNull()) {
             null, is ApiException -> result
@@ -2312,7 +2321,7 @@ class BiliClient(
         else -> fallback
     }
 
-    private suspend fun parseDurl(bvid: String, cid: Long, qn: Int): PlayInfo? {
+    private suspend fun parseDurl(bvid: String, cid: Long, qn: Int, settings: AppSettings): PlayInfo? {
         val data = reads.get(
             "https://api.bilibili.com/x/player/wbi/playurl",
             mutableMapOf(
@@ -2326,7 +2335,7 @@ class BiliClient(
             sign = true,
             transportRetry = false,
         ).data ?: return null
-        return decodeDurl(data)
+        return decodeDurl(data, settings)
     }
 
     private suspend fun fillNames(sessions: List<MsgSession>, referer: String): List<MsgSession> {

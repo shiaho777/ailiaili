@@ -1,8 +1,6 @@
 package app.ailiaili.feature.library
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
 import androidx.compose.material.icons.Icons
@@ -13,9 +11,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
@@ -98,32 +94,32 @@ fun FavoritesRoute(
                 .onFailure { error = it.message ?: "收藏夹加载失败" }
             loading = false
         }
-        if (create) CreateFavoriteFolderDialog({ create = false }) { created ->
-            create = false
-            directory.query = ""
-            if (created != null) directory.select(created)
-            attempt++
+        StageOverlayWhen(create) {
+            CreateFavoriteFolderDialog({ create = false }) { created ->
+                create = false
+                directory.query = ""
+                if (created != null) directory.select(created)
+                attempt++
+            }
         }
-        deleting?.let { folder ->
+        StageOverlay(deleting) { folder ->
             AliStageDialog(
                 onDismissRequest = { if (!busy) deleting = null },
-                title = { Text("删除收藏夹？") },
+                heading = "删除收藏夹？",
                 text = { Text("将删除「${folder.title}」和其中的 ${folder.count} 条收藏记录。此操作无法撤销。") },
-                confirmButton = {
-                    TextButton(onClick = {
-                        busy = true
-                        scope.launch {
-                            AppGraph.repo.deleteFavFolder(folder.id).onSuccess {
-                                directory.update(directory.folders.filterNot { it.id == folder.id }, pins)
-                                deleting = null
-                                attempt++
-                                if (folder.id in pins) library.pinFolder(folder.id, false)
-                            }.onFailure { QuickActions.showToast(it.message ?: "删除收藏夹失败") }
-                            busy = false
-                        }
-                    }, enabled = !busy) { Text("删除", color = MaterialTheme.colorScheme.error) }
+                primary = StageAction("删除", enabled = !busy, destructive = true) {
+                    busy = true
+                    scope.launch {
+                        AppGraph.repo.deleteFavFolder(folder.id).onSuccess {
+                            directory.update(directory.folders.filterNot { it.id == folder.id }, pins)
+                            deleting = null
+                            attempt++
+                            if (folder.id in pins) library.pinFolder(folder.id, false)
+                        }.onFailure { QuickActions.showToast(it.message ?: "删除收藏夹失败") }
+                        busy = false
+                    }
                 },
-                dismissButton = { TextButton({ deleting = null }, enabled = !busy) { Text("取消") } },
+                secondary = StageAction("取消", enabled = !busy) { deleting = null },
             )
         }
         Column(Modifier.fillMaxSize().padding(bottom = shellBottomClearance())) {
@@ -132,12 +128,13 @@ fun FavoritesRoute(
                 AliStageIconButton(Icons.Filled.Refresh, "刷新收藏夹", refresh, enabled = !loading && !busy)
             }
             if (directory.folders.isNotEmpty() && error != null) {
-                TextButton(refresh, Modifier.padding(horizontal = 12.dp)) { Text("目录刷新失败，点此重试") }
+                BiliTextButton(refresh, Modifier.padding(horizontal = 12.dp)) { Text("目录刷新失败，点此重试") }
             }
             if (directory.folders.isEmpty() && !loading && error == null) {
                 BiliEmptyState("还没有收藏夹", Modifier.fillMaxSize(), icon = Icons.Filled.Folder,
                     action = { BiliPrimaryButton({ create = true }) { Text("创建第一个收藏夹") } })
-            } else LoadBox(loading && directory.folders.isEmpty(), error, directory.folders.isEmpty(), "没有收藏夹", refresh) {
+            } else LoadBox(loading && directory.folders.isEmpty(), error, directory.folders.isEmpty(), "没有收藏夹", refresh,
+                onRefresh = refresh, refreshing = loading && directory.folders.isNotEmpty(), refreshEnabled = !busy) {
                 FavoriteBrowser(directory, pins) { folder, wide ->
                     val vm = pageViewModel("fav-${folder.id}") { FavoriteVideosViewModel(folder.id) }
                     FavoriteContent(
@@ -185,8 +182,8 @@ internal fun FavoriteBrowser(
                         val index = matches.indexOfFirst { it.id == current.id }
                         if (index >= 0 && list.layoutInfo.visibleItemsInfo.none { it.index == index }) list.scrollToItem(index)
                     }
-                    if (matches.isEmpty()) TextButton({ directory.query = "" }) { Text("无匹配，清除搜索") }
-                    LazyColumn(Modifier.fillMaxSize().padding(top = 8.dp).testTag("folder-list")
+                    if (matches.isEmpty()) BiliTextButton({ directory.query = "" }) { Text("无匹配，清除搜索") }
+                    StageLazyColumn(Modifier.fillMaxSize().padding(top = 8.dp).testTag("folder-list")
                         .smoothWheelScroll(list, LocalWheelSpeed.current), state = list,
                         verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         items(matches, key = { it.id }) { folder ->
@@ -208,20 +205,23 @@ internal fun FavoriteBrowser(
 @Composable
 private fun FolderChoice(folder: FavFolder, active: Boolean, pinned: Boolean, choose: () -> Unit) {
     val colors = MaterialTheme.colorScheme
-    val source = remember { MutableInteractionSource() }
-    val ink = if (active) colors.onPrimaryContainer else colors.onSurfaceVariant
-    Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).clip(MaterialTheme.shapes.medium)
-        .background(if (active) colors.primaryContainer else colors.surface)
-        .semantics { selected = active }.biliPressScale(source, .985f).aliControlFeedback(source, leadingMark = true)
-        .clickable(source, indication = null, role = Role.Button, onClick = choose).padding(horizontal = 10.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-        Icon(if (pinned) Icons.Filled.PushPin else if (active) Icons.Filled.FolderOpen else Icons.Filled.Folder,
-            if (pinned) "已置顶" else null, Modifier.size(20.dp), tint = ink)
-        Text(folder.title.ifBlank { "收藏夹" }, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall,
-            maxLines = 2, overflow = TextOverflow.Ellipsis, color = if (active) ink else colors.onSurface)
-        if (folder.privateFolder) Icon(Icons.Filled.Lock, "私密", Modifier.size(14.dp), tint = ink)
-        Text(folder.count.toString(), style = MaterialTheme.typography.labelMedium, color = ink)
-    }
+    val ink = if (active) colors.onSecondaryContainer else colors.onSurfaceVariant
+    StageOptionRow(
+        label = folder.title.ifBlank { "收藏夹" },
+        onClick = choose,
+        selected = active,
+        modifier = Modifier.fillMaxWidth(),
+        leading = {
+            Icon(if (pinned) Icons.Filled.PushPin else if (active) Icons.Filled.FolderOpen else Icons.Filled.Folder,
+                if (pinned) "已置顶" else null, Modifier.size(20.dp), tint = ink)
+        },
+        trailing = {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (folder.privateFolder) Icon(Icons.Filled.Lock, "私密", Modifier.size(14.dp), tint = ink)
+                StageValue(folder.count.toString(), MaterialTheme.typography.labelMedium, color = ink)
+            }
+        },
+    )
 }
 
 @Composable
@@ -246,10 +246,10 @@ private fun FolderStrip(
                 searching = !showSearch
             })
         if (folders.isEmpty()) Text("没有匹配的收藏夹", style = MaterialTheme.typography.bodyMedium)
-        LazyRow(Modifier.weight(1f), state = row, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        StageLazyRow(Modifier.weight(1f), state = row, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             items(folders, key = { it.id }) { folder ->
                 BiliFilterChip(folder.id == current, { searching = false; choose(folder) },
-                    { Text(folder.title.ifBlank { "收藏夹" }, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    folder.title.ifBlank { "收藏夹" },
                     Modifier.widthIn(max = 190.dp),
                     leadingIcon = if (folder.id in pins) ({ Icon(Icons.Filled.PushPin, "已置顶", Modifier.size(14.dp)) }) else null)
             }

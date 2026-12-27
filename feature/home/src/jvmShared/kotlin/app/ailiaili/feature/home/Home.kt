@@ -1,9 +1,6 @@
 package app.ailiaili.feature.home
 
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
+import app.ailiaili.core.designsystem.BrowsePlaceholder
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -24,10 +21,8 @@ import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Slideshow
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -48,17 +43,19 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import app.ailiaili.core.data.AppGraph
 import app.ailiaili.core.data.ResumePlayback
-import app.ailiaili.core.designsystem.AliSpring
 import app.ailiaili.core.designsystem.AliTabContent
 import app.ailiaili.core.designsystem.BiliEmptyState
 import app.ailiaili.core.designsystem.BiliFloatButton
 import app.ailiaili.core.designsystem.BiliHeaderAction
 import app.ailiaili.core.designsystem.BiliPaginationFooter
+import app.ailiaili.core.designsystem.BiliRefreshBox
+import app.ailiaili.core.designsystem.BiliSnackbarHost
 import app.ailiaili.core.designsystem.ContentFilter
 import app.ailiaili.core.designsystem.FilterAutoLoad
 import app.ailiaili.core.designsystem.LoadBox
+import app.ailiaili.core.designsystem.StageOverlayWhen
+import app.ailiaili.core.designsystem.StageReveal
 import app.ailiaili.core.designsystem.VideoGrid
-import app.ailiaili.core.designsystem.aliSpring
 import app.ailiaili.core.designsystem.accountViewModel
 import app.ailiaili.core.designsystem.offerUndo
 import app.ailiaili.core.designsystem.rememberFilteredVideos
@@ -121,7 +118,7 @@ fun HomeRoute(
             onDensityChange = { AppGraph.repo.updateSettings { it.copy(compactHomeGrid = !it.compactHomeGrid) } },
             onVideo, onAuthor, onResume, ::dismissResume, onPlayQueue,
         )
-        SnackbarHost(removalFeedback, Modifier.align(Alignment.BottomCenter).padding(bottom = navBottom))
+        BiliSnackbarHost(removalFeedback, Modifier.align(Alignment.BottomCenter).padding(bottom = navBottom))
     }
 }
 
@@ -158,9 +155,11 @@ internal fun HomeBrowse(
     val footer: (@Composable () -> Unit)? = if (feed.hasMore && feed.error == null) {
         { BiliPaginationFooter(feed.loading && !feed.refreshing, feed.paginationError, vm::loadMore) }
     } else null
-    if (queue.editing) QueueDialog(queue, onPlayQueue) {
-        if (vm.tab == HomeTab.Live) vm.select(HomeTab.Recommend)
-        queue.selecting = true
+    StageOverlayWhen(queue.editing) {
+        QueueDialog(queue, onPlayQueue) {
+            if (vm.tab == HomeTab.Live) vm.select(HomeTab.Recommend)
+            queue.selecting = true
+        }
     }
     BackHandler(enabled = active && !queue.editing && (queue.selecting || feed.searching)) {
         if (feed.searching) feed.closeFind() else queue.selecting = false
@@ -219,12 +218,13 @@ internal fun HomeBrowse(
                 val dockWidth = (maxWidth * .34f).coerceIn(300.dp, 394.dp)
                 Row(Modifier.fillMaxSize()) {
                     AliTabContent(feed.key to feed.revision, Modifier.weight(1f)) {
-                        PullToRefreshBox(
+                        BiliRefreshBox(
                             isRefreshing = feed.refreshing && feed.items.isNotEmpty(), onRefresh = vm::refresh,
+                            enabled = !selecting && !feed.loading,
                             modifier = Modifier.fillMaxSize(),
                         ) {
                             LoadBox(feed.loading && feed.items.isEmpty(), feed.error, feed.items.isEmpty(), "这里还没有内容", vm::refresh) {
-                                if (shown.isEmpty()) {
+                                if (shown.isEmpty()) BrowsePlaceholder(Modifier.fillMaxSize()) {
                                     BiliEmptyState(
                                         title = if (blockedOut) "本页内容已被筛选隐藏" else "已加载的内容中没有匹配项",
                                         message = if (blockedOut) ContentFilter.summary() else null,
@@ -242,7 +242,7 @@ internal fun HomeBrowse(
                                     VideoGrid(
                                         shown, if (selecting) queue::toggle else onVideo, onAuthor,
                                         modifier = Modifier.testTag("home-grid"),
-                                        state = grid, compact = compact,
+                                        state = grid, compact = compact, prefetchEnabled = active,
                                         onLoadMore = if (active && canLoad && !feed.narrowed && !feed.searching) vm::loadMore else null,
                                         contentPadding = PaddingValues(discoveryInset(), 8.dp, discoveryInset(), 24.dp + bottom),
                                         onDislike = if (vm.tab == HomeTab.Recommend) vm::dismiss else null,
@@ -265,11 +265,7 @@ internal fun HomeBrowse(
                                     val away by remember(grid) {
                                         derivedStateOf { grid.firstVisibleItemIndex > 0 || grid.firstVisibleItemScrollOffset > 240 }
                                     }
-                                    androidx.compose.animation.AnimatedVisibility(
-                                        visible = away, modifier = Modifier.align(Alignment.BottomEnd),
-                                        enter = fadeIn(aliSpring(AliSpring.Gentle)) + scaleIn(aliSpring(AliSpring.Bouncy), initialScale = .8f),
-                                        exit = fadeOut(aliSpring(AliSpring.Gentle)) + scaleOut(aliSpring(AliSpring.Gentle), targetScale = .8f),
-                                    ) {
+                                    StageReveal(away, modifier = Modifier.align(Alignment.BottomEnd)) {
                                         BiliFloatButton(Icons.Filled.KeyboardArrowUp, "回到顶部",
                                             Modifier.padding(end = 12.dp, bottom = 16.dp + bottom)) {
                                             scope.launch { grid.animateScrollToItem(0) }

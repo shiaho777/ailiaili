@@ -101,7 +101,7 @@ internal fun ProfileCover(
                                 }
                             }
                             if (status == ProfileState.Unavailable) {
-                                TextButton(onClick = refresh) { Text("资料加载失败，点此重试") }
+                                BiliTextButton(onClick = refresh) { Text("资料加载失败，点此重试") }
                             } else if (status == ProfileState.Ready) {
                                 FlowRow(horizontalArrangement = Arrangement.spacedBy(7.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                                     BiliBadge("LV${user.level}")
@@ -115,10 +115,10 @@ internal fun ProfileCover(
                                             color = colors.onSurfaceVariant, style = MaterialTheme.typography.labelMedium)
                                     }
                                 }
-                                if (user.expNext > 0) LinearProgressIndicator(
-                                    progress = { (user.expCurrent.toFloat() / user.expNext).coerceIn(0f, 1f) },
+                                if (user.expNext > 0) BiliMeter(
+                                    progress = (user.expCurrent.toFloat() / user.expNext).coerceIn(0f, 1f),
                                     modifier = Modifier.widthIn(max = 252.dp).fillMaxWidth().height(4.dp),
-                                    trackColor = colors.primary.copy(alpha = .12f), drawStopIndicator = {},
+                                    trackColor = colors.primary.copy(alpha = .12f),
                                 )
                             }
                         }

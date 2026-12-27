@@ -96,7 +96,7 @@ class PlayerAdaptiveUiTest {
                 }
             }
         }
-        val field = onNodeWithContentDescription("弹幕内容")
+        val field = onNode(hasSetTextAction() and hasAnyAncestor(hasContentDescription("弹幕内容")))
         field.performTextInput("67")
         onNodeWithContentDescription("弹幕样式").performClick()
         onNodeWithText("顶部").performClick()
@@ -124,7 +124,7 @@ class PlayerAdaptiveUiTest {
         onNodeWithContentDescription("弹幕样式").performClick()
         onNodeWithContentDescription("紫色弹幕").performScrollTo().assertIsDisplayed().performClick()
         onNodeWithContentDescription("完成弹幕样式").performClick()
-        onNodeWithContentDescription("弹幕内容").assertIsFocused().assertTextEquals("67")
+        onNode(hasSetTextAction() and hasAnyAncestor(hasContentDescription("弹幕内容"))).assertIsFocused().assertTextEquals("67")
         runOnIdle { assertEquals(0xcc0273, color) }
     }
 }

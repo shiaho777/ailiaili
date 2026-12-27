@@ -1,8 +1,5 @@
 package app.ailiaili.feature.player
 
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -11,35 +8,33 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.GenericShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Undo
 import androidx.compose.material.icons.rounded.FastForward
 import androidx.compose.material.icons.rounded.FastRewind
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.dropShadow
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.shadow.Shadow
 import androidx.compose.ui.layout.layout
@@ -47,35 +42,21 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import app.ailiaili.core.designsystem.AliColors
 import app.ailiaili.core.designsystem.AliVideoGlyph
 import app.ailiaili.core.designsystem.AliVideoText
-import app.ailiaili.core.designsystem.aliControlFeedback
+import app.ailiaili.core.designsystem.BiliBusyIndicator
+import app.ailiaili.core.designsystem.StageGlyph
+import app.ailiaili.core.designsystem.StageReveal
+import app.ailiaili.core.designsystem.StageSurface
 import app.ailiaili.core.designsystem.aliPlaybackAccent
+import app.ailiaili.core.designsystem.stagePress
 import app.ailiaili.core.model.formatClock
 import kotlin.math.roundToInt
+import kotlinx.coroutines.delay
 
 internal enum class PlaybackCue { Play, Pause, Rewind, Forward }
-
-private val playGlyph = GenericShape { size, _ ->
-    val u = size.width / 32f
-    moveTo(6 * u, 5 * u)
-    cubicTo(6 * u, 2 * u, 8 * u, 1 * u, 11 * u, 2.7f * u)
-    lineTo(29 * u, 13.4f * u)
-    cubicTo(31.5f * u, 15 * u, 31.5f * u, 17 * u, 29 * u, 18.6f * u)
-    lineTo(11 * u, 29.3f * u)
-    cubicTo(8 * u, 31 * u, 6 * u, 30 * u, 6 * u, 27 * u)
-    close()
-}
-
-private val pauseGlyph = GenericShape { size, _ ->
-    val u = size.width / 32f
-    for (x in listOf(5f, 19f)) {
-        addRoundRect(RoundRect(x * u, 3 * u, (x + 8) * u, 29 * u, CornerRadius(2.5f * u)))
-    }
-}
 
 @Composable
 internal fun BoxScope.PlayerFeedback(
@@ -84,7 +65,7 @@ internal fun BoxScope.PlayerFeedback(
     visible: Boolean = true,
     onFinished: () -> Unit,
 ) {
-    val phase = remember { Animatable(0f) }
+    var shown by remember(cue) { mutableStateOf(false) }
     val alignment = when (cue) {
         PlaybackCue.Rewind -> Alignment.CenterStart
         PlaybackCue.Forward -> Alignment.CenterEnd
@@ -92,27 +73,23 @@ internal fun BoxScope.PlayerFeedback(
     }
     val centered = alignment == Alignment.Center
     LaunchedEffect(cue) {
-        phase.animateTo(1f, tween(if (centered) 420 else 540, easing = LinearEasing))
+        shown = true
+        delay(if (centered) 220L else 340L)
+        shown = false
+        delay(200L)
         onFinished()
     }
-    if (!visible) return
-    Box(
-        Modifier.align(alignment).padding(horizontal = 28.dp).graphicsLayer {
-            val enter = (phase.value / .18f).coerceAtMost(1f)
-            val exit = ((phase.value - .50f) * 2).coerceAtLeast(0f)
-            alpha = enter * (1f - exit)
-            scaleX = 1f - .14f * (1f - enter) * (1f - enter) + .09f * exit
-            scaleY = scaleX
-        },
-    ) {
+    StageReveal(visible && shown, Modifier.align(alignment).padding(horizontal = 28.dp)) {
         if (centered) {
-            val shape = if (cue == PlaybackCue.Play) playGlyph else pauseGlyph
-            Spacer(
-                Modifier.size(32.dp)
-                    .dropShadow(shape, Shadow(6.dp, color = Color.Black.copy(alpha = .65f), offset = DpOffset(0.dp, 2.dp)))
-                    .dropShadow(shape, Shadow(1.5.dp, color = Color.Black.copy(alpha = .55f)))
-                    .background(Color.White, shape),
-            )
+            StageSurface(
+                Modifier.size(56.dp),
+                shape = CircleShape,
+                color = Color.Black.copy(alpha = .50f),
+            ) {
+                Box(Modifier.align(Alignment.Center)) {
+                    StageGlyph(if (cue == PlaybackCue.Play) Icons.Rounded.PlayArrow else Icons.Rounded.Pause, 32.dp, Color.White)
+                }
+            }
         } else {
             Row(
                 Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
@@ -130,16 +107,6 @@ internal fun BoxScope.PlayerFeedback(
 }
 
 @Composable
-internal fun Modifier.feedbackEntrance(): Modifier {
-    val phase = remember { Animatable(0f) }
-    LaunchedEffect(Unit) { phase.animateTo(1f, tween(150)) }
-    return graphicsLayer {
-        alpha = phase.value
-        translationY = 4.dp.toPx() * (1f - phase.value)
-    }
-}
-
-@Composable
 internal fun PlayerNotice(
     message: String,
     action: String?,
@@ -148,7 +115,7 @@ internal fun PlayerNotice(
     onAction: () -> Unit,
 ) {
     Row(
-        modifier.widthIn(max = 480.dp).padding(horizontal = 14.dp).heightIn(min = 44.dp).feedbackEntrance(),
+        modifier.widthIn(max = 480.dp).padding(horizontal = 14.dp).heightIn(min = 44.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
@@ -158,7 +125,7 @@ internal fun PlayerNotice(
             val accent = aliPlaybackAccent()
             Box(
                 Modifier.heightIn(min = 44.dp)
-                    .aliControlFeedback(interaction, focusColor = accent, surfaceFeedback = false)
+                    .stagePress(interaction, CircleShape, accent)
                     .clickable(interaction, null, role = Role.Button, onClick = onAction),
                 contentAlignment = Alignment.Center,
             ) {
@@ -176,12 +143,10 @@ internal fun PlayerNotice(
 
 @Composable
 internal fun BoxScope.PlayerWaitIndicator() {
-    CircularProgressIndicator(
+    BiliBusyIndicator(
         modifier = Modifier.align(Alignment.Center).size(30.dp)
             .semantics { contentDescription = "正在缓冲" },
         color = AliColors.StageInk,
-        trackColor = AliColors.StageMedia.copy(alpha = .44f),
-        strokeWidth = 3.dp,
     )
 }
 
@@ -210,7 +175,7 @@ internal fun SeekReturnPin(
             }
         }.heightIn(min = 40.dp)
             .semantics { contentDescription = "回到 $time" }
-            .aliControlFeedback(interaction, focusColor = accent, surfaceFeedback = false)
+            .stagePress(interaction, CircleShape, accent)
             .clickable(interaction, null, role = Role.Button) { onReturn(origin.position) },
         contentAlignment = Alignment.Center,
     ) {

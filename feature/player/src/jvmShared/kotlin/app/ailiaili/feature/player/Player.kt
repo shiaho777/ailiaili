@@ -1,126 +1,90 @@
 package app.ailiaili.feature.player
 
-import app.ailiaili.core.model.QUEUE_COUNTDOWN_SECONDS
-import androidx.compose.foundation.lazy.rememberLazyListState
-import app.ailiaili.core.designsystem.CommentComposer
-import app.ailiaili.core.designsystem.rememberCommentComposerFocus
-import androidx.compose.ui.backhandler.BackHandler
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.focusGroup
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.focusable
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.WindowInsetsSides
-import androidx.compose.foundation.layout.only
-import androidx.compose.foundation.layout.safeDrawing
-import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import app.ailiaili.core.model.Quality
-import app.ailiaili.core.designsystem.AliStageMenuOption
-import androidx.compose.material.icons.rounded.AspectRatio
-import androidx.compose.material.icons.rounded.CameraAlt
-import androidx.compose.material.icons.rounded.Headphones
-import androidx.compose.material.icons.rounded.HighQuality
-import androidx.compose.material.icons.rounded.Info
-import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
-import androidx.compose.material.icons.rounded.Repeat
-import androidx.compose.material.icons.rounded.Speed
-import androidx.compose.material.icons.rounded.Subtitles
-import androidx.compose.material.icons.rounded.Timer
-import androidx.compose.material.icons.rounded.Tune
-import androidx.compose.material.icons.rounded.GraphicEq
-import androidx.compose.material.icons.rounded.Videocam
-import androidx.compose.material.icons.automirrored.filled.Comment
-import androidx.compose.material.icons.filled.CenterFocusStrong
-import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.Download
-import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.KeyboardArrowUp
-import androidx.compose.material.icons.filled.LocationOn
-import androidx.compose.material.icons.filled.MonetizationOn
-import androidx.compose.material.icons.filled.MoreHoriz
-import androidx.compose.material.icons.filled.Link
-import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.PictureInPictureAlt
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.SkipNext
-import app.ailiaili.core.designsystem.AliStageTabs
-import app.ailiaili.core.designsystem.AliTabContent
-import androidx.compose.runtime.saveable.rememberSaveableStateHolder
-import app.ailiaili.core.model.formatClock
-import androidx.compose.material.icons.filled.Schedule
-import androidx.compose.material.icons.filled.Star
-import androidx.compose.material.icons.automirrored.filled.Reply
-import androidx.compose.material.icons.filled.ThumbDown
-import androidx.compose.material.icons.filled.ThumbUp
-import androidx.compose.foundation.layout.displayCutoutPadding
-import androidx.compose.material.icons.rounded.ChatBubble
-import androidx.compose.material.icons.rounded.Share
-import androidx.compose.material.icons.rounded.Star
-import androidx.compose.material.icons.rounded.ThumbUp
-import androidx.compose.material.icons.filled.Visibility
-import app.ailiaili.core.designsystem.AliStageDialog
-import app.ailiaili.core.designsystem.AliStageSheet
-import androidx.compose.material3.ExperimentalMaterial3Api
-import app.ailiaili.core.designsystem.AliColors
-import androidx.compose.material3.FilledTonalButton
-import app.ailiaili.core.designsystem.AliStageIconButton
-import app.ailiaili.core.designsystem.AliStagePanel
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.interaction.collectIsPressedAsState
-import app.ailiaili.core.designsystem.AliMaterial
-import app.ailiaili.core.designsystem.BiliFilterChip
-import app.ailiaili.core.designsystem.DanmakuAppearanceControls
-import app.ailiaili.core.designsystem.aliMaterial
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.displayCutoutPadding
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Comment
+import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
+import androidx.compose.material.icons.filled.BookmarkAdd
+import androidx.compose.material.icons.filled.CenterFocusStrong
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.Link
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.MonetizationOn
+import androidx.compose.material.icons.filled.MoreHoriz
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.PictureInPictureAlt
+import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.SkipNext
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.ThumbUp
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.rounded.AspectRatio
+import androidx.compose.material.icons.rounded.CameraAlt
+import androidx.compose.material.icons.rounded.ChatBubble
+import androidx.compose.material.icons.rounded.GraphicEq
+import androidx.compose.material.icons.rounded.Headphones
+import androidx.compose.material.icons.rounded.HighQuality
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.Repeat
+import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.Speed
+import androidx.compose.material.icons.rounded.Star
+import androidx.compose.material.icons.rounded.Subtitles
+import androidx.compose.material.icons.rounded.ThumbUp
+import androidx.compose.material.icons.rounded.Timer
+import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.Videocam
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ListItem
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.SnackbarDuration
-import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -128,113 +92,25 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.backhandler.BackHandler
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.input.InputMode
-import androidx.compose.ui.input.pointer.PointerEventType
-import androidx.compose.ui.input.pointer.PointerEventPass
-import androidx.compose.ui.input.pointer.PointerType
-import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalClipboardManager
-import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.text.AnnotatedString
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import app.ailiaili.core.data.AppGraph
-import app.ailiaili.core.data.CachedPlayback
-import app.ailiaili.core.data.readCachedPlayback
-import androidx.compose.runtime.produceState
-import app.ailiaili.core.model.Session
-import app.ailiaili.core.data.ResumePlayback
-import app.ailiaili.core.data.TimeNote
-import app.ailiaili.core.designsystem.TimeNoteEditor
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.BookmarkAdd
-import app.ailiaili.core.data.canControlBrightness
-import app.ailiaili.core.data.isDesktopHost
-import app.ailiaili.core.data.openUrl
-import app.ailiaili.core.designsystem.rememberExternalLinkOpener
-import app.ailiaili.core.data.setFullscreen
-import app.ailiaili.core.designsystem.BiliEmptyState
-import app.ailiaili.core.designsystem.BiliLoadingState
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.expandHorizontally
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkHorizontally
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.foundation.layout.offset
-import androidx.compose.material3.CircularProgressIndicator
-import app.ailiaili.core.designsystem.AliSpring
-import app.ailiaili.core.designsystem.aliSpring
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material3.FilledIconButton
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.UnfoldLess
-import androidx.compose.material.icons.filled.UnfoldMore
-import androidx.compose.material.icons.automirrored.filled.Send
-import app.ailiaili.core.designsystem.ContentFilter
-import app.ailiaili.core.designsystem.LocalWheelSpeed
-import app.ailiaili.core.designsystem.MetaRow
-import app.ailiaili.core.designsystem.MetaSpec
-import app.ailiaili.core.designsystem.MetricTone
-import app.ailiaili.core.designsystem.rememberCommentDeletion
-import app.ailiaili.core.designsystem.desktopShortcut
-import app.ailiaili.core.model.DesktopShortcut
-import app.ailiaili.core.model.shortcutLabel
-import app.ailiaili.core.designsystem.smoothWheelScroll
-import app.ailiaili.core.network.CdnPicker
-import app.ailiaili.core.player.BufferMediaKind
-import app.ailiaili.core.player.BufferPolicy
-import app.ailiaili.core.data.setWindowBrightness
-import app.ailiaili.core.data.shareText
-import app.ailiaili.core.data.windowBrightness
-import app.ailiaili.core.designsystem.BiliContentTabs
-import app.ailiaili.core.designsystem.BiliSectionTitle
-import app.ailiaili.core.designsystem.LocalWindowForm
-import app.ailiaili.core.designsystem.LocalWindowSize
-import app.ailiaili.core.model.CacheEntry
-import app.ailiaili.core.model.Comment
-import app.ailiaili.core.model.toggleReaction
-import app.ailiaili.core.model.Danmaku
-import app.ailiaili.core.model.SponsorCategories
-import app.ailiaili.core.model.VideoDetail
-import app.ailiaili.core.model.VideoItem
-import app.ailiaili.core.model.VideoPage
-import app.ailiaili.core.model.videoMomentUrl
-import app.ailiaili.core.model.epochMs
-import app.ailiaili.core.model.ioDispatcher
-import app.ailiaili.core.model.formatCount
-import app.ailiaili.core.model.qnLabel
-import app.ailiaili.core.network.LiveDanmaku
-import app.ailiaili.core.model.LiveRoomInfo
-import app.ailiaili.core.player.PlaybackListener
-import app.ailiaili.core.player.playbackResumePosition
-import app.ailiaili.core.player.ReleasePlayerOnDispose
-import app.ailiaili.core.player.rememberPlayerEngine
-import app.ailiaili.core.player.playbackSeekTarget
-import app.ailiaili.core.model.PlayerScale
-import androidx.compose.material.icons.filled.Lock
-import app.ailiaili.core.player.VideoSurface
-import coil3.compose.AsyncImage
+import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
@@ -245,6 +121,116 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.PointerInputChange
+import androidx.compose.ui.input.pointer.PointerType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalInputModeManager
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import app.ailiaili.core.data.AppGraph
+import app.ailiaili.core.data.CachedPlayback
+import app.ailiaili.core.data.PipBounds
+import app.ailiaili.core.data.ResumePlayback
+import app.ailiaili.core.data.TimeNote
+import app.ailiaili.core.data.canControlBrightness
+import app.ailiaili.core.data.isDesktopHost
+import app.ailiaili.core.data.openUrl
+import app.ailiaili.core.data.pipMode
+import app.ailiaili.core.data.readCachedPlayback
+import app.ailiaili.core.data.setFullscreen
+import app.ailiaili.core.data.setWindowBrightness
+import app.ailiaili.core.data.shareText
+import app.ailiaili.core.data.updatePipPlayback
+import app.ailiaili.core.data.windowBrightness
+import app.ailiaili.core.designsystem.AliColors
+import app.ailiaili.core.designsystem.AliMaterial
+import app.ailiaili.core.designsystem.AliStageDialog
+import app.ailiaili.core.designsystem.AliStageIconButton
+import app.ailiaili.core.designsystem.AliStageMenu
+import app.ailiaili.core.designsystem.AliStageMenuOption
+import app.ailiaili.core.designsystem.AliStagePanel
+import app.ailiaili.core.designsystem.AliStageSheet
+import app.ailiaili.core.designsystem.AliTabContent
+import app.ailiaili.core.designsystem.BiliContentTabs
+import app.ailiaili.core.designsystem.BiliEmptyState
+import app.ailiaili.core.designsystem.BiliFilterChip
+import app.ailiaili.core.designsystem.BiliInput
+import app.ailiaili.core.designsystem.BiliLoadingState
+import app.ailiaili.core.designsystem.BiliSectionTitle
+import app.ailiaili.core.designsystem.BiliSendButton
+import app.ailiaili.core.designsystem.BiliSnackbarHost
+import app.ailiaili.core.designsystem.BiliTextButton
+import app.ailiaili.core.designsystem.BiliTonalButton
+import app.ailiaili.core.designsystem.CommentComposer
+import app.ailiaili.core.designsystem.ContentFilter
+import app.ailiaili.core.designsystem.DanmakuAppearanceControls
+import app.ailiaili.core.designsystem.LocalWheelSpeed
+import app.ailiaili.core.designsystem.LocalWindowForm
+import app.ailiaili.core.designsystem.LocalWindowSize
+import app.ailiaili.core.designsystem.MetaRow
+import app.ailiaili.core.designsystem.MetaSpec
+import app.ailiaili.core.designsystem.MetricTone
+import app.ailiaili.core.designsystem.StageOverlay
+import app.ailiaili.core.designsystem.StageOverlayWhen
+import app.ailiaili.core.designsystem.StageReveal
+import app.ailiaili.core.designsystem.StageSegments
+import app.ailiaili.core.designsystem.StageSurface
+import app.ailiaili.core.designsystem.StageSwap
+import app.ailiaili.core.designsystem.TimeNoteEditor
+import app.ailiaili.core.designsystem.aliMaterial
+import app.ailiaili.core.designsystem.biliAction
+import app.ailiaili.core.designsystem.desktopShortcut
+import app.ailiaili.core.designsystem.rememberCommentComposerFocus
+import app.ailiaili.core.designsystem.rememberCommentDeletion
+import app.ailiaili.core.designsystem.rememberExternalLinkOpener
+import app.ailiaili.core.designsystem.smoothWheelScroll
+import app.ailiaili.core.model.CacheEntry
+import app.ailiaili.core.model.Comment
+import app.ailiaili.core.model.Danmaku
+import app.ailiaili.core.model.DesktopShortcut
+import app.ailiaili.core.model.LiveRoomInfo
+import app.ailiaili.core.model.PlayerScale
+import app.ailiaili.core.model.QUEUE_COUNTDOWN_SECONDS
+import app.ailiaili.core.model.Quality
+import app.ailiaili.core.model.Session
+import app.ailiaili.core.model.SponsorCategories
+import app.ailiaili.core.model.VideoDetail
+import app.ailiaili.core.model.VideoItem
+import app.ailiaili.core.model.VideoPage
+import app.ailiaili.core.model.epochMs
+import app.ailiaili.core.model.formatClock
+import app.ailiaili.core.model.formatCount
+import app.ailiaili.core.model.ioDispatcher
+import app.ailiaili.core.model.qnLabel
+import app.ailiaili.core.model.shortcutLabel
+import app.ailiaili.core.model.toggleReaction
+import app.ailiaili.core.model.videoMomentUrl
+import app.ailiaili.core.network.CdnPicker
+import app.ailiaili.core.network.LiveDanmaku
+import app.ailiaili.core.player.BufferMediaKind
+import app.ailiaili.core.player.BufferPolicy
+import app.ailiaili.core.player.PlaybackListener
+import app.ailiaili.core.player.ReleasePlayerOnDispose
+import app.ailiaili.core.player.VideoSurface
+import app.ailiaili.core.player.playbackResumePosition
+import app.ailiaili.core.player.playbackSeekTarget
+import app.ailiaili.core.player.rememberPlayerEngine
+import coil3.compose.AsyncImage
+import kotlin.math.roundToInt
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TimeSource
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
@@ -252,14 +238,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import androidx.compose.ui.layout.boundsInWindow
-import androidx.compose.ui.layout.onGloballyPositioned
-import app.ailiaili.core.data.PipBounds
-import app.ailiaili.core.data.pipMode
-import app.ailiaili.core.data.updatePipPlayback
-import kotlin.math.roundToInt
-import kotlin.time.Duration.Companion.seconds
-import kotlin.time.TimeSource
+import kotlinx.coroutines.withTimeoutOrNull
 
 private data class SeekNotice(val message: String, val action: String, val position: Long)
 
@@ -293,6 +272,7 @@ internal fun PlayerChromeAutoHide(
 @Composable
 fun PlayerRoute(
     seed: VideoItem = VideoItem(),
+    playbackLaunch: PlaybackLaunch? = null,
     liveRoom: Long? = null,
     liveTitle: String = "",
     localPlaylist: List<CacheEntry> = emptyList(),
@@ -313,6 +293,7 @@ fun PlayerRoute(
     onOpenOriginal: ((CacheEntry, Long) -> Unit)? = null,
     onLocalStarted: (CacheEntry) -> Unit = {},
     playbackHistory: PlayerHistoryControls? = null,
+    foreground: Boolean = true,
     onPlaybackStarted: (PlayedVideo?) -> Unit = {},
 ) {
     val bvid = seed.bvid.takeIf { it.isNotBlank() }
@@ -329,16 +310,25 @@ fun PlayerRoute(
     val recordLocal by rememberUpdatedState(onLocalStarted)
     val haptic = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
-    val engine = rememberPlayerEngine {
+    val prepared = remember { playbackLaunch?.take(StreamTarget(seed.bvid, seed.cid, seedEpId), startPage) }
+    val engine = prepared?.engine ?: rememberPlayerEngine {
         val settings = AppGraph.repo.settings.value
         configureCompatibility(settings.desktopHardwareDecoding, settings.desktopHighQualityAudio)
     }
     ReleasePlayerOnDispose(engine)
+    if (prepared != null) DisposableEffect(prepared) {
+        onDispose { prepared.cancel() }
+    }
     fun leavePlayer() {
         engine.freeze()
         onBack()
     }
+    val firstDraw = remember(engine) { CompletableDeferred<Unit>() }
+    var showLoading by remember(engine) { mutableStateOf(prepared == null) }
+    var transportReady by remember(engine) { mutableStateOf(prepared == null) }
+    var detailsReady by remember(engine) { mutableStateOf(false) }
     var detail by remember { mutableStateOf<VideoDetail?>(null) }
+    val supplemental = detail.takeIf { prepared == null || detailsReady }
     val openVideoPage = rememberExternalLinkOpener("分享视频", detail?.bvid)
     val openCommentLink = rememberExternalLinkOpener("视频评论", detail?.bvid)
     var page by remember { mutableStateOf<VideoPage?>(null) }
@@ -381,8 +371,8 @@ fun PlayerRoute(
     var descReady by remember(detail?.bvid) { mutableStateOf(false) }
     var descFailed by remember(detail?.bvid) { mutableStateOf(false) }
     var descRetry by remember { mutableIntStateOf(0) }
-    LaunchedEffect(detail?.bvid, descRetry) {
-        val id = detail?.bvid ?: return@LaunchedEffect
+    LaunchedEffect(supplemental?.bvid, descRetry) {
+        val id = supplemental?.bvid ?: return@LaunchedEffect
         descFailed = false
         descReady = !detail?.desc.isNullOrBlank()
         AppGraph.repo.description(id).onSuccess { text ->
@@ -390,12 +380,12 @@ fun PlayerRoute(
         }.onFailure { descFailed = detail?.desc.isNullOrBlank() }
         descReady = true
     }
-    LaunchedEffect(detail?.bvid) {
-        val id = detail?.bvid ?: return@LaunchedEffect
+    LaunchedEffect(supplemental?.bvid) {
+        val id = supplemental?.bvid ?: return@LaunchedEffect
         AppGraph.repo.tags(id).onSuccess { tags = it }
     }
-    LaunchedEffect(detail?.bvid, detail?.cid) {
-        val source = detail ?: return@LaunchedEffect
+    LaunchedEffect(supplemental?.bvid, supplemental?.cid) {
+        val source = supplemental ?: return@LaunchedEffect
         if (source.cid > 0) AppGraph.repo.online(source.bvid, source.cid).onSuccess { onlineText = it }
     }
     var chrome by remember { mutableStateOf(true) }
@@ -701,12 +691,26 @@ fun PlayerRoute(
         queuePanelOpen = false
         chrome = true
     }
-    var detailsReady by remember { mutableStateOf(false) }
     var gesturesReady by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
         delay(48)
         gesturesReady = true
-        delay(132)
+        if (prepared != null) {
+            delay(102)
+            showLoading = true
+        }
+    }
+    LaunchedEffect(engine) {
+        if (prepared != null) {
+            withTimeoutOrNull(450) {
+                firstDraw.await()
+                repeat(2) { withFrameNanos { } }
+            }
+            transportReady = true
+            delay(80)
+        } else {
+            delay(180)
+        }
         detailsReady = true
     }
     val focus = remember { FocusRequester() }
@@ -947,6 +951,7 @@ fun PlayerRoute(
 
             override fun onFirstFrame() {
                 if (liveRoom != null) liveRecovery.firstFrame()
+                firstDraw.complete(Unit)
             }
 
             override fun onIsPlayingChanged(isPlaying: Boolean) {
@@ -997,7 +1002,7 @@ fun PlayerRoute(
         return true
     }
 
-    BackHandler {
+    BackHandler(enabled = foreground) {
         when {
             app.ailiaili.core.data.inPip() -> Unit
             miniPlayer -> miniPlayer = false
@@ -1138,6 +1143,7 @@ fun PlayerRoute(
         requestAudioOnly: Boolean = listening,
         changingQuality: Boolean = false,
         requestedQuality: Int = AppGraph.repo.settings.value.defaultQn,
+        opening: OpeningStream? = null,
     ) {
         // 换片复位重取流额度；同片重取流（seek>0 的错误恢复）保留计数防死循环。
         val playbackSession = if (targetBvid == startedBvid && cid == startedCid) startedSession ?: laterSession else laterSession
@@ -1160,6 +1166,7 @@ fun PlayerRoute(
         error = null
         streams.play(
             StreamTarget(targetBvid, cid, epId), detail?.aid ?: seed.aid, requestedQuality, forceDash,
+            opening = opening,
             onFailure = {
                 val message = it.message ?: "播放失败"
                 if (changingQuality && info != null && engine.mediaTag == startedTag) toast = message else error = message
@@ -1198,7 +1205,8 @@ fun PlayerRoute(
                     "编码=${got.videoCodecs.ifBlank { "?" }} 音质=${got.audioQn} " +
                     "起播=${startAt}ms 听视频=$audioOnly"
             val keepPaused = changingQuality && !engine.isPlaying && !engine.isBuffering
-            engine.play(got, startAt, audioOnly = audioOnly)
+            val refresh = AppGraph.repo.openingRefresh(StreamTarget(targetBvid, cid, epId), got)
+            engine.play(got, startAt, audioOnly = audioOnly, refresh = refresh)
             kotlinx.coroutines.currentCoroutineContext().ensureActive()
             if (keepPaused) engine.pause()
             listening = audioOnly
@@ -1257,7 +1265,7 @@ fun PlayerRoute(
         start(current.bvid, next.cid, durationSec = next.durationSec.takeIf { it > 0 } ?: current.durationSec)
     }
 
-    fun applyDetail(d: VideoDetail, epId: Long = seedEpId, seek: Long? = null) {
+    fun applyDetail(d: VideoDetail, epId: Long = seedEpId, seek: Long? = null, opening: OpeningStream? = null) {
         nextPlayback = null
         detail = d
         stagePanel = null
@@ -1265,7 +1273,8 @@ fun PlayerRoute(
         cacheOpen = false
         page = d.pages.firstOrNull { it.cid == d.cid } ?: d.pages.firstOrNull()
         val cid = page?.cid ?: d.cid
-        if (cid > 0) start(d.bvid, cid, seek = seek, durationSec = page?.durationSec?.takeIf { it > 0 } ?: d.durationSec, epId = epId)
+        if (cid > 0) start(d.bvid, cid, seek = seek, durationSec = page?.durationSec?.takeIf { it > 0 } ?: d.durationSec,
+            epId = epId, opening = opening)
         else error = "没有可播放的分P"
         related = emptyList()
     }
@@ -1300,12 +1309,14 @@ fun PlayerRoute(
         nextPlayback = null
         selectionJob?.cancel()
         selectionJob = scope.launch {
+            val opening = AppGraph.repo.prepareOpening(this, StreamTarget(video.bvid, video.cid, episodeId), null)
             val selected = resolver.resolve(video, startMs = startMs, loadPartsOnFailure = false).getOrElse {
+                opening?.request?.cancel()
                 onFailure()
                 return@launch
             }
             if (index != null) curQueueIndex = index
-            applyDetail(selected.detail, epId = episodeId, seek = selected.startMs)
+            applyDetail(selected.detail, epId = episodeId, seek = selected.startMs, opening = opening)
         }
     }
 
@@ -1347,8 +1358,8 @@ fun PlayerRoute(
         selectVideo(video, item.epId, index, item.plannedStartMs) { toast = "这一条暂时打不开" }
     }
 
-    LaunchedEffect(detail?.bvid, settings.showRelated, settings.autoPlayNext, settings.autoPlayRelated, relatedRetry) {
-        val current = detail?.bvid ?: return@LaunchedEffect
+    LaunchedEffect(supplemental?.bvid, settings.showRelated, settings.autoPlayNext, settings.autoPlayRelated, relatedRetry) {
+        val current = supplemental?.bvid ?: return@LaunchedEffect
         if (!settings.showRelated && !(settings.autoPlayNext && settings.autoPlayRelated && relatedQueue == null)) return@LaunchedEffect
         relatedLoading = true
         relatedError = false
@@ -1444,12 +1455,16 @@ fun PlayerRoute(
             }
         }
     }
-    LaunchedEffect(bvid, liveRoom, local?.videoPath, attempt) {
+    suspend fun openMedia() {
         streams.reset()
         if (liveRoom != null || local != null) listening = false
         coroutineScope {
             error = null
-            val ready = async(ioDispatcher) { runCatching { engine.prepare() } }
+            val ready = prepared?.takePreparation() ?: async(ioDispatcher) {
+                runCatching {
+                    if (local == null && liveRoom == null && !bvid.isNullOrBlank()) engine.prepareVod() else engine.prepare()
+                }
+            }
             suspend fun awaitPlayer(): Boolean {
                 val failure = ready.await().exceptionOrNull() ?: return true
                 error = failure.message ?: "播放器初始化失败"
@@ -1505,8 +1520,8 @@ fun PlayerRoute(
                     }
                 }
                 liveRoom != null -> {
-                    if (!awaitPlayer()) return@coroutineScope
                     streams.live(liveRoom, liveQuality, onFailure = { error = it.message ?: "无法打开直播" }) { got ->
+                        ready.await().getOrThrow()
                         liveRecovery.starting()
                         engine.networkCachingMs = BufferPolicy.resolve(
                             kind = BufferMediaKind.Live,
@@ -1526,18 +1541,40 @@ fun PlayerRoute(
                 }
                 !bvid.isNullOrBlank() -> {
                     toast = null
-                    val selected = resolver.resolve(seed, startPage, startAtMs).getOrElse {
+                    val initial = prepared?.takeVideo()?.await()?.takeIf {
+                        val current = prepared.account == AppGraph.repo.session.value.accountKey
+                        if (!current) it.opening?.request?.cancel()
+                        current
+                    }
+                    val opening = initial?.opening ?: AppGraph.repo.prepareOpening(
+                        this, StreamTarget(seed.bvid, seed.cid, seedEpId), startPage,
+                    ) { stream, refresh ->
+                        if (!listening) engine.prefetch(stream, refresh)
+                    }
+                    val selected = resolver.resolve(seed, startPage, startAtMs, preparedDetail = initial?.detail).getOrElse {
+                        opening?.request?.cancel()
                         error = it.message ?: "没有可播放的分P"
                         return@coroutineScope
                     }
-                    if (!awaitPlayer()) return@coroutineScope
-                    applyDetail(selected.detail, seek = selected.startMs)
+                    if (!awaitPlayer()) {
+                        opening?.request?.cancel()
+                        return@coroutineScope
+                    }
+                    applyDetail(selected.detail, seek = selected.startMs, opening = opening)
                 }
                 else -> awaitPlayer()
             }
         }
     }
 
+    if (prepared != null && attempt == 0) {
+        DisposableEffect(prepared) {
+            val opening = scope.launch(start = CoroutineStart.UNDISPATCHED) { openMedia() }
+            onDispose { opening.cancel() }
+        }
+    } else {
+        LaunchedEffect(bvid, liveRoom, local?.videoPath, attempt) { openMedia() }
+    }
     LaunchedEffect(speed) { engine.setPlaybackSpeed(speed) }
 
     // 播放中途卡顿检测：连续 1 秒位置不推进才算卡顿，避免正常抖动误报。
@@ -1877,26 +1914,29 @@ fun PlayerRoute(
 
     @Composable
     fun Outcome() {
-        PlayerOutcome(
-            error = stageError(),
-            mini = miniPlayer,
-            nextTitle = nextPlayback?.title,
-            seconds = nextSeconds,
-            onReplay = ::replay,
-            onAdvance = { advanceNow = true },
-            onCancel = { nextPlayback = null },
-            onRetry = {
-                refetchRetries = 0
-                liveRecovery.reset()
-                val current = detail
-                val cid = playingCid()
-                if (current != null && info != null && local == null && liveRoom == null && cid > 0) {
-                    start(current.bvid, cid, engine.currentPosition, page?.durationSec ?: current.durationSec)
-                } else {
-                    attempt++
-                }
-            },
-        )
+        val outcome = if (outcomeVisible()) stageError() to nextPlayback?.title else null
+        StageSwap(outcome, Modifier.fillMaxSize(), Alignment.Center) { target ->
+            if (target != null) PlayerOutcome(
+                error = target.first,
+                mini = miniPlayer,
+                nextTitle = target.second,
+                seconds = nextSeconds,
+                onReplay = ::replay,
+                onAdvance = { advanceNow = true },
+                onCancel = { nextPlayback = null },
+                onRetry = {
+                    refetchRetries = 0
+                    liveRecovery.reset()
+                    val current = detail
+                    val cid = playingCid()
+                    if (current != null && info != null && local == null && liveRoom == null && cid > 0) {
+                        start(current.bvid, cid, engine.currentPosition, page?.durationSec ?: current.durationSec)
+                    } else {
+                        attempt++
+                    }
+                },
+            )
+        }
     }
 
     if (miniPlayer) {
@@ -1927,7 +1967,7 @@ fun PlayerRoute(
                     bottomPercent = settings.subtitleBottomPercent,
                 )
             }
-            if (outcomeVisible()) Outcome()
+            Outcome()
         }
         return
     }
@@ -2325,7 +2365,7 @@ fun PlayerRoute(
                     emphasized = true,
                 )
             }
-            if (listening && error == null && !ended) {
+            StageReveal(listening && error == null && !ended, Modifier.align(Alignment.Center)) {
                 ListeningPanel(cover, title, listenClock, playing, listenBuffering || buffering)
             }
             val cue = feedback
@@ -2334,25 +2374,32 @@ fun PlayerRoute(
                 androidx.compose.runtime.key(feedbackTick) {
                     PlayerFeedback(cue, gestureSeekSeconds, visible = error == null && !ended) { feedback = null }
                 }
-            } else if (waiting && error == null && !ended && !listening) {
-                PlayerWaitIndicator()
+            }
+            StageReveal(showLoading && cue == null && waiting && error == null && !ended && !listening, Modifier.align(Alignment.Center)) {
+                Box { PlayerWaitIndicator() }
             }
             if (!inPip && !controlsLocked) {
                 val showOutcome = outcomeVisible()
-                if (showOutcome) Outcome()
+                Outcome()
                 val notice = seekNotice?.takeIf { hint == null && toast == null && !showOutcome }
                 val message = hint ?: toast ?: notice?.message
                 val noticeLane = Modifier.align(Alignment.BottomCenter).then(transportInsets)
                     .padding(bottom = if (showChrome) chromeInset else 24.dp)
-                if (volumeFeedbackTick != 0 && !showOutcome && !dockComposer) {
-                    PlayerVolumeFeedback(volumePercent, noticeLane)
-                } else if (!dockComposer && message != null && (!showOutcome || hint == null)) {
+                val showVolume = volumeFeedbackTick != 0 && !showOutcome && !dockComposer
+                StageReveal(showVolume, noticeLane, Alignment.BottomCenter) {
+                    PlayerVolumeFeedback(volumePercent)
+                }
+                val visibleMessage = message?.takeIf { !showVolume && !dockComposer && (!showOutcome || hint == null) }
+                var lastNotice by remember { mutableStateOf<Pair<String, SeekNotice?>?>(null) }
+                val currentNotice = visibleMessage?.let { it to notice }
+                SideEffect { if (currentNotice != null) lastNotice = currentNotice }
+                StageReveal(currentNotice != null, noticeLane, Alignment.BottomCenter) {
+                    val (text, target) = currentNotice ?: lastNotice ?: return@StageReveal
                     PlayerNotice(
-                        message = message,
-                        action = notice?.action,
+                        message = text,
+                        action = target?.action,
                         interaction = noticeInteraction,
-                        modifier = noticeLane,
-                        onAction = { if (notice != null) seekTo(notice.position) },
+                        onAction = { if (target != null) seekTo(target.position) },
                     )
                 }
             }
@@ -2418,7 +2465,7 @@ fun PlayerRoute(
                 )
             }
             PlayerChromeEdge(
-                visible = showChrome,
+                visible = showChrome && (transportReady || error != null || touchingStage || ended),
                 top = false,
                 onHidden = { seekReturn = null },
                 shadeHeight = bottomShade,
@@ -2587,8 +2634,8 @@ fun PlayerRoute(
                         if (liveRoom == null && subtitleChoices.isNotEmpty()) {
                             Box {
                                 if (bar.subtitles) PlayerControlLabel("字幕", { subtitleOpen = true }, active = settings.subtitleEnabled || subtitleOpen, minWidth = 50.dp)
-                                PlayerGlassMenu(expanded = subtitleOpen, onDismissRequest = { subtitleOpen = false }, above = true) {
-                                    PlayerGlassMenuItem(
+                                AliStageMenu(expanded = subtitleOpen, onDismissRequest = { subtitleOpen = false }) {
+                                    PlayerMenuItem(
                                         label = (if (settings.subtitleEnabled) "关闭字幕" else "开启字幕") + shortcutHint(DesktopShortcut.Subtitle),
                                         onClick = {
                                             subtitleOpen = false
@@ -2597,7 +2644,7 @@ fun PlayerRoute(
                                     )
                                     val availableCues = if (local == null) subtitleCues else selectedCachedSubtitle?.cues.orEmpty()
                                     if (availableCues.isNotEmpty()) {
-                                        PlayerGlassMenuItem(
+                                        PlayerMenuItem(
                                             label = "查找台词 · ${availableCues.size} 句",
                                             onClick = {
                                                 subtitleOpen = false
@@ -2605,7 +2652,7 @@ fun PlayerRoute(
                                             },
                                         )
                                     }
-                                    PlayerGlassDivider()
+                                    PlayerMenuDivider()
                                     subtitleChoices.forEach { track ->
                                         AliStageMenuOption(
                                             label = track.label + if (track.ai) "（AI）" else "",
@@ -2619,15 +2666,15 @@ fun PlayerRoute(
                                             },
                                         )
                                     }
-                                    PlayerGlassDivider()
-                                    PlayerGlassMenuItem(
+                                    PlayerMenuDivider()
+                                    PlayerMenuItem(
                                         label = "提前 0.2s" + shortcutHint(DesktopShortcut.SubtitleEarlier),
                                         onClick = {
                                             val next = ((settings.subtitleDelaySec - 0.2) * 10).roundToInt() / 10.0
                                             AppGraph.repo.updateSettings { it.copy(subtitleDelaySec = next.coerceIn(-5.0, 5.0)) }
                                         },
                                     )
-                                    PlayerGlassMenuItem(
+                                    PlayerMenuItem(
                                         label = "延后 0.2s" + shortcutHint(DesktopShortcut.SubtitleLater),
                                         onClick = {
                                             val next = ((settings.subtitleDelaySec + 0.2) * 10).roundToInt() / 10.0
@@ -2635,7 +2682,7 @@ fun PlayerRoute(
                                         },
                                     )
                                     if (settings.subtitleDelaySec != 0.0) {
-                                        PlayerGlassMenuItem(
+                                        PlayerMenuItem(
                                             label = "重置延迟（当前 ${settings.subtitleDelaySec}s）",
                                             onClick = {
                                                 subtitleOpen = false
@@ -2666,10 +2713,9 @@ fun PlayerRoute(
                                     onClick = { playbackOptionsOpen = true }, selected = playbackOptionsOpen,
                                     overVideo = true, iconSize = 24.dp)
                             }
-                            PlayerGlassMenu(
+                            AliStageMenu(
                                 playbackOptionsOpen, { playbackOptionsOpen = false },
-                                Modifier.width(320.dp).heightIn(max = (stageHeight - 56.dp).coerceIn(220.dp, 460.dp)),
-                                above = true,
+                                width = if (desktop) 464.dp else 392.dp,
                             ) {
                                 fun choose(action: () -> Unit) {
                                     playbackOptionsOpen = false
@@ -2700,7 +2746,7 @@ fun PlayerRoute(
                                             }
                                         }
                                     }
-                                    PlayerGlassDivider()
+                                    PlayerMenuDivider()
                                 }
                                 PlayerOptionsGrid {
                                     if (!bar.danmaku && !clearScreen) {
@@ -2766,7 +2812,7 @@ fun PlayerRoute(
                                 }
                             }
                             if (inf != null && inf.audioQualities.size > 1) {
-                                PlayerGlassMenu(expanded = audioOpen, onDismissRequest = { audioOpen = false }, above = true) {
+                                AliStageMenu(expanded = audioOpen, onDismissRequest = { audioOpen = false }) {
                                     inf.audioQualities.forEach { quality ->
                                         AliStageMenuOption(
                                             label = quality.label, selected = quality.id == inf.audioQn,
@@ -2788,8 +2834,8 @@ fun PlayerRoute(
                                 }
                             }
                             if (liveRoom == null) {
-                                PlayerGlassMenu(expanded = abOpen, onDismissRequest = { abOpen = false }, above = true) {
-                                    PlayerGlassMenuItem(
+                                AliStageMenu(expanded = abOpen, onDismissRequest = { abOpen = false }) {
+                                    PlayerMenuItem(
                                         label = if (abA >= 0) "重设 A 点（${clock(abA)}）" else "设为 A 点",
                                         onClick = {
                                             abOpen = false
@@ -2798,7 +2844,7 @@ fun PlayerRoute(
                                             toast = "A 点已设在 ${clock(abA)}"
                                         },
                                     )
-                                    PlayerGlassMenuItem(
+                                    PlayerMenuItem(
                                         enabled = abA >= 0,
                                         label = if (abB > abA) "重设 B 点（${clock(abB)}）" else "设为 B 点",
                                         onClick = {
@@ -2813,8 +2859,8 @@ fun PlayerRoute(
                                         },
                                     )
                                     if (abA >= 0 || abB >= 0) {
-                                        PlayerGlassDivider()
-                                        PlayerGlassMenuItem(
+                                        PlayerMenuDivider()
+                                        PlayerMenuItem(
                                             label = "清除循环",
                                             onClick = {
                                                 abOpen = false
@@ -2826,7 +2872,7 @@ fun PlayerRoute(
                                     }
                                 }
                             }
-                            PlayerGlassMenu(expanded = sleepOpen, onDismissRequest = { sleepOpen = false }, above = true) {
+                            AliStageMenu(expanded = sleepOpen, onDismissRequest = { sleepOpen = false }) {
                                 app.ailiaili.core.model.SLEEP_TIMER_OPTIONS.forEach { minutes ->
                                     if (minutes == 0 && (liveRoom != null || local != null)) return@forEach
                                     AliStageMenuOption(
@@ -2841,8 +2887,8 @@ fun PlayerRoute(
                                     )
                                 }
                                 if (sleepMinutes >= 0) {
-                                    PlayerGlassDivider()
-                                    PlayerGlassMenuItem(
+                                    PlayerMenuDivider()
+                                    PlayerMenuItem(
                                         label = "取消定时",
                                         onClick = {
                                             sleepOpen = false
@@ -2863,12 +2909,12 @@ fun PlayerRoute(
                     modifier = transportInsets,
                 )
             }
-            if (desktop && showChrome && dmBarOpen && liveRoom == null && local == null) {
-                Composer(
-                    Modifier.align(Alignment.BottomCenter)
-                        .padding(start = 10.dp, end = 10.dp, bottom = transportClearance)
-                        .widthIn(max = 532.dp).fillMaxWidth(),
-                )
+            if (desktop) StageReveal(
+                showChrome && dmBarOpen && liveRoom == null && local == null,
+                Modifier.align(Alignment.BottomCenter).padding(start = 10.dp, end = 10.dp, bottom = transportClearance),
+                Alignment.BottomCenter,
+            ) {
+                Composer(Modifier.widthIn(max = 532.dp).fillMaxWidth())
             }
             }
         }
@@ -2888,10 +2934,9 @@ fun PlayerRoute(
             )
             val liveRoomNow = liveRoomInfo
             if (liveRoomNow != null && liveRoomNow.ownerName.isNotBlank()) {
-                Surface(
+                StageSurface(
                     modifier = Modifier.fillMaxWidth(),
                     color = Color.Transparent,
-                    contentColor = MaterialTheme.colorScheme.onSurface,
                 ) {
                     Row(Modifier.padding(vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
                         if (liveRoomNow.ownerFace.isNotBlank()) {
@@ -2901,7 +2946,7 @@ fun PlayerRoute(
                                 modifier = Modifier
                                     .size(40.dp)
                                     .clip(CircleShape)
-                                    .clickable(enabled = liveRoomNow.ownerMid > 0) { onSpace(liveRoomNow.ownerMid) },
+                                    .biliAction("查看主播主页", enabled = liveRoomNow.ownerMid > 0) { onSpace(liveRoomNow.ownerMid) },
                                 contentScale = ContentScale.Crop,
                             )
                             Spacer(Modifier.width(12.dp))
@@ -2910,7 +2955,7 @@ fun PlayerRoute(
                             Text(
                                 liveRoomNow.ownerName,
                                 style = MaterialTheme.typography.titleMedium,
-                                modifier = Modifier.clickable(enabled = liveRoomNow.ownerMid > 0) {
+                                modifier = Modifier.biliAction("查看主播主页", enabled = liveRoomNow.ownerMid > 0) {
                                     onSpace(liveRoomNow.ownerMid)
                                 },
                             )
@@ -2952,7 +2997,7 @@ fun PlayerRoute(
                         val liveMine = AppGraph.repo.session.collectAsState().value.dedeUserId?.toLongOrNull()
                         if (liveMid > 0 && liveMid != liveMine) {
                             Spacer(Modifier.width(8.dp))
-                            FilledTonalButton(onClick = {
+                            BiliTonalButton(onClick = {
                                 scope.launch {
                                     val next = !followed
                                     AppGraph.repo.follow(liveMid, next).onSuccess {
@@ -3052,9 +3097,8 @@ fun PlayerRoute(
         }
 
         @Composable
-        fun Details(modifier: Modifier) {
+        fun Details(modifier: Modifier, activePanel: String? = if (expandedStage) stagePanel else panel) {
             val episodes = detail?.episodes.orEmpty()
-            val activePanel = if (expandedStage) stagePanel else panel
             val showingSeason = activePanel == "season" && (hasParts || hasCollection)
             val shown = when {
                 showingSeason -> "season"
@@ -3089,9 +3133,9 @@ fun PlayerRoute(
                 if (showingSeason) {
                     var collection by remember(videoKey) { mutableStateOf(!hasParts) }
                     if (hasParts && hasCollection) {
-                        AliStageTabs(
+                        StageSegments(
                             listOf("分集 ${parts.size}", "合集 ${episodes.size}"), if (collection) 1 else 0,
-                            { collection = it == 1 }, Modifier.fillMaxWidth().padding(horizontal = 10.dp), floating = true,
+                            { collection = it == 1 }, Modifier.fillMaxWidth().padding(horizontal = 10.dp),
                         )
                     }
                     val sectionState = rememberSaveableStateHolder()
@@ -3233,16 +3277,16 @@ fun PlayerRoute(
                                 )
                                 if (playQueue.size > 1) {
                                     Row {
-                                        TextButton({ openQueueItem(playQueue[curQueueIndex - 1], curQueueIndex - 1) },
+                                        BiliTextButton({ openQueueItem(playQueue[curQueueIndex - 1], curQueueIndex - 1) },
                                             enabled = curQueueIndex > 0) { Text("上一条") }
-                                        TextButton({ queuePanelOpen = true }) { Text("查看片单") }
-                                        TextButton({ openQueueItem(playQueue[curQueueIndex + 1], curQueueIndex + 1) },
+                                        BiliTextButton({ queuePanelOpen = true }) { Text("查看片单") }
+                                        BiliTextButton({ openQueueItem(playQueue[curQueueIndex + 1], curQueueIndex + 1) },
                                             enabled = curQueueIndex < playQueue.lastIndex) { Text("下一条") }
                                     }
                                 }
                                 if (local.bvid.isNotBlank()) {
                                     if (onOpenOriginal != null) {
-                                        TextButton(onClick = { onOpenOriginal(local, engine.currentPosition.coerceAtLeast(0L)) }) {
+                                        BiliTextButton(onClick = { onOpenOriginal(local, engine.currentPosition.coerceAtLeast(0L)) }) {
                                             Text("打开原视频")
                                         }
                                     }
@@ -3258,28 +3302,14 @@ fun PlayerRoute(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                                 ) {
-                                    OutlinedTextField(
+                                    BiliInput(
                                         value = liveMsgDraft,
                                         onValueChange = { if (it.length <= 30) liveMsgDraft = it },
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .onFocusChanged { composing = it.isFocused },
-                                        placeholder = { Text("发个友善的弹幕吧（最长 30 字）", fontSize = 13.sp) },
-                                        singleLine = true,
-                                        textStyle = MaterialTheme.typography.bodyMedium,
+                                        modifier = Modifier.weight(1f),
+                                        placeholder = "发个友善的弹幕吧（最长 30 字）",
+                                        onFocusChange = { composing = it },
                                     )
-                                    if (liveMsgSending) {
-                                        CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
-                                    } else {
-                                        IconButton(onClick = { sendLiveMsgNow() }, enabled = liveMsgDraft.isNotBlank()) {
-                                            Icon(
-                                                Icons.AutoMirrored.Filled.Send,
-                                                contentDescription = "发送",
-                                                tint = if (liveMsgDraft.isNotBlank()) MaterialTheme.colorScheme.primary
-                                                else MaterialTheme.colorScheme.onSurfaceVariant,
-                                            )
-                                        }
-                                    }
+                                    BiliSendButton(liveMsgDraft.isNotBlank(), liveMsgSending, { sendLiveMsgNow() })
                                 }
                             } else {
                                 Text(
@@ -3297,8 +3327,8 @@ fun PlayerRoute(
         }
 
         @Composable
-        fun StagePanel() {
-            val name = when (stagePanel) {
+        fun StagePanel(activePanel: String) {
+            val name = when (activePanel) {
                 "comments" -> "评论"
                 "season" -> selectionLabel
                 else -> return
@@ -3308,7 +3338,7 @@ fun PlayerRoute(
                     stagePanel = null
                     focus.requestFocus()
                 }
-                Details(Modifier.weight(1f))
+                Details(Modifier.weight(1f), activePanel)
             }
         }
         @Composable
@@ -3329,36 +3359,29 @@ fun PlayerRoute(
                     ) else Modifier
                     Row(Modifier.fillMaxSize()) {
                         Stage(Modifier.weight(1f).fillMaxHeight())
-                        AnimatedVisibility(
-                            visible = (queuePanelOpen || stagePanel != null) && form.splitPlayer,
-                            enter = expandHorizontally(aliSpring(AliSpring.Spatial), expandFrom = Alignment.End) + fadeIn(aliSpring(AliSpring.Gentle)),
-                            exit = shrinkHorizontally(aliSpring(AliSpring.Snappy), shrinkTowards = Alignment.End) + fadeOut(aliSpring(AliSpring.Snappy)),
-                        ) {
-                            Column(
-                                Modifier
-                                    .width(queueWidth)
-                                    .fillMaxHeight()
+                        val side = if (!form.splitPlayer) null else if (queuePanelOpen) "queue" else stagePanel
+                        StageSwap(side, Modifier.fillMaxHeight().clipToBounds(), Alignment.CenterEnd) { active ->
+                            if (active != null) Column(
+                                Modifier.width(queueWidth).fillMaxHeight()
                                     .aliMaterial(AliMaterial.Panel, MaterialTheme.shapes.large)
                                     .then(panelInsets),
                             ) {
-                                if (queuePanelOpen) Queue(Modifier.fillMaxSize()) else StagePanel()
+                                if (active == "queue") Queue(Modifier.fillMaxSize()) else StagePanel(active)
                             }
                         }
                     }
-                    androidx.compose.animation.AnimatedVisibility(
-                        visible = stagePanel != null && !form.splitPlayer,
-                        modifier = Modifier.align(Alignment.CenterEnd),
-                        enter = slideInHorizontally(aliSpring(AliSpring.Spatial)) { it } + fadeIn(aliSpring(AliSpring.Gentle)),
-                        exit = slideOutHorizontally(aliSpring(AliSpring.Snappy)) { it } + fadeOut(aliSpring(AliSpring.Snappy)),
-                    ) {
-                        Column(
-                            Modifier
-                                .fillMaxHeight().width(panelWidth)
+                    StageSwap(
+                        stagePanel.takeUnless { form.splitPlayer },
+                        Modifier.align(Alignment.CenterEnd).fillMaxHeight().clipToBounds(),
+                        Alignment.CenterEnd,
+                    ) { active ->
+                        if (active != null) Column(
+                            Modifier.fillMaxHeight().width(panelWidth)
                                 .aliMaterial(AliMaterial.Panel, MaterialTheme.shapes.large)
                                 .pointerInput(Unit) { detectTapGestures { } }
                                 .then(panelInsets),
                         ) {
-                            StagePanel()
+                            StagePanel(active)
                         }
                     }
                 }
@@ -3383,14 +3406,14 @@ fun PlayerRoute(
                         } else Stage(Modifier.fillMaxSize().clip(MaterialTheme.shapes.small))
                     }
                     val sideWidth = (LocalWindowSize.current.width * .32f).coerceIn(336.dp, 440.dp)
-                    Surface(
-                        Modifier.width(sideWidth).fillMaxHeight().aliMaterial(AliMaterial.Panel, MaterialTheme.shapes.medium),
-                        shape = MaterialTheme.shapes.medium,
-                        color = Color.Transparent,
-                        contentColor = MaterialTheme.colorScheme.onSurface,
+                    StageSurface(
+                        Modifier.width(sideWidth).fillMaxHeight(),
+                        color = MaterialTheme.colorScheme.surfaceContainer,
                     ) {
-                        if (queuePanelOpen) Queue(Modifier.fillMaxSize())
-                        else if (detailsReady) Details(Modifier.fillMaxSize())
+                        StageSwap(queuePanelOpen, Modifier.fillMaxSize()) { showQueue ->
+                            if (showQueue) Queue(Modifier.fillMaxSize())
+                            else if (detailsReady) Details(Modifier.fillMaxSize())
+                        }
                     }
                 }
                 else -> Column(Modifier.fillMaxSize()) {
@@ -3399,18 +3422,18 @@ fun PlayerRoute(
                     else Spacer(Modifier.weight(1f))
                 }
             }
-            SnackbarHost(downloadFeedback, Modifier.align(Alignment.BottomCenter).widthIn(max = 560.dp))
-            if (dockComposer) {
-                Box(Modifier.matchParentSize().pointerInput(Unit) { detectTapGestures { closeComposer() } })
-                Composer(Modifier.align(Alignment.BottomCenter).fillMaxWidth().imePadding())
+            BiliSnackbarHost(downloadFeedback, Modifier.align(Alignment.BottomCenter).widthIn(max = 560.dp))
+            if (dockComposer) Box(Modifier.matchParentSize().pointerInput(Unit) { detectTapGestures { closeComposer() } })
+            if (!desktop) StageReveal(dockComposer, Modifier.align(Alignment.BottomCenter), Alignment.BottomCenter) {
+                Composer(Modifier.fillMaxWidth().imePadding())
             }
         }
-        if (queuePanelOpen && !form.splitPlayer && !inPip) {
-            AliStageSheet(onDismissRequest = { queuePanelOpen = false }) {
-                Queue(Modifier.fillMaxWidth().fillMaxHeight(.72f))
+        if (!form.splitPlayer && !inPip) {
+            AliStageSheet(onDismissRequest = { queuePanelOpen = false }, expanded = queuePanelOpen) {
+                Queue(Modifier.fillMaxSize())
             }
         }
-        if (cacheOpen) {
+        StageOverlayWhen(cacheOpen) {
             detail?.let { source ->
                 key(source.bvid, playingCid()) {
                     PlayerDownloadDialog(
@@ -3438,43 +3461,43 @@ fun PlayerRoute(
                 }
             }
         }
-        if (danmakuSettingsOpen) {
-            AliStageDialog(
-                onDismissRequest = { danmakuSettingsOpen = false },
-                title = { Text("弹幕设置") },
-                text = {
-                    Column(Modifier.verticalScroll(rememberScrollState())) {
-                        DanmakuAppearanceControls(settings, AppGraph.repo::updateSettings)
-                        if (liveRoom == null) {
-                            BiliSectionTitle("弹幕时间偏移")
-                            app.ailiaili.core.designsystem.DanmakuDelayControl(settings.danmakuDelayMs, onChange = { value ->
-                                AppGraph.repo.updateSettings { it.copy(danmakuDelayMs = value) }
-                            })
-                        }
+        AliStageDialog(
+            visible = danmakuSettingsOpen,
+            spacious = true,
+            onDismissRequest = { danmakuSettingsOpen = false },
+            title = { Text("弹幕设置") },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    DanmakuAppearanceControls(settings, AppGraph.repo::updateSettings)
+                    if (liveRoom == null) {
+                        BiliSectionTitle("弹幕时间偏移")
+                        app.ailiaili.core.designsystem.DanmakuDelayControl(settings.danmakuDelayMs, onChange = { value ->
+                            AppGraph.repo.updateSettings { it.copy(danmakuDelayMs = value) }
+                        })
                     }
-                },
-                confirmButton = { TextButton(onClick = { danmakuSettingsOpen = false }) { Text("完成") } },
-            )
-        }
-        if (scaleOpen) {
-            AliStageDialog(
-                onDismissRequest = { scaleOpen = false },
-                title = { Text("画面比例") },
-                text = {
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        PlayerScale.entries.forEach { mode ->
-                            BiliFilterChip(
-                                selected = settings.playerScale == mode,
-                                onClick = { AppGraph.repo.updateSettings { it.copy(playerScale = mode) } },
-                                label = { Text(mode.label) },
-                            )
-                        }
+                }
+            },
+            confirmButton = { BiliTextButton(onClick = { danmakuSettingsOpen = false }) { Text("完成") } },
+        )
+        AliStageDialog(
+            visible = scaleOpen,
+            spacious = true,
+            onDismissRequest = { scaleOpen = false },
+            title = { Text("画面比例") },
+            text = {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    PlayerScale.entries.forEach { mode ->
+                        BiliFilterChip(
+                            selected = settings.playerScale == mode,
+                            onClick = { AppGraph.repo.updateSettings { it.copy(playerScale = mode) } },
+                            label = mode.label,
+                        )
                     }
-                },
-                confirmButton = { TextButton(onClick = { scaleOpen = false }) { Text("完成") } },
-            )
-        }
-        jumpOrigin?.let { origin ->
+                }
+            },
+            confirmButton = { BiliTextButton(onClick = { scaleOpen = false }) { Text("完成") } },
+        )
+        StageOverlay(jumpOrigin) { origin ->
             PlayerJumpDialog(origin, currentNotes, speed,
                 onSeek = {
                     jumpOrigin = null
@@ -3484,7 +3507,7 @@ fun PlayerRoute(
                 close = { jumpOrigin = null },
             )
         }
-        if (transcriptOpen) {
+        StageOverlayWhen(transcriptOpen) {
             Transcript(
                 cues = if (local == null) subtitleCues else selectedCachedSubtitle?.cues.orEmpty(),
                 delaySec = settings.subtitleDelaySec,
@@ -3500,8 +3523,8 @@ fun PlayerRoute(
                 close = { transcriptOpen = false },
             )
         }
-        editingNote?.let { note -> TimeNoteEditor(personal, note) { editingNote = null } }
-        if (playbackInfoOpen) {
+        StageOverlay(editingNote) { note -> TimeNoteEditor(personal, note) { editingNote = null } }
+        StageOverlayWhen(playbackInfoOpen) {
             PlaybackInfoDialog(
                 info, local, liveRoom != null, desktop, engine,
                 liveQuality = livePlayInfo?.let { stream -> stream.qualities.firstOrNull { it.qn == stream.currentQn }?.label },
@@ -3510,7 +3533,7 @@ fun PlayerRoute(
                 playbackInfoOpen = false
             }
         }
-        supportOpen?.let { mode ->
+        StageOverlay(supportOpen) { mode ->
             VideoSupportDialog(laterAid, title, mode == SupportMode.Combo, supportBusy, supportError,
                 onDismiss = { supportOpen = null }, onRecheck = { supportError = null },
                 onLoaded = { status ->
@@ -3520,18 +3543,20 @@ fun PlayerRoute(
                 },
                 onConfirm = ::submitSupport)
         }
-        if (favOpen) key(laterAid, personal) {
-            val pins by personal.pinnedFolders.collectAsState()
-            VideoFavoriteDialog(laterAid, title, pins, { favOpen = false }, onSaved = { changes ->
-                val now = changes.after.isNotEmpty()
-                favored = now
-                if (changes.before.isNotEmpty() != now) detail = detail?.let {
-                    it.copy(favoriteCount = (it.favoriteCount + if (now) 1 else -1).coerceAtLeast(0))
-                }
-                toast = if (now) "已保存到 ${changes.after.size} 个收藏夹" else "已取消收藏"
-                favOpen = false
-                haptic.performHapticFeedback(HapticFeedbackType.Confirm)
-            })
+        StageOverlayWhen(favOpen) {
+            key(laterAid, personal) {
+                val pins by personal.pinnedFolders.collectAsState()
+                VideoFavoriteDialog(laterAid, title, pins, { favOpen = false }, onSaved = { changes ->
+                    val now = changes.after.isNotEmpty()
+                    favored = now
+                    if (changes.before.isNotEmpty() != now) detail = detail?.let {
+                        it.copy(favoriteCount = (it.favoriteCount + if (now) 1 else -1).coerceAtLeast(0))
+                    }
+                    toast = if (now) "已保存到 ${changes.after.size} 个收藏夹" else "已取消收藏"
+                    favOpen = false
+                    haptic.performHapticFeedback(HapticFeedbackType.Confirm)
+                })
+            }
         }
     }
 }

@@ -24,8 +24,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import app.ailiaili.core.designsystem.*
 import app.ailiaili.core.model.APP_VERSION
 
@@ -38,7 +36,10 @@ fun StartupGuide(statement: String, onDismiss: () -> Unit, onAccept: (() -> Unit
         GuideArticle(statement, reading, { reading = it }, onDismiss, onAccept)
     }
     if (onAccept == null) {
-        Dialog(onDismissRequest = back, properties = DialogProperties(usePlatformDefaultWidth = false), content = content)
+        AliStageSheet(onDismiss, large = true) {
+            BackHandler(enabled = reading) { back() }
+            content()
+        }
     } else {
         BackHandler { back() }
         content()
@@ -61,7 +62,7 @@ private fun GuideArticle(
     val statementScroll = rememberScrollState()
     val haptic = LocalHapticFeedback.current
     BoxWithConstraints(
-        Modifier.fillMaxSize().background(if (review) colors.scrim.copy(alpha = .36f) else colors.background)
+        Modifier.fillMaxSize().background(if (review) colors.surfaceContainer else colors.background)
             .windowInsetsPadding(WindowInsets.safeDrawing)
             .onPreviewKeyEvent {
                 if (reading && it.type == KeyEventType.KeyDown && it.key == Key.Escape) {
@@ -73,7 +74,7 @@ private fun GuideArticle(
     ) {
         val wide = maxWidth >= 600.dp && maxHeight >= 500.dp
         val short = maxHeight < 440.dp
-        val margin = if (wide) 20.dp else if (review && !short) 12.dp else 0.dp
+        val margin = if (wide) 20.dp else 0.dp
         val textWidth = (maxWidth - margin * 2) / LocalDensity.current.fontScale
         val compact = textWidth < 340.dp
         val narrow = textWidth < 240.dp
@@ -82,65 +83,68 @@ private fun GuideArticle(
             wide -> 36.dp
             else -> 20.dp
         }
-        Surface(
-            modifier = Modifier.padding(margin).widthIn(max = 688.dp).fillMaxWidth()
+        StageSurface(
+            modifier = Modifier.padding(margin).widthIn(max = 688.dp).fillMaxWidth().aliAppear(.98f)
                 .then(if (wide) Modifier.heightIn(max = 700.dp) else Modifier),
-            color = if (review) colors.surface else colors.background,
-            contentColor = ink,
-            shape = if (review && margin > 0.dp) MaterialTheme.shapes.extraLarge else RectangleShape,
+            color = if (review) colors.surfaceContainer else colors.surface,
+            shape = if (short && !review) RectangleShape else MaterialTheme.shapes.extraLarge,
         ) {
-            Column(Modifier.padding(horizontal = inset)) {
-                if (reading) {
-                    Row(Modifier.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        AliStageIconButton(Icons.AutoMirrored.Filled.ArrowBack, "返回首次启动说明", { read(false) })
-                        Text("完整使用声明", Modifier.semantics { heading() }, color = ink,
-                            style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                    }
-                    HorizontalDivider(color = colors.outlineVariant)
-                    StatementText(statement, statementScroll, Modifier.weight(1f).fillMaxWidth())
-                } else {
-                    Column(
-                        Modifier.weight(1f, fill = false).fillMaxWidth()
-                            .smoothWheelScroll(articleScroll, LocalWheelSpeed.current).verticalScroll(articleScroll)
-                            .padding(top = if (wide) 30.dp else 16.dp, bottom = 12.dp),
-                    ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            if (!narrow) {
-                                Image(appIconPainter(), null, Modifier.size(34.dp))
-                                Spacer(Modifier.width(12.dp))
+            Column(Modifier.stageHeight().padding(horizontal = inset)) {
+                StageSwap(reading, Modifier.weight(1f, fill = false).fillMaxWidth()) { showStatement ->
+                    if (showStatement) {
+                        Column(Modifier.fillMaxWidth()) {
+                            Row(Modifier.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                AliStageIconButton(Icons.AutoMirrored.Filled.ArrowBack, "返回首次启动说明", { read(false) })
+                                Text("完整使用声明", Modifier.semantics { heading() }, color = ink,
+                                    style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                             }
-                            Text("首次启动说明", Modifier.weight(1f), color = ink, style = MaterialTheme.typography.titleSmall)
-                            Text("v$APP_VERSION", color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+                            BiliHorizontalDivider(color = colors.outlineVariant)
+                            StatementText(statement, statementScroll, Modifier.weight(1f).fillMaxWidth())
                         }
-                        if (!short) {
-                            Spacer(Modifier.height(20.dp))
-                            WelcomeCover(dark, Modifier.fillMaxWidth().aspectRatio(if (wide) 3.75f else 2.6f))
-                        }
-                        Spacer(Modifier.height(if (wide) 26.dp else 20.dp))
-                        Text("欢迎使用 ailiaili", Modifier.semantics { heading() }, color = ink, fontWeight = FontWeight.Bold,
-                            style = when {
-                                narrow -> MaterialTheme.typography.titleLarge
-                                wide -> MaterialTheme.typography.headlineLarge
-                                else -> MaterialTheme.typography.headlineMedium
-                            })
-                        Spacer(Modifier.height(14.dp))
-                        Text("不登录也能搜索和观看公开视频。扫码登录后，登录凭据只保存在本机。",
-                            color = colors.onSurface, style = MaterialTheme.typography.bodyLarge, lineHeight = 27.sp)
-                        Spacer(Modifier.height(10.dp))
-                        Text("这是哔哩哔哩的非官方客户端，仅供个人学习与研究。请遵守平台规则，尊重版权。",
-                            color = colors.onSurface, style = MaterialTheme.typography.bodyLarge, lineHeight = 27.sp)
-                        TextButton(onClick = { read(true) }, contentPadding = PaddingValues(0.dp)) {
-                            Text("查看完整声明", color = ink)
-                            Spacer(Modifier.width(6.dp))
-                            Icon(Icons.AutoMirrored.Filled.ArrowForward, null, Modifier.size(16.dp), tint = ink)
+                    } else {
+                        Column(
+                            Modifier.fillMaxWidth()
+                                .smoothWheelScroll(articleScroll, LocalWheelSpeed.current).verticalScroll(articleScroll, flingBehavior = appearanceFlingBehavior())
+                                .padding(top = if (wide) 30.dp else 16.dp, bottom = 12.dp),
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                if (!narrow) {
+                                    Image(appIconPainter(), null, Modifier.size(34.dp))
+                                    Spacer(Modifier.width(12.dp))
+                                }
+                                Text("首次启动说明", Modifier.weight(1f), color = ink, style = MaterialTheme.typography.titleSmall)
+                                Text("v$APP_VERSION", color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+                            }
+                            if (!short) {
+                                Spacer(Modifier.height(20.dp))
+                                WelcomeCover(dark, Modifier.fillMaxWidth().aspectRatio(if (wide) 3.75f else 2.6f))
+                            }
+                            Spacer(Modifier.height(if (wide) 26.dp else 20.dp))
+                            Text("欢迎使用 ailiaili", Modifier.semantics { heading() }, color = ink, fontWeight = FontWeight.Bold,
+                                style = when {
+                                    narrow -> MaterialTheme.typography.titleLarge
+                                    wide -> MaterialTheme.typography.headlineLarge
+                                    else -> MaterialTheme.typography.headlineMedium
+                                })
+                            Spacer(Modifier.height(14.dp))
+                            Text("不登录也能搜索和观看公开视频。扫码登录后，登录凭据只保存在本机。",
+                                color = colors.onSurface, style = MaterialTheme.typography.bodyLarge, lineHeight = 27.sp)
+                            Spacer(Modifier.height(10.dp))
+                            Text("这是哔哩哔哩的非官方客户端，仅供个人学习与研究。请遵守平台规则，尊重版权。",
+                                color = colors.onSurface, style = MaterialTheme.typography.bodyLarge, lineHeight = 27.sp)
+                            BiliTextButton(onClick = { read(true) }, contentPadding = PaddingValues(0.dp)) {
+                                Text("查看完整声明", color = ink)
+                                Spacer(Modifier.width(6.dp))
+                                Icon(Icons.AutoMirrored.Filled.ArrowForward, null, Modifier.size(16.dp), tint = ink)
+                            }
                         }
                     }
                 }
-                HorizontalDivider(color = colors.outlineVariant)
+                BiliHorizontalDivider(color = colors.outlineVariant)
                 Row(Modifier.fillMaxWidth().padding(vertical = if (short) 4.dp else 16.dp),
                     verticalAlignment = Alignment.CenterVertically) {
                     if (reading || !review) {
-                        TextButton(onClick = { if (reading) read(false) else onDismiss() }, contentPadding = PaddingValues(0.dp)) {
+                        BiliTextButton(onClick = { if (reading) read(false) else onDismiss() }, contentPadding = PaddingValues(0.dp)) {
                             Text(when {
                                 reading -> "返回说明"
                                 compact -> "退出"
@@ -149,16 +153,13 @@ private fun GuideArticle(
                         }
                     }
                     Spacer(Modifier.weight(1f))
-                    Button(onClick = {
+                    BiliPrimaryButton(onClick = {
                         if (onAccept == null) onDismiss() else {
                             haptic.performHapticFeedback(HapticFeedbackType.Confirm)
                             onAccept()
                         }
-                    }, shape = MaterialTheme.shapes.medium,
-                        contentPadding = if (narrow) PaddingValues(horizontal = 8.dp, vertical = 8.dp) else ButtonDefaults.ContentPadding,
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = ink, contentColor = colors.background,
-                        ),
+                    },
+                        contentPadding = PaddingValues(horizontal = if (narrow) 10.dp else 20.dp),
                     ) {
                         Text(when {
                             review -> "关闭"
@@ -175,7 +176,7 @@ private fun GuideArticle(
 @Composable
 private fun StatementText(statement: String, scroll: ScrollState, modifier: Modifier) {
     val paragraphs = remember(statement) { statement.trim().split("\n\n") }
-    SelectionContainer(modifier.smoothWheelScroll(scroll, LocalWheelSpeed.current).verticalScroll(scroll)) {
+    SelectionContainer(modifier.smoothWheelScroll(scroll, LocalWheelSpeed.current).verticalScroll(scroll, flingBehavior = appearanceFlingBehavior())) {
         Column(Modifier.padding(vertical = 18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             paragraphs.forEach { paragraph ->
                 val title = paragraph.firstOrNull()?.isDigit() == true

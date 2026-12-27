@@ -4,6 +4,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.testTag
@@ -77,7 +81,7 @@ class PlayerNavigationTest {
         }
         onNodeWithText("第 70 章").assertIsDisplayed()
         onNodeWithText("正在播放 · 4:59").assertIsDisplayed()
-        val input = onNodeWithContentDescription("查找分集")
+        val input = onNode(hasSetTextAction() and hasAnyAncestor(hasContentDescription("查找分集")))
         input.performTextInput("p82")
         onNodeWithText("第 82 章").assertIsDisplayed().performClick()
         assertEquals(pages[81], selection)
@@ -85,6 +89,40 @@ class PlayerNavigationTest {
         onNodeWithText("没有匹配的分集").assertIsDisplayed()
         onNodeWithText("定位当前  P70").performClick()
         onNodeWithText("第 70 章").assertIsDisplayed()
+    }
+
+    @Test
+    fun bufferedTimelineCommitsTouchAndAccessibilitySeeksOnce() = runComposeUiTest {
+        var position by mutableFloatStateOf(.2f)
+        var ready by mutableStateOf(false)
+        val seeks = mutableListOf<Float>()
+        setContent {
+            MaterialTheme {
+                val loaded = ready
+                AliStageSeekBar(
+                    value = position,
+                    enabled = loaded,
+                    onValueChange = { position = it },
+                    onValueChangeFinished = { if (loaded) seeks += position },
+                    buffered = .75f,
+                    modifier = Modifier.size(360.dp, 28.dp).testTag("timeline"),
+                )
+            }
+        }
+        runOnIdle { ready = true }
+        val slider = onNodeWithTag("timeline")
+        slider.performTouchInput { click(center) }
+        runOnIdle { assertEquals(.5f, seeks.single(), .02f) }
+        slider.performTouchInput { swipe(center, Offset(width * .8f, center.y), 260) }
+        runOnIdle {
+            assertEquals(2, seeks.size)
+            assertEquals(.818f, seeks.last(), .01f)
+        }
+        slider.performSemanticsAction(androidx.compose.ui.semantics.SemanticsActions.SetProgress) { it(.25f) }
+        runOnIdle {
+            assertEquals(3, seeks.size)
+            assertEquals(.25f, seeks.last(), .01f)
+        }
     }
 
     @Test

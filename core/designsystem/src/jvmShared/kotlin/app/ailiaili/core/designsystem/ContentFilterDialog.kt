@@ -1,7 +1,6 @@
 package app.ailiaili.core.designsystem
 
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -15,7 +14,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.BasicTextField
@@ -54,11 +52,14 @@ import app.ailiaili.core.data.BiliRepository
 import app.ailiaili.core.model.VideoItem
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
+import ui.feice.mochi.shape.rememberMochiAnimatedCornerShape
 
 @Composable
 fun rememberContentFilterEditor(): () -> Unit {
     var open by remember { mutableStateOf(false) }
-    if (open) ContentFilterDialog(onDismiss = { open = false })
+    StageOverlayWhen(open) {
+        ContentFilterDialog(onDismiss = { open = false })
+    }
     return remember { { open = true } }
 }
 
@@ -78,6 +79,7 @@ private fun FilterEditor(loggedIn: Boolean, onDismiss: () -> Unit) {
     }
     val importing = remember { mutableStateOf(false) }
     AliStageDialog(
+        spacious = true,
         onDismissRequest = onDismiss,
         title = { Text("内容筛选") },
         text = {
@@ -121,7 +123,7 @@ fun InlineContentFilters(
                         BiliFilterChip(
                             selected = editing == positive,
                             onClick = { include = if (editing == positive && current == saved && !importing.value) null else positive },
-                            label = { Text(if (count == 0) label else "$label $count", maxLines = 1) },
+                            label = if (count == 0) label else "$label $count",
                         )
                     }
                 }
@@ -175,7 +177,7 @@ private fun RuleFields(
     var importMessage by remember { mutableStateOf<String?>(null) }
     val scope = rememberCoroutineScope()
     val state = key(include) { rememberLazyListState() }
-    LazyColumn(
+    StageLazyColumn(
         modifier.fillMaxWidth().heightIn(max = maxHeight).smoothWheelScroll(state, LocalWheelSpeed.current),
         state = state,
         verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -294,7 +296,7 @@ private fun FilterField(
         animationSpec = aliSpring(AliSpring.Snappy),
         label = "filter-field-focus",
     )
-    val shape = MaterialTheme.shapes.small
+    val shape = rememberMochiAnimatedCornerShape(if (focused) 12.dp else 20.dp)
     Box(
         modifier.fillMaxWidth()
             .aliMaterial(AliMaterial.Inset, shape)
@@ -341,24 +343,12 @@ private fun FilterAction(
     emphasized: Boolean = false,
     tone: Color = MaterialTheme.colorScheme.onSurface,
 ) {
-    val colors = MaterialTheme.colorScheme
-    val interaction = remember { MutableInteractionSource() }
-    val ink = if (emphasized) colors.onPrimaryContainer else tone
-    Box(
-        Modifier.heightIn(min = 42.dp)
-            .clip(MaterialTheme.shapes.small)
-            .then(if (emphasized) Modifier.background(colors.primaryContainer) else Modifier)
-            .aliControlFeedback(interaction)
-            .clickable(interactionSource = interaction, indication = null, enabled = enabled, role = Role.Button, onClick = onClick)
-            .padding(horizontal = 18.dp, vertical = 9.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            label,
-            color = ink.copy(alpha = if (enabled) 1f else .38f),
-            style = MaterialTheme.typography.labelLarge,
-            maxLines = 1,
-        )
+    if (emphasized) {
+        BiliPrimaryButton(onClick, enabled = enabled) { Text(label, maxLines = 1) }
+    } else {
+        BiliTextButton(onClick, enabled = enabled) {
+            Text(label, color = tone.copy(alpha = if (enabled) 1f else .38f), maxLines = 1)
+        }
     }
 }
 

@@ -1,11 +1,7 @@
 package app.ailiaili.feature.player
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusGroup
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
@@ -14,9 +10,9 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -67,7 +63,7 @@ internal fun PlayerParts(
                 Modifier.weight(1f).padding(start = 6.dp), style = MaterialTheme.typography.labelMedium,
                 color = colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
-            if (active != null) TextButton(onClick = {
+            if (active != null) BiliTextButton(onClick = {
                 query = ""
                 state.requestScrollToItem(current)
             }) { Text("定位当前  P${active.page}", style = MaterialTheme.typography.labelMedium) }
@@ -81,56 +77,58 @@ internal fun PlayerParts(
         }
         if (results.isEmpty()) {
             Text("没有匹配的分集", Modifier.padding(16.dp), color = colors.onSurfaceVariant)
-            TextButton({ query = "" }) { Text("显示全部分集") }
+            BiliTextButton({ query = "" }) { Text("显示全部分集") }
         }
-        LazyColumn(
+        StageLazyColumn(
             Modifier.fillMaxWidth().weight(1f).smoothWheelScroll(state, LocalWheelSpeed.current),
             state = state, verticalArrangement = Arrangement.spacedBy(3.dp),
         ) {
             items(results, key = { it.page }) { part ->
                 val playing = active == part
-                val source = remember { MutableInteractionSource() }
                 val position = progress(part)
                 val duration = if (playing && currentDurationMs > 0) currentDurationMs else part.durationSec * 1000L
                 val watched = playbackReachedEnd(position, duration)
                 val ink = if (playing) colors.onPrimaryContainer else colors.onSurface
-                Row(
-                    Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium)
-                        .then(if (playing) Modifier.background(colors.primaryContainer) else Modifier)
-                        .aliControlFeedback(source, leadingMark = true)
-                        .semantics { selected = playing }
-                        .clickable(source, null, role = Role.Button, onClickLabel = "播放第 ${part.page} 集") { onSelect(part) }
-                        .heightIn(min = 58.dp).padding(horizontal = 12.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
+                StageSurface(
+                    Modifier.fillMaxWidth().semantics {
+                        selected = playing
+                        onClick(label = "播放第 ${part.page} 集", action = null)
+                    },
+                    color = if (playing) colors.primaryContainer else Color.Transparent,
+                    onClick = { onSelect(part) },
                 ) {
-                    Text("P${part.page}", style = MaterialTheme.typography.labelLarge,
-                        color = if (playing) ink else colors.onSurfaceVariant, fontWeight = FontWeight.SemiBold)
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(part.part.ifBlank { "第 ${part.page} 集" }, color = ink, maxLines = 2,
-                            overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = if (playing) FontWeight.Bold else FontWeight.Medium)
-                        val meta = listOfNotNull(
-                            when {
-                                playing -> "正在播放"
-                                watched -> "已看完"
-                                position >= 5000 -> "上次看到 ${formatClock(position)}"
-                                part == next -> "下一集"
-                                else -> null
-                            },
-                            if (duration > 0) formatClock(duration) else null,
-                        )
-                        if (meta.isNotEmpty()) Text(meta.joinToString(" · "), style = MaterialTheme.typography.labelMedium,
-                            color = if (playing) ink else colors.onSurfaceVariant)
-                        if (position > 0 && duration > 0) {
-                            LinearProgressIndicator(
-                                progress = { if (watched) 1f else (position.toFloat() / duration).coerceIn(0f, 1f) },
-                                modifier = Modifier.fillMaxWidth().height(3.dp),
-                                color = if (playing) ink else colors.primary, trackColor = ink.copy(alpha = .13f),
-                                drawStopIndicator = {},
+                    Row(
+                        Modifier.fillMaxWidth().heightIn(min = 58.dp).padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Text("P${part.page}", style = MaterialTheme.typography.labelLarge,
+                            color = if (playing) ink else colors.onSurfaceVariant, fontWeight = FontWeight.SemiBold)
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(part.part.ifBlank { "第 ${part.page} 集" }, color = ink, maxLines = 2,
+                                overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = if (playing) FontWeight.Bold else FontWeight.Medium)
+                            val meta = listOfNotNull(
+                                when {
+                                    playing -> "正在播放"
+                                    watched -> "已看完"
+                                    position >= 5000 -> "上次看到 ${formatClock(position)}"
+                                    part == next -> "下一集"
+                                    else -> null
+                                },
+                                if (duration > 0) formatClock(duration) else null,
                             )
+                            if (meta.isNotEmpty()) Text(meta.joinToString(" · "), style = MaterialTheme.typography.labelMedium,
+                                color = if (playing) ink else colors.onSurfaceVariant)
+                            if (position > 0 && duration > 0) {
+                                BiliMeter(
+                                    progress = if (watched) 1f else (position.toFloat() / duration).coerceIn(0f, 1f),
+                                    modifier = Modifier.fillMaxWidth().height(3.dp),
+                                    color = if (playing) ink else colors.primary, trackColor = ink.copy(alpha = .13f),
+                                )
+                            }
                         }
+                        if (playing) Icon(Icons.Filled.PlayArrow, null, Modifier.size(20.dp), tint = ink)
                     }
-                    if (playing) Icon(Icons.Filled.PlayArrow, null, Modifier.size(20.dp), tint = ink)
                 }
             }
         }

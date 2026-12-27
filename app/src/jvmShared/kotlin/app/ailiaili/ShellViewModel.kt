@@ -1,5 +1,6 @@
 package app.ailiaili
 
+import app.ailiaili.core.designsystem.StageMotion
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -118,3 +119,21 @@ internal fun playerLayers(stack: List<Dest>): Pair<Dest, Dest?> {
 }
 
 internal fun playerOnTop(stack: List<Dest>): Boolean = stack.lastOrNull()?.isPlayerLayer() == true
+
+internal data class ShellPage(val dest: Dest, val key: String, val motion: StageMotion)
+
+internal fun shellPages(stack: List<Dest>): List<ShellPage> {
+    val occurrences = mutableMapOf<String, Int>()
+    return stack.filterNot { it.isPlayerLayer() }.ifEmpty { listOf(Dest.Home) }.map { dest ->
+        val name = encodeDestination(dest)
+        val occurrence = occurrences.getOrDefault(name, 0)
+        occurrences[name] = occurrence + 1
+        val motion = when {
+            dest.isChannel() -> StageMotion.Channel
+            dest is Dest.Search || dest == Dest.Login -> StageMotion.Vertical
+            dest is Dest.Space || dest is Dest.Bangumi -> StageMotion.Zoom
+            else -> StageMotion.Detail
+        }
+        ShellPage(dest, if (occurrence == 0) name else "$name\n$occurrence", motion)
+    }
+}

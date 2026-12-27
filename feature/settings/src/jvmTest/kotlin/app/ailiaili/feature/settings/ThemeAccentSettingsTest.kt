@@ -11,10 +11,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertIsNotEnabled
-import androidx.compose.ui.test.isSelectable
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.isSelectable
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -97,7 +98,9 @@ class ThemeAccentSettingsTest {
     @Test
     fun customColorSurvivesPresetsAndSystemMode() {
         val custom = AppSettings(accentHex = "11AA55")
-        val preset = custom.withAccent("ECEDE7", false)
+        val seed = custom.withAccent("6750A4", false)
+        assertEquals("11AA55", seed.customAccentHex)
+        val preset = seed.withAccent("ECEDE7", false)
         assertEquals("11AA55", preset.customAccentHex)
         val system = preset.withAccent(preset.accentHex, true)
         assertTrue(system.accentFollowSystem)
@@ -130,17 +133,19 @@ class ThemeAccentSettingsTest {
                 }
             }
         }
-        onNodeWithText("米白").assertIsSelected()
-        onNodeWithText("米白 · 默认").assertExists()
-        onAllNodes(isSelectable()).assertCountEquals(9)
+        onNodeWithText("默认 · #2B6A5A").assertExists()
+        onAllNodes(isSelectable()).assertCountEquals(14)
+        onNodeWithText("经典色").performClick()
+        onAllNodes(isSelectable()).assertCountEquals(20)
         for ((name, hex) in listOf("浅蓝" to "E3ECFF", "浅绿" to "DCF3E5", "浅粉" to "FFE3EC", "烟紫" to "EBE5F6")) {
             onNodeWithText(name).performClick()
             onNodeWithText(name).assertIsSelected()
             runOnIdle { assertEquals(hex, settings.accentHex) }
         }
         onNodeWithText("浓郁").performClick()
-        onNodeWithText("米白").performClick()
+        onNodeWithText("米白").performClick().assertIsSelected()
         onNodeWithText("自定义").performClick()
+        onNodeWithContentDescription("选取主题色").assertHasClickAction()
         onNode(hasSetTextAction()).performTextReplacement("#ff0055")
         runOnIdle {
             assertEquals(Color(0xFFFF0055), preview)
@@ -159,8 +164,8 @@ class ThemeAccentSettingsTest {
             assertEquals("D2AC38", settings.accentHex)
         }
         onNodeWithText("恢复默认").performClick()
-        onNodeWithText("米白").assertIsSelected()
-        onNodeWithText("米白 · 默认").assertExists()
+        onNodeWithText("默认 · #2B6A5A").assertExists()
+        onAllNodes(isSelectable())[0].assertIsSelected()
         runOnIdle {
             assertEquals("", settings.accentHex)
             assertEquals(BackgroundTint.Standard, settings.backgroundTint)

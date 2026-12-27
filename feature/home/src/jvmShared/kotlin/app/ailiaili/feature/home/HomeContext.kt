@@ -1,7 +1,6 @@
 package app.ailiaili.feature.home
 
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -35,29 +34,29 @@ internal fun HomeContext(vm: HomeViewModel, shown: List<VideoItem>, grid: LazyGr
                 row.scrollToItem((selected - 1).coerceAtLeast(0))
             }
         }
-        LazyRow(
+        StageLazyRow(
             state = row,
             modifier = Modifier.fillMaxWidth().smoothWheelScroll(row, LocalWheelSpeed.current),
             contentPadding = PaddingValues(horizontal = inset, vertical = 4.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            item(key = -1) { BiliFilterChip(vm.liveAreaId == -1, { vm.selectLiveArea(-1) }, { Text("热门直播") }) }
+            item(key = -1) { BiliFilterChip(vm.liveAreaId == -1, { vm.selectLiveArea(-1) }, "热门直播") }
             items(vm.liveAreas, key = { it.id }) { area ->
-                BiliFilterChip(vm.liveAreaId == area.id, { vm.selectLiveArea(area.id) }, { Text(area.name) })
+                BiliFilterChip(vm.liveAreaId == area.id, { vm.selectLiveArea(area.id) }, area.name)
             }
             if (vm.areaError) item { BiliAssistChip("重试加载直播分区", vm::fetchAreas) }
         }
     }
     if (vm.tab == HomeTab.Popular) {
         val row = rememberLazyListState()
-        LazyRow(Modifier.fillMaxWidth().smoothWheelScroll(row, LocalWheelSpeed.current),
+        StageLazyRow(Modifier.fillMaxWidth().smoothWheelScroll(row, LocalWheelSpeed.current),
             state = row, contentPadding = PaddingValues(horizontal = inset, vertical = 4.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             items(VideoLength.entries) { length ->
                 BiliFilterChip(feed.duration == length, {
                     feed.duration = length
                     grid.requestScrollToItem(0)
-                }, { Text(length.label) })
+                }, length.label)
             }
             if (feed.duration != VideoLength.Any && !feed.searching && feed.hasMore && !feed.loading &&
                 feed.paginationError == null && feed.error == null) {
@@ -90,10 +89,9 @@ internal fun HomeFindInput(vm: HomeViewModel, reset: () -> Unit, modifier: Modif
         } else false
     }, horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
         Box {
-            BiliFilterChip(feed.findScope != FindScope.All, { menu = true }, {
-                Text(feed.findScope.label(live))
-                Icon(Icons.Filled.ExpandMore, "选择查找范围", Modifier.size(16.dp))
-            })
+            BiliFilterChip(feed.findScope != FindScope.All, { menu = true }, feed.findScope.label(live),
+                leadingIcon = { Icon(Icons.Filled.ExpandMore, "选择查找范围", Modifier.size(16.dp)) },
+            )
             AliStageMenu(menu, { menu = false }) {
                 FindScope.entries.forEach { scope ->
                     AliStageMenuOption(scope.label(live), feed.findScope == scope) {
@@ -104,11 +102,10 @@ internal fun HomeFindInput(vm: HomeViewModel, reset: () -> Unit, modifier: Modif
                 }
             }
         }
-        BiliSearchField(
-            feed.query, { feed.query = it; reset() }, null, placeholder,
-            Modifier.weight(1f), autoFocus = true, accessibilityLabel = "查找已加载内容",
-        )
-        AliStageIconButton(Icons.Filled.Close, "退出本页查找", feed::closeFind)
+        BiliFindField(
+            feed.query, { feed.query = it; reset() }, placeholder,
+            Modifier.weight(1f), accessibilityLabel = "查找已加载内容",
+            closeLabel = "退出本页查找", onClose = feed::closeFind)
     }
 }
 
@@ -168,13 +165,13 @@ private fun RankJumps(all: List<VideoItem>, shown: List<VideoItem>, grid: LazyGr
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         Icon(Icons.Filled.Leaderboard, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary)
         Text("全站榜", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurface)
-        LazyRow(Modifier.weight(1f).smoothWheelScroll(row, LocalWheelSpeed.current),
+        StageLazyRow(Modifier.weight(1f).smoothWheelScroll(row, LocalWheelSpeed.current),
             state = row, horizontalArrangement = Arrangement.spacedBy(5.dp),
             contentPadding = PaddingValues(end = discoveryInset())) {
             items(blocks.size) { i ->
                 val (start, index) = blocks[i]
                 BiliFilterChip(current == i, { scope.launch { grid.animateScrollToItem(index) } },
-                    { Text("${start + 1}–${minOf(all.size, start + 10)}") })
+                    "${start + 1}–${minOf(all.size, start + 10)}")
             }
         }
     }

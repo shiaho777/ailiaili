@@ -113,7 +113,7 @@ fun rememberCommentDeletion(oid: Long, type: Int = 1): CommentDeletion? {
     val scope = rememberCoroutineScope()
     var target by remember(oid, type, session.dedeUserId, session.loggedIn) { mutableStateOf<Comment?>(null) }
     var deleting by remember(oid, type, session.dedeUserId, session.loggedIn) { mutableStateOf(false) }
-    target?.takeIf(session::ownsComment)?.let { comment ->
+    StageOverlay(target?.takeIf(session::ownsComment)) { comment ->
         AliStageDialog(
             onDismissRequest = { if (!deleting) target = null },
             title = { Text("删除评论") },

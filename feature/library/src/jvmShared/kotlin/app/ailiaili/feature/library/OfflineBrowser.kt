@@ -1,8 +1,6 @@
 package app.ailiaili.feature.library
 
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.*
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -39,7 +37,6 @@ internal fun OfflineBrowser(
     var editing by remember { mutableStateOf(false) }
     var picked by remember(query, filter) { mutableStateOf(emptySet<String>()) }
     var confirm by remember { mutableStateOf(emptyList<CacheEntry>()) }
-    var sorting by remember { mutableStateOf(false) }
     val results = remember(videos, query, filter, order) { offlineResults(videos, query, filter, order) }
     val selectable = remember(results, taskKeys) { results.map { it.entry }.filterNot { it.key in taskKeys } }
     val selection = selectable.filter { it.key in picked }
@@ -63,21 +60,17 @@ internal fun OfflineBrowser(
     BackHandler(visible && (editing || query.isNotEmpty() || filter != OfflineFilter.All)) {
         if (editing) finish() else reset()
     }
-    if (confirm.isNotEmpty()) {
-        val subject = confirm.singleOrNull()?.let { "「${it.title.ifBlank { it.bvid }}」" } ?: "选中的 ${confirm.size} 个视频"
+    StageOverlay(confirm.takeIf { it.isNotEmpty() }) { targets ->
+        val subject = targets.singleOrNull()?.let { "「${it.title.ifBlank { it.bvid }}」" } ?: "选中的 ${targets.size} 个视频"
         AliStageDialog(
             onDismissRequest = { confirm = emptyList() },
-            title = { Text("删除离线缓存？") },
-            text = { Text("将删除${subject}及其本地字幕和弹幕，预计释放 ${formatBytes(confirm.totalBytes())}。观看记录会保留。") },
-            dismissButton = { TextButton({ confirm = emptyList() }) { Text("取消") } },
-            confirmButton = {
-                TextButton({
-                    onDelete(confirm)
-                    confirm = emptyList()
-                    finish()
-                }, enabled = !deleting && confirm.none { it.key in taskKeys }) {
-                    Text("确认删除", color = MaterialTheme.colorScheme.error)
-                }
+            heading = "删除离线缓存？",
+            text = { Text("将删除${subject}及其本地字幕和弹幕，预计释放 ${formatBytes(targets.totalBytes())}。观看记录会保留。") },
+            secondary = StageAction("取消") { confirm = emptyList() },
+            primary = StageAction("确认删除", enabled = !deleting && targets.none { it.key in taskKeys }, destructive = true) {
+                onDelete(targets)
+                confirm = emptyList()
+                finish()
             },
         )
     }
@@ -105,7 +98,7 @@ internal fun OfflineBrowser(
                             enabled = selection.isNotEmpty())
                         LibraryChip(Icons.Filled.Delete, "删除", { confirm = selection },
                             enabled = selection.isNotEmpty() && !deleting, danger = true)
-                        TextButton(::finish) { Text("完成") }
+                        BiliTextButton({ finish() }) { Text("完成") }
                     }
                     if (selectable.size < results.size) Text("下载任务关联的视频暂不参与清理",
                         Modifier.padding(horizontal = 12.dp, vertical = 4.dp), style = MaterialTheme.typography.bodySmall)
@@ -114,29 +107,24 @@ internal fun OfflineBrowser(
                         horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         BiliSearchField(query, { query = it; grid.requestScrollToItem(0) }, null, "搜索标题、分 P 或 BV 号",
                             Modifier.weight(1f), accessibilityLabel = "搜索离线缓存")
-                        Box {
-                            BiliHeaderAction(Icons.Filled.Sort, if (roomy) order.label else "排序", { sorting = true },
-                                showLabel = roomy, tonal = false)
-                            AliStageMenu(sorting, { sorting = false }) {
-                                OfflineOrder.entries.forEach { option ->
-                                    DropdownMenuItem(text = { Text(option.label) },
-                                        trailingIcon = if (option != order) null else ({ Icon(Icons.Filled.Check, "当前排序") }),
-                                        onClick = { order = option; sorting = false; grid.requestScrollToItem(0) })
-                                }
-                            }
+                        StageDropdown(
+                            "排序", OfflineOrder.entries.map { it.label }, order.ordinal, Icons.Filled.Sort, showLabel = roomy,
+                        ) { index ->
+                            order = OfflineOrder.entries[index]
+                            grid.requestScrollToItem(0)
                         }
                         BiliHeaderAction(Icons.Filled.Checklist, "管理缓存", { editing = true }, showLabel = roomy,
                             enabled = !deleting && selectable.isNotEmpty())
                     }
                     Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 7.dp),
                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        LazyRow(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        StageLazyRow(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             items(OfflineFilter.entries.size) { index ->
                                 val option = OfflineFilter.entries[index]
                                 BiliFilterChip(filter == option, {
                                     filter = option
                                     grid.requestScrollToItem(0)
-                                }, { Text(option.label) })
+                                }, option.label)
                             }
                         }
                         if (roomy && results.isNotEmpty()) {
@@ -155,7 +143,7 @@ internal fun OfflineBrowser(
                     }
                 }
             }
-            if (error != null && videos.isNotEmpty()) TextButton(refresh) { Text("刷新失败，点此重试") }
+            if (error != null && videos.isNotEmpty()) BiliTextButton(refresh) { Text("刷新失败，点此重试") }
             Box(Modifier.fillMaxWidth().weight(1f)) {
                 when {
                     !loading && error == null && videos.isEmpty() ->
@@ -163,9 +151,10 @@ internal fun OfflineBrowser(
                             taskKeys.isNotEmpty(), onAdd)
                     !loading && error == null && results.isEmpty() ->
                         BiliEmptyState("没有匹配的离线视频", Modifier.fillMaxSize(), icon = Icons.Filled.Search,
-                            action = { TextButton(::reset) { Text("显示全部视频") } })
-                    else -> LoadBox(loading, error, results.isEmpty(), "还没有离线视频", refresh) {
-                        LazyVerticalGrid(GridCells.Fixed(columns), state = grid,
+                            action = { BiliTextButton({ reset() }) { Text("显示全部视频") } })
+                    else -> LoadBox(loading, error, results.isEmpty(), "还没有离线视频", refresh,
+                        onRefresh = refresh, refreshEnabled = !editing) {
+                        StageLazyGrid(GridCells.Fixed(columns), state = grid,
                             modifier = Modifier.fillMaxSize().testTag("offline-videos")
                                 .smoothWheelScroll(grid, LocalWheelSpeed.current), contentPadding = PaddingValues(bottom = 8.dp)) {
                             items(results, key = { it.entry.key }) { video ->
@@ -173,7 +162,7 @@ internal fun OfflineBrowser(
                                 val protected = entry.key in taskKeys
                                 val selected = entry.key in picked && !protected
                                 VideoListRow(
-                                    title = entry.title.ifBlank { entry.bvid }, cover = entry.cover, videoActions = false,
+                                    modifier = stageGridItem(), title = entry.title.ifBlank { entry.bvid }, cover = entry.cover, videoActions = false,
                                     coverWidth = if (roomy && columns == 1) 136.dp else if (editing) 84.dp else 106.dp,
                                     badge = if (video.duration > 0) formatClock(video.duration) else qnLabel(entry.qn),
                                     coverProgress = video.fraction, panel = true,
@@ -187,7 +176,7 @@ internal fun OfflineBrowser(
                                         }
                                     },
                                     extraMenuItems = if (editing || protected) null else ({ close ->
-                                        DropdownMenuItem(text = { Text("删除缓存") }, enabled = !deleting,
+                                        BiliMenuItem(text = "删除缓存", enabled = !deleting,
                                             onClick = { close(); confirm = listOf(entry) })
                                     }),
                                     meta = { OfflineMetadata(video, protected) },
@@ -235,7 +224,7 @@ private fun OfflineStart(recent: List<ResumePlayback>, pending: Boolean, onAdd: 
     }
     val list = rememberLazyListState()
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-        LazyColumn(Modifier.widthIn(max = 740.dp).fillMaxSize().smoothWheelScroll(list, LocalWheelSpeed.current),
+        StageLazyColumn(Modifier.widthIn(max = 740.dp).fillMaxSize().smoothWheelScroll(list, LocalWheelSpeed.current),
             state = list, contentPadding = PaddingValues(bottom = 12.dp)) {
             if (!pending) item {
                 AliStagePanel(Modifier.padding(8.dp).fillMaxWidth()) {

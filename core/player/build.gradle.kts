@@ -62,6 +62,7 @@ kotlin {
         val jvmMain by getting {
             dependsOn(jvmShared)
             dependencies {
+                implementation(project(":core:network"))
                 implementation(libs.coroutines.swing)
                 implementation(libs.vlcj)
                 implementation(libs.jna.platform)

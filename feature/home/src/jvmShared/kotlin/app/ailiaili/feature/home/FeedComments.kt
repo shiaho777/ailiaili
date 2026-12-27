@@ -3,7 +3,6 @@ package app.ailiaili.feature.home
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
@@ -210,7 +209,7 @@ internal fun FeedComments(
                     searching = !searching
                     if (!searching) filter = FeedCommentFilter()
                 }, selected = searching)
-                AliStageIconButton(Icons.Filled.Refresh, "刷新评论", ::reload, enabled = !loading)
+                AliStageIconButton(Icons.Filled.Refresh, "刷新评论", { reload() }, enabled = !loading)
                 AliStageIconButton(Icons.Filled.Close, "关闭评论", onClose, Modifier.size(48.dp))
             }
             Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp).horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically,
@@ -227,8 +226,8 @@ internal fun FeedComments(
                         reload()
                     } else scroll.requestScrollToItem(0)
                 })
-                BiliFilterChip(filter.authorOnly, { filter = filter.copy(authorOnly = !filter.authorOnly) }, { Text("只看 UP") })
-                if (searching) BiliFilterChip(filter.pictures, { filter = filter.copy(pictures = !filter.pictures) }, { Text("有图") })
+                BiliFilterChip(filter.authorOnly, { filter = filter.copy(authorOnly = !filter.authorOnly) }, "只看 UP")
+                if (searching) BiliFilterChip(filter.pictures, { filter = filter.copy(pictures = !filter.pictures) }, "有图")
             }
             if (searching) BiliSearchField(filter.query, { filter = filter.copy(query = it) }, null,
                 "查找已加载的评论、回复或用户", Modifier.fillMaxWidth().padding(horizontal = 6.dp),
@@ -236,20 +235,20 @@ internal fun FeedComments(
             if (filter.active) Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp),
                 verticalAlignment = Alignment.CenterVertically) {
                 Text("匹配 ${visible.size} 个讨论", Modifier.weight(1f), style = MaterialTheme.typography.labelMedium)
-                TextButton({ filter = FeedCommentFilter() }) { Text("清除筛选") }
+                BiliTextButton({ filter = FeedCommentFilter() }) { Text("清除筛选") }
             }
-            HorizontalDivider(color = colors.outlineVariant.copy(alpha = .45f))
+            BiliHorizontalDivider(color = colors.outlineVariant.copy(alpha = .45f))
             val viewport = remember { LayoutBoundsHolder() }
             if (visibleComments.isEmpty() && (loading || error != null || nextCursor == null)) {
                 Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
                     when {
-                        loading -> CircularProgressIndicator(Modifier.size(28.dp), color = colors.primary)
+                        loading -> BiliBusyIndicator(Modifier.size(28.dp), color = colors.primary)
                         error != null -> BiliErrorState(error.orEmpty(), { retry++ })
                         else -> Text("还没有评论", color = colors.onSurfaceVariant)
                     }
                 }
             } else {
-                LazyColumn(
+                StageLazyColumn(
                     modifier = Modifier.weight(1f).fillMaxWidth().layoutBounds(viewport).smoothWheelScroll(scroll, LocalWheelSpeed.current),
                     state = scroll,
                     contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
@@ -264,7 +263,7 @@ internal fun FeedComments(
                             replyCount > shown.size
                         }
                         key(comment.rpid) {
-                            if (comment.rpid != visible.firstOrNull()?.rpid) HorizontalDivider(Modifier.padding(vertical = 8.dp),
+                            if (comment.rpid != visible.firstOrNull()?.rpid) BiliHorizontalDivider(Modifier.padding(vertical = 8.dp),
                                 color = colors.outlineVariant.copy(alpha = .38f))
                             CommentBlock(
                                 comment = comment.copy(replyCount = replyCount),

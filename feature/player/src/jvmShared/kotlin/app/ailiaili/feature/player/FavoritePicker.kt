@@ -1,11 +1,8 @@
 package app.ailiaili.feature.player
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
@@ -13,13 +10,10 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.ailiaili.core.data.*
 import app.ailiaili.core.designsystem.*
+import app.ailiaili.core.designsystem.mochi.M3Checkbox
 import app.ailiaili.core.model.FavFolder
 import kotlinx.coroutines.launch
 
@@ -109,24 +103,24 @@ internal fun VideoFavoriteDialog(
         if (creating) "新建收藏夹" else "收藏到", title, back, busy, error, footer = {
             when {
                 creating -> {
-                    TextButton(back, enabled = !busy) { Text("返回") }
-                    ActionConfirm("创建并选中", !duplicate && folderName.length in 1..20, busy, ::create)
+                    BiliTextButton(back, enabled = !busy) { Text("返回") }
+                    ActionConfirm("创建并选中", !duplicate && folderName.length in 1..20, busy, { create() })
                 }
                 draft == null || refreshNeeded -> if (error != null) ActionConfirm("重新加载") { retry++ }
                 changes.changed -> {
                     Text(changes.summary, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
-                    TextButton({
+                    BiliTextButton({
                         draft = draft.orEmpty().map { it.copy(favored = it.id in original) }
                         error = null
                     }, enabled = !busy) { Text("还原") }
-                    ActionConfirm(if (changes.after.isEmpty()) "取消收藏" else "保存", busy = busy, onClick = ::save)
+                    ActionConfirm(if (changes.after.isEmpty()) "取消收藏" else "保存", busy = busy, onClick = { save() })
                 }
-                else -> TextButton(back) { Text("完成") }
+                else -> BiliTextButton(back) { Text("完成") }
             }
         }) {
         when {
             creating -> Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(), enabled = !busy, singleLine = true,
+                BiliFormField(name, { name = it }, Modifier.fillMaxWidth(), enabled = !busy, singleLine = true,
                     label = { Text("收藏夹名称") }, isError = duplicate || folderName.length > 20,
                     supportingText = { Text(if (duplicate) "已有同名收藏夹" else "${folderName.length} / 20") })
                 BiliSwitchRow("私密收藏夹", privateFolder, { privateFolder = it }, enabled = !busy,
@@ -155,14 +149,14 @@ internal fun FavoritePicker(
     }
     val list = rememberLazyListState()
     LaunchedEffect(query, selectedOnly) { list.scrollToItem(0) }
-    LazyColumn(Modifier.fillMaxWidth().heightIn(max = 440.dp).smoothWheelScroll(list, LocalWheelSpeed.current),
+    StageLazyColumn(Modifier.fillMaxWidth().heightIn(max = 440.dp).smoothWheelScroll(list, LocalWheelSpeed.current),
         state = list, verticalArrangement = Arrangement.spacedBy(6.dp)) {
         item {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                BiliFilterChip(selectedOnly, { selectedOnly = !selectedOnly }, { Text("已选 ${folders.count { it.favored }} 个") },
+                BiliFilterChip(selectedOnly, { selectedOnly = !selectedOnly }, "已选 ${folders.count { it.favored }} 个",
                     leadingIcon = { Icon(Icons.Filled.Checklist, null, Modifier.size(16.dp)) })
                 Spacer(Modifier.weight(1f))
-                TextButton(onCreate, enabled = enabled) {
+                BiliTextButton(onCreate, enabled = enabled) {
                     Icon(Icons.Filled.CreateNewFolder, null, Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
                     Text("新建收藏夹")
@@ -179,29 +173,26 @@ internal fun FavoritePicker(
                     selectedOnly && query.isBlank() -> "还未选择收藏夹"
                     else -> "没有匹配的收藏夹"
                 })
-                if (folders.isNotEmpty()) TextButton({ query = ""; selectedOnly = false }) { Text("查看全部") }
+                if (folders.isNotEmpty()) BiliTextButton({ query = ""; selectedOnly = false }) { Text("查看全部") }
             }
         }
         items(matches, key = { it.id }) { folder ->
-            val source = remember { MutableInteractionSource() }
-            val active = folder.favored
-            val ink = if (active) colors.onPrimaryContainer else colors.onSurface
-            Row(Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium)
-                .background(if (active) colors.primaryContainer else colors.surfaceContainer)
-                .aliControlFeedback(source, leadingMark = true)
-                .toggleable(active, source, null, enabled, Role.Checkbox) { onToggle(folder.id) }
-                .padding(horizontal = 14.dp, vertical = 12.dp),
-                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Icon(if (folder.privateFolder) Icons.Filled.FolderSpecial else Icons.Filled.Folder, null, tint = ink)
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(folder.title.ifBlank { "收藏夹" }, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                        style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold, color = ink)
-                    Text("${folder.count} 个视频 · " + if (folder.privateFolder) "私密" else "公开",
-                        style = MaterialTheme.typography.bodySmall, color = ink.copy(alpha = .76f))
-                }
-                if (folder.id in pins) Icon(Icons.Filled.PushPin, "已置顶", Modifier.size(16.dp), tint = ink)
-                Icon(if (active) Icons.Filled.CheckCircle else Icons.Filled.RadioButtonUnchecked, null, tint = ink)
-            }
+            StageOptionRow(
+                label = folder.title.ifBlank { "收藏夹" },
+                detail = "${folder.count} 个视频 · " + if (folder.privateFolder) "私密" else "公开",
+                checked = folder.favored,
+                enabled = enabled,
+                onClick = { onToggle(folder.id) },
+                leading = {
+                    StageGlyph(if (folder.privateFolder) Icons.Filled.FolderSpecial else Icons.Filled.Folder, 20.dp, colors.primary)
+                },
+                trailing = {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (folder.id in pins) Icon(Icons.Filled.PushPin, "已置顶", Modifier.size(16.dp), tint = colors.primary)
+                        M3Checkbox(folder.favored, null, enabled = enabled)
+                    }
+                },
+            )
         }
     }
 }

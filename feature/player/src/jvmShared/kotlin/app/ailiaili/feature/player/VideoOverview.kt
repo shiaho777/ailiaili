@@ -5,7 +5,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Comment
@@ -53,7 +52,7 @@ internal fun VideoHeader(
         val day = formatDay(detail.pubdate)
         fun total(value: Long) = formatCount(value).ifBlank { if (detail.hasFullStats) "0" else "—" }
         val interaction = remember { MutableInteractionSource() }
-        FlowRow(Modifier.clip(MaterialTheme.shapes.small).aliControlFeedback(interaction)
+        FlowRow(Modifier.clip(MaterialTheme.shapes.small).stagePress(interaction)
             .clickable(interaction, null, role = Role.Button, onClickLabel = "查看视频数据") { stats = true }
             .padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(10.dp),
             itemVerticalAlignment = Alignment.CenterVertically) {
@@ -66,11 +65,13 @@ internal fun VideoHeader(
                 Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, Modifier.size(15.dp), tint = colors.primary)
             }
         }
-        if (stats) VideoStatsDialog(
-            title = title, detail = detail, onCopy = onCopy,
-            onDismiss = { stats = false }, onStats = onStats,
-            load = { AppGraph.repo.video(detail.bvid, refresh = true) },
-        )
+        StageOverlayWhen(stats) {
+            VideoStatsDialog(
+                title = title, detail = detail, onCopy = onCopy,
+                onDismiss = { stats = false }, onStats = onStats,
+                load = { AppGraph.repo.video(detail.bvid, refresh = true) },
+            )
+        }
     }
 }
 
@@ -82,15 +83,16 @@ internal fun VideoCreator(
     var confirm by remember(mid) { mutableStateOf(false) }
     val interaction = remember { MutableInteractionSource() }
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(Modifier.weight(1f, fill = false).clip(MaterialTheme.shapes.medium).aliControlFeedback(interaction, leadingMark = true)
+        Row(Modifier.weight(1f, fill = false).clip(MaterialTheme.shapes.medium).stagePress(interaction, MaterialTheme.shapes.medium)
             .combinedClickable(interactionSource = interaction, indication = null, enabled = mid > 0 || face.isNotBlank(),
                 role = Role.Button, onClickLabel = "打开 UP 主主页",
                 onLongClick = if (face.isBlank()) null else ({ onAvatar(face) }),
                 onClick = { if (mid > 0) onSpace(mid) else onAvatar(face) })
             .padding(top = 3.dp, bottom = 3.dp, end = 4.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-            if (face.isNotBlank()) AsyncImage(cdnThumb(face, 96), null,
-                Modifier.size(38.dp).clip(CircleShape), contentScale = ContentScale.Crop)
+            if (face.isNotBlank()) StageAvatar(38.dp) {
+                AsyncImage(cdnThumb(face, 96), null, Modifier.matchParentSize(), contentScale = ContentScale.Crop)
+            }
             Column {
                 Text(name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold,
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -99,19 +101,19 @@ internal fun VideoCreator(
             }
         }
         if (mid > 0 && !self) {
-            FilledTonalButton(onClick = { if (followed) confirm = true else onFollow() },
+            BiliTonalButton(onClick = { if (followed) confirm = true else onFollow() },
                 enabled = !busy, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)) {
                 if (busy) BiliBusyIndicator(Modifier.size(15.dp))
-                else Icon(if (followed) Icons.Filled.Check else Icons.Filled.Add, null, Modifier.size(16.dp))
+                else StageGlyph(if (followed) Icons.Filled.Check else Icons.Filled.Add, 16.dp)
                 Spacer(Modifier.width(3.dp))
                 Text(if (followed) "已关注" else "关注", maxLines = 1)
             }
         }
     }
-    if (confirm && followed) AliStageDialog(onDismissRequest = { confirm = false },
-        title = { Text("取消关注？") }, text = { Text(name) },
-        confirmButton = { TextButton({ confirm = false; onFollow() }) { Text("取消关注") } },
-        dismissButton = { TextButton({ confirm = false }) { Text("保持关注") } })
+    AliStageDialog(visible = confirm && followed, onDismissRequest = { confirm = false },
+        heading = "取消关注？", text = { Text(name) },
+        primary = StageAction("取消关注", destructive = true) { confirm = false; onFollow() },
+        secondary = StageAction("保持关注") { confirm = false })
 }
 
 @Composable

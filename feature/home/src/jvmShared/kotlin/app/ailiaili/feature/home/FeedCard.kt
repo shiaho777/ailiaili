@@ -1,14 +1,10 @@
 package app.ailiaili.feature.home
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
+import androidx.compose.foundation.layout.PaddingValues
+import app.ailiaili.core.designsystem.StageButton
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -36,8 +32,6 @@ import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Fullscreen
-import androidx.compose.material.icons.filled.SkipNext
-import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.NotInterested
 import androidx.compose.material.icons.filled.Pause
@@ -46,23 +40,24 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Replay
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.SkipNext
+import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Replay
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -81,21 +76,22 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.ailiaili.core.designsystem.AliColors
 import app.ailiaili.core.designsystem.AliMaterial
-import app.ailiaili.core.designsystem.AliSpring
-import app.ailiaili.core.designsystem.AliStageMenuOption
 import app.ailiaili.core.designsystem.AliStageMenu
+import app.ailiaili.core.designsystem.AliStageMenuOption
 import app.ailiaili.core.designsystem.AliVideoAction
 import app.ailiaili.core.designsystem.AliVideoGlyph
 import app.ailiaili.core.designsystem.AliVideoText
+import app.ailiaili.core.designsystem.BiliBusyIndicator
 import app.ailiaili.core.designsystem.LocalWatchLaterAids
 import app.ailiaili.core.designsystem.QuickActions
+import app.ailiaili.core.designsystem.StageReveal
 import app.ailiaili.core.designsystem.aliAmbient
 import app.ailiaili.core.designsystem.aliControlFeedback
 import app.ailiaili.core.designsystem.aliMaterial
 import app.ailiaili.core.designsystem.aliPlaybackAccent
-import app.ailiaili.core.designsystem.aliSpring
 import app.ailiaili.core.designsystem.biliPressScale
 import app.ailiaili.core.designsystem.shellBottomClearance
+import app.ailiaili.core.designsystem.stageHeight
 import app.ailiaili.core.model.PlayerScale
 import app.ailiaili.core.model.VideoItem
 import app.ailiaili.core.model.cdnThumb
@@ -314,18 +310,14 @@ private fun FeedStage(
                 contentAlignment = Alignment.Center,
             ) {
                 val showPlay = playback.paused || playback.ended || awaitingFocus
-                AnimatedVisibility(
-                    visible = showPlay,
-                    enter = fadeIn(aliSpring(AliSpring.Gentle)) + scaleIn(aliSpring(AliSpring.Bouncy), initialScale = .88f),
-                    exit = fadeOut(aliSpring(AliSpring.Gentle)) + scaleOut(aliSpring(AliSpring.Gentle), targetScale = .88f),
-                ) {
+                StageReveal(showPlay) {
                     AliVideoGlyph(
                         if (playback.ended) Icons.Rounded.Replay else Icons.Rounded.PlayArrow,
                         Modifier.size(44.dp),
                     )
                 }
                 if (!showPlay && !playback.hasFrame && autoplay) {
-                    CircularProgressIndicator(Modifier.size(30.dp), color = accent, trackColor = AliColors.StagePanel)
+                    BiliBusyIndicator(Modifier.size(30.dp), color = accent)
                 }
             }
         }
@@ -355,23 +347,9 @@ private fun FeedLiveBadge(modifier: Modifier = Modifier) {
 
 @Composable
 private fun FeedTextButton(label: String, onClick: () -> Unit) {
-    val interaction = remember { MutableInteractionSource() }
-    val accent = aliPlaybackAccent()
-    Text(
-        label,
-        modifier = Modifier.heightIn(min = 44.dp).clip(MaterialTheme.shapes.small)
-            .biliPressScale(interaction, .96f)
-            .aliControlFeedback(interaction, focusColor = accent, surfaceFeedback = false)
-            .clickable(
-                interactionSource = interaction,
-                indication = null,
-                role = Role.Button,
-                onClick = onClick,
-            ).padding(horizontal = 14.dp, vertical = 10.dp),
-        color = AliColors.StageInk,
-        style = MaterialTheme.typography.labelLarge,
-        maxLines = 1,
-    )
+    StageButton(onClick, ink = AliColors.StageInk, padding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)) {
+        Text(label, color = AliColors.StageInk, style = MaterialTheme.typography.labelLarge, maxLines = 1)
+    }
 }
 
 @Composable
@@ -467,7 +445,7 @@ private fun FeedTitle(title: String, wide: Boolean, onMedia: Boolean = true, sho
     val interaction = remember { MutableInteractionSource() }
     Text(
         title,
-        modifier = Modifier.fillMaxWidth().clip(MaterialTheme.shapes.extraSmall)
+        modifier = Modifier.fillMaxWidth().stageHeight().clip(MaterialTheme.shapes.extraSmall)
             .aliControlFeedback(interaction, focusColor = if (onMedia) aliPlaybackAccent() else MaterialTheme.colorScheme.primary, surfaceFeedback = false)
             .clickable(
                 interactionSource = interaction,
@@ -691,39 +669,33 @@ private fun FeedIconButton(
     spacious: Boolean = false,
     inline: Boolean = false,
 ) {
-    val interaction = remember { MutableInteractionSource() }
-    val hovered by interaction.collectIsHoveredAsState()
     val onMedia = spacious || caption == null
     val colors = MaterialTheme.colorScheme
-    val focusColor = if (onMedia) aliPlaybackAccent() else colors.primary
     val tint = when {
-        !onMedia && onClick == null -> colors.onSurface.copy(alpha = .38f)
         !onMedia && accent -> colors.onPrimaryContainer
-        !onMedia -> if (hovered) colors.onSurface else colors.onSurfaceVariant
-        onClick == null -> AliColors.StageMuted.copy(alpha = .45f)
-        accent -> focusColor
-        hovered -> Color.White
+        !onMedia -> colors.onSurfaceVariant
+        accent -> aliPlaybackAccent()
         else -> AliColors.StageInk
     }
-    val button = Modifier.heightIn(min = 44.dp).clip(MaterialTheme.shapes.small)
-        .then(if (accent && !onMedia) Modifier.aliMaterial(AliMaterial.Accent, MaterialTheme.shapes.small) else Modifier)
-        .aliControlFeedback(interaction, focusColor = focusColor, surfaceFeedback = !onMedia)
-        .clickable(interaction, indication = null, enabled = onClick != null, role = Role.Button) { onClick?.invoke() }
-    val glyph: @Composable () -> Unit = {
-        Icon(icon, label, Modifier.size(if (inline) 19.dp else 21.dp).biliPressScale(interaction, .95f), tint = tint)
-    }
-    if (inline && caption != null) {
-        Row(button.padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-            glyph()
-            Text(caption, color = tint, style = MaterialTheme.typography.labelMedium, maxLines = 1)
-        }
-    } else {
-        Column(button.width(if (spacious && caption != null) 54.dp else 44.dp),
-            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-            glyph()
-            if (caption != null) Text(caption, Modifier.padding(top = if (spacious) 2.dp else 0.dp),
-                color = tint, style = MaterialTheme.typography.labelSmall, maxLines = 1)
+    val horizontal = inline && caption != null
+    StageButton(
+        onClick = { onClick?.invoke() },
+        enabled = onClick != null,
+        modifier = if (horizontal) Modifier else Modifier.width(if (spacious && caption != null) 54.dp else 44.dp),
+        ink = tint,
+        fill = if (accent && !onMedia) colors.primaryContainer else Color.Transparent,
+        padding = PaddingValues(horizontal = if (horizontal) 8.dp else 0.dp),
+    ) {
+        if (inline && caption != null) {
+            Icon(icon, label, Modifier.size(19.dp))
+            Spacer(Modifier.width(5.dp))
+            Text(caption, style = MaterialTheme.typography.labelMedium, maxLines = 1)
+        } else {
+            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                Icon(icon, label, Modifier.size(21.dp))
+                if (caption != null) Text(caption, Modifier.padding(top = if (spacious) 2.dp else 0.dp),
+                    style = MaterialTheme.typography.labelSmall, maxLines = 1)
+            }
         }
     }
 }

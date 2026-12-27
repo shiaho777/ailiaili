@@ -1,6 +1,5 @@
 package app.ailiaili.feature.player
 
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -20,17 +19,18 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import app.ailiaili.core.designsystem.AliColors
+import app.ailiaili.core.designsystem.AliStageMenu
 import app.ailiaili.core.designsystem.AliStageSeekBar
 import app.ailiaili.core.designsystem.AliVideoGlyph
 import app.ailiaili.core.designsystem.AliVideoText
+import app.ailiaili.core.designsystem.BiliMeter
+import app.ailiaili.core.designsystem.BiliSlider
 import app.ailiaili.core.designsystem.aliPlaybackAccent
 import app.ailiaili.core.model.DesktopShortcut
 import kotlin.math.roundToInt
@@ -111,7 +111,7 @@ internal fun PlayerVolumeControl(
             }
         }
         if (!inline) {
-            PlayerGlassMenu(expanded = menuOpen, onDismissRequest = { onMenuOpen(false) }, above = true, alignStart = true) {
+            AliStageMenu(expanded = menuOpen, onDismissRequest = { onMenuOpen(false) }, alignStart = true) {
                 Row(
                     Modifier.padding(horizontal = 12.dp, vertical = 2.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -132,18 +132,16 @@ private fun VolumeSlider(
     overVideo: Boolean = false,
 ) {
     val change = { fraction: Float -> onVolumeChange(playerVolumePercent(fraction)) }
-    AliStageSeekBar(
-        value = percent / 100f,
-        onValueChange = change,
-        onValueChangeFinished = {},
-        interactionSource = interaction,
-        onMedia = overVideo,
-        modifier = Modifier.width(94.dp).height(44.dp)
-            .semantics {
-                contentDescription = "音量"
-                stateDescription = "$percent%"
-            }.playerSliderMouse(interaction, change),
-    )
+    val track = Modifier.width(94.dp).height(44.dp)
+        .semantics {
+            contentDescription = "音量"
+            stateDescription = "$percent%"
+        }.playerSliderMouse(interaction, change)
+    if (overVideo) {
+        AliStageSeekBar(percent / 100f, change, {}, track, interactionSource = interaction)
+    } else {
+        BiliSlider(percent / 100f, change, 0f..1f, {}, track)
+    }
 }
 
 @Composable
@@ -161,18 +159,17 @@ private fun VolumePercent(percent: Int, overVideo: Boolean = true) {
 internal fun PlayerVolumeFeedback(percent: Int, modifier: Modifier = Modifier) {
     val accent = aliPlaybackAccent()
     Row(
-        modifier.height(44.dp).feedbackEntrance().semantics(mergeDescendants = true) { stateDescription = "音量 $percent%" },
+        modifier.height(44.dp).semantics(mergeDescendants = true) { stateDescription = "音量 $percent%" },
         horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         AliVideoGlyph(volumeIcon(percent), Modifier.size(22.dp))
-        Canvas(Modifier.width(92.dp).height(6.dp)) {
-            val start = Offset(0f, center.y)
-            val end = Offset(size.width, center.y)
-            drawLine(Color.Black.copy(alpha = .6f), start, end, 5.dp.toPx(), StrokeCap.Round)
-            drawLine(Color.White.copy(alpha = .36f), start, end, 3.dp.toPx(), StrokeCap.Round)
-            if (percent > 0) drawLine(accent, start, end.copy(x = end.x * percent / 100), 3.dp.toPx(), StrokeCap.Round)
-        }
+        BiliMeter(
+            percent / 100f,
+            Modifier.width(92.dp).height(6.dp),
+            color = accent,
+            trackColor = Color.White.copy(alpha = .36f),
+        )
         AliVideoText("$percent%", style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"))
     }
 }

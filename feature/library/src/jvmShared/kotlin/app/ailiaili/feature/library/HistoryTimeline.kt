@@ -27,7 +27,7 @@ internal fun HistoryTimeline(
     notes: (HistoryEntry) -> Unit, remove: (HistoryEntry) -> Unit,
 ) {
     if (shown.isEmpty()) {
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        BrowsePlaceholder(Modifier.fillMaxSize()) {
             when {
                 vm.loading -> BiliLoadingState(label = if (restricted) "正在查找更早的记录…" else "正在加载历史…")
                 vm.error != null -> BiliPaginationFooter(false, vm.error, vm::retry, retryLabel = "重试")
@@ -39,9 +39,9 @@ internal fun HistoryTimeline(
                         else -> "还没有观看记录"
                     }, icon = Icons.Filled.History, action = {
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            if (more) TextButton(next) { Text("继续向前查找") }
-                            if (restricted) TextButton(reset) { Text("清除筛选") }
-                            else if (vm.items.isNotEmpty()) TextButton(manage) { Text("调整内容筛选") }
+                            if (more) BiliTextButton(next) { Text("继续向前查找") }
+                            if (restricted) BiliTextButton(reset) { Text("清除筛选") }
+                            else if (vm.items.isNotEmpty()) BiliTextButton(manage) { Text("调整内容筛选") }
                         }
                     },
                 )
@@ -50,7 +50,7 @@ internal fun HistoryTimeline(
         return
     }
     val groups = remember(shown) { shown.groupBy { it.day } }
-    LazyColumn(Modifier.fillMaxSize().smoothWheelScroll(list, LocalWheelSpeed.current).testTag("history-list"),
+    StageLazyColumn(Modifier.fillMaxSize().smoothWheelScroll(list, LocalWheelSpeed.current).testTag("history-list"),
         state = list, contentPadding = PaddingValues(bottom = 12.dp)) {
         groups.forEach { (day, rows) ->
             stickyHeader(key = "day-$day") {
@@ -58,7 +58,7 @@ internal fun HistoryTimeline(
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(historyLabel(day, today), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Bold)
                     Text("${rows.size} 条", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelMedium)
-                    HorizontalDivider(Modifier.weight(1f), color = MaterialTheme.colorScheme.outlineVariant)
+                    BiliHorizontalDivider(Modifier.weight(1f), color = MaterialTheme.colorScheme.outlineVariant)
                 }
             }
             items(rows, key = { it.key }) { row ->
@@ -89,16 +89,16 @@ private fun HistoryRow(
     })
     val menu: @Composable (() -> Unit) -> Unit = { close ->
         if (!item.isLive) {
-            DropdownMenuItem(text = { Text("从头播放") }, leadingIcon = { Icon(Icons.Filled.Replay, null) },
+            BiliMenuItem(text = "从头播放", leadingIcon = { Icon(Icons.Filled.Replay, null) },
                 onClick = { close(); open(0L) })
         }
-        DropdownMenuItem(text = { Text("查看前后记录") }, leadingIcon = { Icon(Icons.Filled.ViewTimeline, null) },
+        BiliMenuItem(text = "查看前后记录", leadingIcon = { Icon(Icons.Filled.ViewTimeline, null) },
             onClick = { close(); around() })
-        if (row.notes.isNotEmpty()) DropdownMenuItem(text = { Text("时间笔记 · ${row.notes.size}") },
+        if (row.notes.isNotEmpty()) BiliMenuItem(text = "时间笔记 · ${row.notes.size}",
             leadingIcon = { Icon(Icons.Filled.Bookmarks, null) }, onClick = { close(); notes() })
-        if (item.ownerMid > 0) DropdownMenuItem(text = { Text("查看主页") }, leadingIcon = { Icon(Icons.Filled.Person, null) },
+        if (item.ownerMid > 0) BiliMenuItem(text = "查看主页", leadingIcon = { Icon(Icons.Filled.Person, null) },
             onClick = { close(); author() })
-        DropdownMenuItem(text = { Text("删除记录", color = colors.error) }, enabled = canRemove,
+        BiliMenuItem(text = "删除记录", destructive = true, enabled = canRemove,
             leadingIcon = { Icon(Icons.Filled.DeleteOutline, null, tint = colors.error) }, onClick = { close(); remove() })
     }
     SwipeToDismissBox(state = swipe, enableDismissFromStartToEnd = false, enableDismissFromEndToStart = canRemove,
@@ -111,6 +111,7 @@ private fun HistoryRow(
         }) {
         VideoListRow(
             title = item.title, cover = item.cover, author = item.author, ownerMid = item.ownerMid,
+            playback = item,
             aid = if (item.isLive) 0L else item.aid, badge = item.durationText, checked = checked, panel = true,
             modifier = Modifier.aliAmbient(), selected = checked == true, coverProgress = item.historyProgress()?.fraction,
             coverWidth = if (spacious) 118.dp else if (checked == null) 92.dp else 76.dp,
@@ -157,14 +158,12 @@ internal fun HistoryDeleteDialog(targets: List<VideoItem>, cancel: () -> Unit, c
     val subject = targets.singleOrNull()?.let { "「${it.title}」" } ?: "所选 ${targets.size} 条记录"
     AliStageDialog(
         onDismissRequest = cancel,
-        title = { Text(if (all) "清空全部云端历史？" else "删除观看记录？") },
+        heading = if (all) "清空全部云端历史？" else "删除观看记录？",
         text = {
             val effect = if (all) "将清空当前账号的所有视频和直播记录，包括筛选范围之外的记录。" else "将从当前账号的云端历史中删除$subject。"
             Text("${effect}此操作无法撤销，本机笔记和缓存会保留。")
         },
-        confirmButton = {
-            TextButton(confirm) { Text(if (all) "清空全部" else "确认删除", color = MaterialTheme.colorScheme.error) }
-        },
-        dismissButton = { TextButton(cancel) { Text("取消") } },
+        primary = StageAction(if (all) "清空全部" else "确认删除", destructive = true, onClick = confirm),
+        secondary = StageAction("取消", onClick = cancel),
     )
 }

@@ -1,6 +1,11 @@
 package app.ailiaili.core.data
 
 import app.ailiaili.core.model.AppSettings
+import app.ailiaili.core.model.AppearanceOptions
+import app.ailiaili.core.model.LayoutMode
+import app.ailiaili.core.model.HeaderStyle
+import app.ailiaili.core.model.NavigationStyle
+import app.ailiaili.core.model.ThemePalette
 import app.ailiaili.core.model.BackgroundTint
 import app.ailiaili.core.model.BlockedUp
 import app.ailiaili.core.model.CdnMode
@@ -20,6 +25,28 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 class SettingsCodecTest {
+    @Test
+    fun appearancePreferencesRoundTripAndUnknownOptionsFallBackIndependently() {
+        val prefs = AppSettings(
+            theme = ThemeMode.Dark, accentHex = "B0507A", customAccentHex = "CAF123",
+            appearance = AppearanceOptions(
+                palette = ThemePalette.Vibrant, pureBlack = true, nothingPalette = true,
+                serifTitles = true, navigation = NavigationStyle.Rail,
+                layout = LayoutMode.Tablet, smallestWidth = 736, headerStyle = HeaderStyle.TranslucentFade,
+                predictiveBack = false, replayGuide = true,
+            ),
+        )
+        val json = encodeAppSettings(prefs)
+        assertEquals(prefs, decodeAppSettings(json))
+        json.put("themePalette", "obsolete").put("navigationStyle", "obsolete")
+            .put("layoutMode", "obsolete").put("smallestWidthDp", -1).put("headerStyle", "obsolete")
+        assertEquals(prefs.copy(appearance = prefs.appearance.copy(
+            palette = ThemePalette.TonalSpot, navigation = NavigationStyle.Automatic,
+            layout = LayoutMode.Automatic, smallestWidth = 0, headerStyle = HeaderStyle.SolidFade,
+        )), decodeAppSettings(json))
+        assertEquals(AppearanceOptions(), decodeAppSettings(JSONObject()).appearance)
+    }
+
     @Test
     fun previewUsesImportCodecAndChecksBackupEnvelope() {
         val prefs = AppSettings(startupPage = StartupPage.Dynamic, defaultQn = 120)

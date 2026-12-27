@@ -1,7 +1,11 @@
 package app.ailiaili.core.network
 
 import app.ailiaili.core.model.epochMs
-import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Mutex
@@ -25,50 +29,31 @@ fun retryBackoffMs(attempt: Int, jitter: Double = 0.0): Long {
     return (base * factor).toLong().coerceAtLeast(50L)
 }
 
-/**
- * 单飞合并：同 key 的并发调用只发一次真实请求，其余等同一份结果。
- *
- * 首个调用者被取消或失败时，等待者各自回退执行 load——合并是尽力而为的
- * 优化，正确性不依赖它。页面快速切换/双栏同时打开时不再重复打接口。
- */
 class SingleFlight<K : Any, V> {
-    private val lock = Mutex()
-    private val inFlight = HashMap<K, CompletableDeferred<V>>()
+    private class Flight<V>(val request: Deferred<V>, var readers: Int = 0)
+
+    private val inFlight = HashMap<K, Flight<V>>()
 
     suspend fun run(key: K, load: suspend () -> V): V {
-        val (deferred, owner) = lock.withLock {
-            val existing = inFlight[key]
-            if (existing != null) {
-                existing to false
-            } else {
-                val fresh = CompletableDeferred<V>()
-                inFlight[key] = fresh
-                fresh to true
-            }
-        }
-        if (owner) {
-            try {
-                val value = load()
-                deferred.complete(value)
-                return value
-            } catch (t: Throwable) {
-                deferred.completeExceptionally(t)
-                throw t
-            } finally {
-                // 取消路径下 withLock 挂起即抛 CancellationException，清理被跳过，
-                // 残留异常态 deferred 会让该 key 的单飞永久失效。必须不可取消，
-                // 且只删自己注册的那份，不误删后来者的条目。
-                kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) {
-                    lock.withLock { if (inFlight[key] === deferred) inFlight.remove(key) }
-                }
-            }
+        val context = currentCoroutineContext()
+        context.ensureActive()
+        val flight = synchronized(inFlight) {
+            val existing = inFlight[key]?.takeUnless { it.request.isCompleted }
+            val next = existing ?: Flight(
+                CoroutineScope(context.minusKey(Job)).async(start = CoroutineStart.LAZY) { load() }
+            ).also { inFlight[key] = it }
+            next.readers++
+            next
         }
         return try {
-            deferred.await()
-        } catch (_: Exception) {
-            currentCoroutineContext().ensureActive()
-            // 首个调用者取消/失败：自己再试一次，不把别人的取消当成自己的失败。
-            load()
+            flight.request.await()
+        } finally {
+            val last = synchronized(inFlight) {
+                flight.readers--
+                if (flight.readers == 0 && inFlight[key] === flight) inFlight.remove(key)
+                flight.readers == 0
+            }
+            if (last) flight.request.cancel()
         }
     }
 }

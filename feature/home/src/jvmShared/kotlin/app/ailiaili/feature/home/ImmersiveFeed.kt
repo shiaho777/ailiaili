@@ -2,8 +2,6 @@ package app.ailiaili.feature.home
 
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -16,9 +14,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBars
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -27,7 +23,6 @@ import androidx.compose.foundation.pager.PagerDefaults
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.VerticalPager
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Message
 import androidx.compose.material.icons.automirrored.filled.PlaylistPlay
@@ -38,31 +33,29 @@ import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.backhandler.BackHandler
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.style.TextAlign
@@ -77,10 +70,15 @@ import app.ailiaili.core.designsystem.AliStageHeader
 import app.ailiaili.core.designsystem.AliStageIconButton
 import app.ailiaili.core.designsystem.AliStageMenu
 import app.ailiaili.core.designsystem.AliStagePanel
+import app.ailiaili.core.designsystem.AliStageSheet
+import app.ailiaili.core.designsystem.BiliBusyIndicator
 import app.ailiaili.core.designsystem.BiliHeaderAction
 import app.ailiaili.core.designsystem.BiliPrimaryButton
+import app.ailiaili.core.designsystem.BiliVerticalDivider
 import app.ailiaili.core.designsystem.ContentFilter
 import app.ailiaili.core.designsystem.FilterAutoLoad
+import app.ailiaili.core.designsystem.StageOverlayWhen
+import app.ailiaili.core.designsystem.StageSwap
 import app.ailiaili.core.designsystem.aliAmbient
 import app.ailiaili.core.designsystem.aliPlaybackAccent
 import app.ailiaili.core.designsystem.aliSpring
@@ -125,10 +123,12 @@ internal fun ImmersiveFeed(
     val drafts = remember(vm) { FeedDrafts() }
     val canPlay = active && !queue.editing && lifecycle.isAtLeast(Lifecycle.State.RESUMED)
     val manualStart = isDesktopHost() && active && lifecycle == Lifecycle.State.STARTED
-    if (queue.editing) QueueDialog(queue, onPlayQueue) {
-        if (vm.tab == HomeTab.Live) vm.select(HomeTab.Recommend)
-        queue.selecting = true
-        onBrowse()
+    StageOverlayWhen(queue.editing) {
+        QueueDialog(queue, onPlayQueue) {
+            if (vm.tab == HomeTab.Live) vm.select(HomeTab.Recommend)
+            queue.selecting = true
+            onBrowse()
+        }
     }
 
     val colors = MaterialTheme.colorScheme
@@ -162,7 +162,7 @@ internal fun ImmersiveFeed(
             if (items.isEmpty()) {
                 Box(modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                     when {
-                        feed.loading -> CircularProgressIndicator(Modifier.size(30.dp))
+                        feed.loading -> BiliBusyIndicator(Modifier.size(30.dp))
                         feed.error != null -> FeedNotice("内容加载失败", feed.error, "重新加载", vm::refresh)
                         feed.paginationError != null -> FeedNotice("下一页加载失败", null, "重试", vm::loadMore)
                         feed.narrowed -> FeedNotice("当前查找没有匹配项", feed.query.ifBlank { feed.duration.label },
@@ -244,7 +244,7 @@ private fun FeedHeader(
         }
     }
     val scrim = if (overlay) Modifier.background(colors.background) else Modifier
-    AliStageHeader(modifier.fillMaxWidth().then(scrim)) {
+    AliStageHeader(modifier.fillMaxWidth().then(scrim), onMedia = true) {
         BoxWithConstraints(Modifier.fillMaxWidth()) {
             val scale = LocalDensity.current.fontScale.coerceAtLeast(1f)
             val roomy = maxWidth >= 860.dp * scale
@@ -255,7 +255,7 @@ private fun FeedHeader(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 BiliHeaderAction(Icons.Filled.GridView, "网格", onBrowse, showLabel = roomy, tonal = false)
-                if (medium) VerticalDivider(Modifier.height(18.dp), color = colors.outlineVariant)
+                if (medium) BiliVerticalDivider(Modifier.height(18.dp), color = colors.outlineVariant)
                 Box(Modifier.weight(1f)) {
                     HomeChannelTabs(vm, Modifier.widthIn(max = 304.dp * scale).fillMaxWidth(), underline = true)
                 }
@@ -273,7 +273,7 @@ private fun FeedHeader(
                 if (medium) {
                     AliStageIconButton(Icons.Filled.Search, "搜索", onSearch)
                     if (vm.feed.refreshing) Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) {
-                        CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                        BiliBusyIndicator(Modifier.size(18.dp))
                     } else AliStageIconButton(Icons.Filled.Refresh, "刷新片流", vm::refresh, enabled = !vm.feed.loading)
                 }
                 menuButton(medium)
@@ -311,6 +311,16 @@ private fun FeedPager(
     val previous = page > 0
     val replies = remember { mutableStateMapOf<String, Long>() }
     val current = items[page]
+    val upcoming = items.getOrNull(page + 1)
+    if (canPlay && panel == null && upcoming != null && !upcoming.isLive && upcoming.bvid.isNotBlank() &&
+        (upcoming.cid <= 0 || upcoming.replyCount == null)
+    ) {
+        LaunchedEffect(vm, upcoming.bvid, pager.isScrollInProgress) {
+            if (pager.isScrollInProgress) return@LaunchedEffect
+            delay(600)
+            vm.repo.video(upcoming.bvid)
+        }
+    }
     LaunchedEffect(active, current.stableKey, current.replyCount) {
         if (!active || current.isLive || current.replyCount != null || current.bvid in replies) return@LaunchedEffect
         delay(300)
@@ -405,8 +415,8 @@ private fun FeedPager(
                 }
             }
         }
-        val detail: @Composable (Modifier) -> Unit = { target ->
-            when (panel) {
+        val detail: @Composable (FeedPanel, Modifier) -> Unit = { visiblePanel, target ->
+            when (visiblePanel) {
                 FeedPanel.Directory -> FeedDirectory(items, page, vm.queue, target, { onPanel(null) }, directory, sheet) { index ->
                     if (sheet) onPanel(null)
                     if (page != index) pager.requestScrollToPage(index)
@@ -416,22 +426,22 @@ private fun FeedPager(
                         replies[current.bvid] = it
                     }
                 }
-                null -> Unit
             }
         }
         Row(Modifier.fillMaxSize()) {
             stage(Modifier.weight(1f).fillMaxHeight())
-            if (!sheet && panel != null) {
-                detail(Modifier.padding(end = 12.dp, bottom = 12.dp + shellBottomClearance()).width(width).fillMaxHeight())
+            if (!sheet) StageSwap(panel, Modifier.fillMaxHeight().clipToBounds(), Alignment.CenterEnd) { current ->
+                if (current != null) detail(current, Modifier.padding(end = 12.dp, bottom = 12.dp + shellBottomClearance())
+                    .width(width).fillMaxHeight())
             }
         }
-        if (blocked) {
-            Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = .48f)).clickable(
-                interactionSource = remember { MutableInteractionSource() }, indication = null,
-                onClickLabel = "关闭侧栏",
-            ) { onPanel(null) })
-            detail(Modifier.align(Alignment.BottomCenter).fillMaxWidth().fillMaxHeight(if (maxHeight < 510.dp) .95f else .78f)
-                .navigationBarsPadding().imePadding().clip(RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)))
+        if (sheet) {
+            var previous by remember { mutableStateOf(panel) }
+            SideEffect { if (panel != null) previous = panel }
+            AliStageSheet({ onPanel(null) }, expanded = panel != null, large = maxHeight < 510.dp) {
+                val visible = panel ?: previous
+                if (visible != null) StageSwap(visible, Modifier.fillMaxSize()) { detail(it, Modifier.fillMaxSize()) }
+            }
         }
     }
 }

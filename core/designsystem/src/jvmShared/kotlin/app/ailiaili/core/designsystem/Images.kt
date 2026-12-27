@@ -33,7 +33,10 @@ fun InstallBiliImages() {
     setSingletonImageLoaderFactory { context ->
         ImageLoader.Builder(context)
             .fetcherCoroutineContext(ioDispatcher)
-            .components { add(BiliImageFetcher.Factory()) }
+            .components {
+                add(ThumbnailRequests())
+                add(BiliImageFetcher.Factory())
+            }
             .memoryCache {
                 coil3.memory.MemoryCache.Builder()
                     .maxSizeBytes(64L * 1024 * 1024)
@@ -64,10 +67,11 @@ internal class BiliImageFetcher(
     private val uri: Uri,
     private val options: Options,
     private val diskCache: () -> DiskCache?,
-    private val open: (String) -> HttpStream = { url ->
+    private val open: suspend (String) -> HttpStream = { url ->
         SharedHttp.default.openStream(
             url,
             mapOf("User-Agent" to USER_AGENT, "Referer" to "https://www.bilibili.com/"),
+            readAheadBytes = if (uri.isPublicThumbnail()) 128 * 1024 else 0,
         )
     },
 ) : Fetcher {
@@ -107,7 +111,7 @@ internal class BiliImageFetcher(
 
 private val thumbnailPath = Regex("/bfs/(archive|face|bangumi|season|live|emote)/[a-zA-Z0-9._-]+@[0-9]+w_[0-9]+h")
 
-private fun Uri.isPublicThumbnail(): Boolean =
+internal fun Uri.isPublicThumbnail(): Boolean =
     scheme == "https" && authority?.endsWith(".hdslb.com") == true && query == null && fragment == null &&
         thumbnailPath.matches(path.orEmpty())
 

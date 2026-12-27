@@ -1,11 +1,20 @@
 package app.ailiaili.core.network
 
 import app.ailiaili.core.model.Session
+import com.sun.net.httpserver.HttpServer
+import java.net.InetSocketAddress
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -16,6 +25,127 @@ class ApiReadsTest {
     private val nav = """{"code":0,"data":{"wbi_img":{"img_url":"a.png","sub_url":"b.png"}}}"""
     private fun json(body: String, status: Int = 200) = HttpResponse(status, body.encodeToByteArray(), emptyMap())
     private fun ok(value: Int) = json("""{"code":0,"data":$value}""")
+
+    @Test
+    fun openingCanBypassABusyApiQueueAndRecoverOnAFreshConnection() = runBlocking {
+        val capacity = sharedHttpClient.dispatcher.maxRequestsPerHost
+        val busy = CountDownLatch(capacity)
+        val release = CountDownLatch(1)
+        val workers = Executors.newCachedThreadPool()
+        val ports = java.util.concurrent.CopyOnWriteArrayList<Int>()
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
+            executor = workers
+            createContext("/") { exchange ->
+                exchange.use {
+                    if (exchange.requestURI.path == "/busy") {
+                        busy.countDown()
+                        release.await(10, TimeUnit.SECONDS)
+                    } else {
+                        ports.add(exchange.remoteAddress.port)
+                    }
+                    val retry = exchange.requestURI.path == "/retry" && ports.size == 2
+                    val body = if (retry) "busy".encodeToByteArray() else ok(42).body
+                    exchange.sendResponseHeaders(if (retry) 503 else 200, body.size.toLong())
+                    exchange.responseBody.write(body)
+                }
+            }
+            start()
+        }
+        val url = "http://127.0.0.1:${server.address.port}"
+        val background = List(capacity) { async(start = CoroutineStart.UNDISPATCHED) {
+            SharedHttp.api.read("$url/busy", emptyMap())
+        } }
+        try {
+            assertTrue(busy.await(5, TimeUnit.SECONDS))
+            val reads = ApiReads({ guest })
+            withTimeout(3000) {
+                for (path in listOf("fast", "retry")) {
+                    assertEquals(42L, reads.get("$url/$path", emptyMap(), transportRetry = false, raceSlowResponse = true).scalar)
+                }
+            }
+            assertEquals(3, ports.size)
+            assertEquals(ports[0], ports[1])
+            assertTrue(ports[2] != ports[1])
+        } finally {
+            release.countDown()
+            background.forEach { it.cancel() }
+            server.stop(0)
+            workers.shutdownNow()
+        }
+    }
+
+    @Test
+    fun delayedPlaybackAddressSharesOneRetryAndCancelsTheSlowerRequest() = runBlocking {
+        var calls = 0
+        val cancelled = CompletableDeferred<Unit>()
+        val reads = ApiReads({ guest }) { _, _ ->
+            if (++calls == 1) {
+                try {
+                    kotlinx.coroutines.awaitCancellation()
+                } finally {
+                    cancelled.complete(Unit)
+                }
+            }
+            ok(42)
+        }
+        suspend fun load() = reads.get("play", emptyMap(), transportRetry = false, raceSlowResponse = true).scalar
+        val first = async { load() }
+        val duplicate = async { load() }
+        assertEquals(42L, first.await())
+        assertEquals(42L, duplicate.await())
+        assertTrue(cancelled.isCompleted)
+        assertEquals(2, calls)
+        assertEquals(42L, load())
+        assertEquals(3, calls)
+    }
+
+    @Test
+    fun playbackDeadlineIncludesTimeSpentStartingTheRequest() = runBlocking {
+        val calls = AtomicInteger()
+        val retryStarted = CountDownLatch(1)
+        val reads = ApiReads({ guest }) { _, _ ->
+            if (calls.incrementAndGet() == 1) {
+                if (retryStarted.await(3, TimeUnit.SECONDS)) json("busy", 503) else ok(1)
+            } else {
+                retryStarted.countDown()
+                ok(42)
+            }
+        }
+        val response = withContext(Dispatchers.IO) {
+            reads.get("play", emptyMap(), transportRetry = false, raceSlowResponse = true)
+        }
+        assertEquals(42L, response.scalar)
+        assertEquals(2, calls.get())
+    }
+
+    @Test
+    fun transientPlaybackFailureCannotCancelAnAlreadyRunningRetry() = runBlocking {
+        val retryStarted = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        var calls = 0
+        val reads = ApiReads({ guest }) { _, _ ->
+            when (++calls) {
+                1 -> {
+                    retryStarted.await()
+                    json("busy", 503)
+                }
+                2 -> {
+                    retryStarted.complete(Unit)
+                    release.await()
+                    ok(42)
+                }
+                else -> json("""{"code":-412}""", 503)
+            }
+        }
+        suspend fun load() = reads.get("play", emptyMap(), transportRetry = false, raceSlowResponse = true)
+        val waiting = async { load() }
+        retryStarted.await()
+        kotlinx.coroutines.yield()
+        release.complete(Unit)
+        assertEquals(42L, waiting.await().scalar)
+        assertEquals(-412, load().code)
+        assertEquals(3, calls)
+    }
 
     @Test
     fun cacheSeparatesParametersAccountsAndReferers() = runBlocking {

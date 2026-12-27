@@ -1,8 +1,12 @@
 package app.ailiaili.feature.space
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Box
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.semantics
+import app.ailiaili.core.designsystem.StageAvatar
+import app.ailiaili.core.designsystem.StageOptionRow
+import app.ailiaili.core.designsystem.StageSurface
+import app.ailiaili.core.designsystem.StageLazyColumn
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -11,15 +15,12 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Text
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -29,22 +30,16 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.ailiaili.core.data.AppGraph
-import app.ailiaili.core.designsystem.AliMaterial
 import app.ailiaili.core.designsystem.AliStageBody
 import app.ailiaili.core.designsystem.AliStagePageHeader
 import app.ailiaili.core.designsystem.BiliSearchField
+import app.ailiaili.core.designsystem.BiliTextButton
 import app.ailiaili.core.designsystem.LoadMoreOnScroll
 import app.ailiaili.core.designsystem.LocalWheelSpeed
 import app.ailiaili.core.designsystem.RegisterPageRefresh
-import app.ailiaili.core.designsystem.aliControlFeedback
-import app.ailiaili.core.designsystem.aliMaterial
-import app.ailiaili.core.designsystem.biliPressScale
 import app.ailiaili.core.designsystem.shellBottomClearance
 import app.ailiaili.core.designsystem.smoothWheelScroll
 import app.ailiaili.core.model.FollowUser
@@ -53,7 +48,6 @@ import coil3.compose.AsyncImage
 
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.lifecycle.ViewModel
@@ -95,7 +89,7 @@ fun RelationsRoute(
             if (session.loggedIn) AliStageIconButton(Icons.Filled.Refresh, "刷新$title", page::refresh, enabled = !page.loading)
         }
         if (!session.loggedIn) {
-            BiliEmptyState("登录后查看$title", action = { TextButton(onLogin) { Text("登录") } })
+            BiliEmptyState("登录后查看$title", action = { BiliTextButton(onLogin) { Text("登录") } })
             return@Column
         }
         AliStageBody(Modifier.weight(1f), maxWidth = 800.dp) {
@@ -125,16 +119,19 @@ fun RelationsRoute(
                             "在已加载的 ${page.rows.size} 人中搜索昵称、UID 或签名", accessibilityLabel = "搜索$title",
                             modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
                         )
-                        LazyColumn(
-                            Modifier.weight(1f).smoothWheelScroll(list, LocalWheelSpeed.current), state = list,
-                            contentPadding = PaddingValues(12.dp, 4.dp, 12.dp, 12.dp + navBottom),
-                            verticalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            items(shown, key = { it.mid }) { user -> RelationRow(user) { onSpace(user.mid) } }
-                            if (shown.isEmpty() && !page.loading && page.error == null) item {
-                                BiliEmptyState(if (query.isBlank()) "暂无$title" else "已加载用户中没有匹配项")
+                        Box(Modifier.weight(1f)) {
+                            StageLazyColumn(
+                                Modifier.fillMaxSize().smoothWheelScroll(list, LocalWheelSpeed.current), state = list,
+                                onRefresh = page::refresh, refreshing = page.loading && page.rows.isEmpty(),
+                                contentPadding = PaddingValues(12.dp, 4.dp, 12.dp, 12.dp + navBottom),
+                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                items(shown, key = { it.mid }) { user -> RelationRow(user) { onSpace(user.mid) } }
+                                if (shown.isEmpty() && !page.loading && page.error == null) item {
+                                    BiliEmptyState(if (query.isBlank()) "暂无$title" else "已加载用户中没有匹配项")
+                                }
+                                item { PagerFooter(page, shown.size, true) }
                             }
-                            item { PagerFooter(page, shown.size, true) }
                         }
                     }
                 }
@@ -145,49 +142,19 @@ fun RelationsRoute(
 
 @Composable
 private fun RelationRow(user: FollowUser, onClick: () -> Unit) {
-    val interaction = remember { MutableInteractionSource() }
-    val colors = MaterialTheme.colorScheme
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .biliPressScale(interaction, .985f)
-            .aliMaterial(AliMaterial.Panel, MaterialTheme.shapes.medium)
-            .aliControlFeedback(interaction, leadingMark = true)
-            .clickable(
-                interactionSource = interaction,
-                indication = null,
-                role = Role.Button,
-                onClickLabel = "查看主页",
-                onClick = onClick,
-            )
-            .padding(horizontal = 12.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        val avatar = Modifier.size(44.dp).clip(CircleShape).background(colors.surfaceContainerHigh)
-        if (user.face.isBlank()) {
-            Icon(Icons.Filled.Person, null, avatar.padding(10.dp), tint = colors.onSurfaceVariant)
-        } else {
-            AsyncImage(cdnThumb(user.face, 120), null, avatar, contentScale = ContentScale.Crop)
-        }
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Text(
-                user.name,
-                color = colors.onSurface,
-                style = MaterialTheme.typography.titleSmall,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text("UID ${user.mid}", color = colors.onSurfaceVariant, style = MaterialTheme.typography.labelSmall)
-            if (user.sign.isNotBlank()) {
-                Text(
-                    user.sign,
-                    color = colors.onSurfaceVariant,
-                    style = MaterialTheme.typography.bodySmall,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        }
+    StageSurface(Modifier.fillMaxWidth()) {
+        StageOptionRow(
+            label = user.name,
+            detail = listOf("UID ${user.mid}", user.sign).filter(String::isNotBlank).joinToString("\n"),
+            onClick = onClick,
+            modifier = Modifier.fillMaxWidth().semantics { onClick("查看主页", null) },
+            leadingSize = 44.dp,
+            leading = {
+                StageAvatar(44.dp) {
+                    if (user.face.isBlank()) Icon(Icons.Filled.Person, null, Modifier.size(24.dp))
+                    else AsyncImage(cdnThumb(user.face, 120), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                }
+            },
+        )
     }
 }

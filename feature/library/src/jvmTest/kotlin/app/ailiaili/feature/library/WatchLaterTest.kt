@@ -124,7 +124,7 @@ class WatchLaterTest {
         onNodeWithText("这次看").performClick()
         onNodeWithText("播放片单").assertIsDisplayed().performClick()
         runOnIdle { assertEquals(listOf(next, first), played) }
-        onNodeWithContentDescription("搜索稍后再看").performTextInput("BVone 旅行")
+        onNode(hasSetTextAction() and hasAnyAncestor(hasContentDescription("搜索稍后再看"))).performTextInput("BVone 旅行")
         onNodeWithText("播放结果 · 1").performClick()
         runOnIdle { assertEquals(listOf(first), played) }
     }
@@ -140,7 +140,7 @@ class WatchLaterTest {
         }
         onNode(hasSetTextAction()).performTextInput(next.bvid)
         onNodeWithText("预览视频").performClick()
-        onNodeWithText("确认添加").assertIsNotEnabled()
+        onNode(hasClickAction() and hasAnyDescendant(hasText("确认添加"))).assertIsNotEnabled()
         onNode(hasSetTextAction()).performTextReplacement(first.bvid)
         onNodeWithText("预览视频").performClick()
         runOnIdle { assertTrue(added.isEmpty()) }

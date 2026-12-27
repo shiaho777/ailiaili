@@ -1,5 +1,8 @@
 package app.ailiaili.feature.player
 
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.width
@@ -62,7 +65,7 @@ class PlayerControlMenusTest {
         var open by mutableStateOf(true)
         setContent {
             MaterialTheme {
-                PlayerSpeedMenu(open, rate, { 120000L }, { open = false }) { rate = it }
+                Box { PlayerSpeedMenu(open, rate, { 120000L }, { open = false }) { rate = it } }
             }
         }
         onNodeWithContentDescription("加速 0.05 倍").performClick()
@@ -79,8 +82,8 @@ class PlayerControlMenusTest {
         val requests = mutableListOf<Int>()
         setContent {
             MaterialTheme {
-                PlayerQualityMenu(true, listOf(Quality(80, "1080P"), Quality(64, "720P")),
-                    80, 80, {}) { requests += it }
+                Box { PlayerQualityMenu(true, listOf(Quality(80, "1080P"), Quality(64, "720P")),
+                    80, 80, {}) { requests += it } }
             }
         }
         onNodeWithText("1080P").assertIsSelected().performClick()
@@ -98,7 +101,7 @@ class PlayerControlMenusTest {
                     { messages += draft }, {}, {})
             }
         }
-        val input = onNodeWithContentDescription("弹幕内容")
+        val input = onNode(hasSetTextAction() and hasAnyAncestor(hasContentDescription("弹幕内容")))
         input.assertIsFocused()
         onNodeWithContentDescription("发送弹幕").assertIsNotEnabled()
         input.performKeyInput { pressKey(Key.Enter) }
@@ -118,7 +121,7 @@ class PlayerControlMenusTest {
                     { error("unexpected submit") }, { shown = false }, {})
             }
         }
-        val input = onNodeWithContentDescription("弹幕内容")
+        val input = onNode(hasSetTextAction() and hasAnyAncestor(hasContentDescription("弹幕内容")))
         input.performTextInput("67")
         input.performKeyInput { pressKey(Key.Escape) }
         input.assertDoesNotExist()
@@ -131,9 +134,10 @@ class PlayerControlMenusTest {
     fun toolsShareTheRowAndWrapAfterTwo() = runComposeUiTest {
         setContent {
             MaterialTheme {
-                Box(Modifier.width(320.dp)) {
+                Box(Modifier.width(321.dp)) {
                     PlayerOptionsGrid {
                         repeat(3) { PlayerOption(Icons.Rounded.Info, "操作$it") {} }
+                        PlayerOption(Icons.Rounded.Info, "继续编辑弹幕草稿") {}
                     }
                 }
             }
@@ -142,6 +146,9 @@ class PlayerControlMenusTest {
         assertEquals(bounds[0].top, bounds[1].top)
         assertTrue(bounds[1].left >= bounds[0].right)
         assertTrue(bounds[2].top >= bounds[0].bottom)
+        val draft = onNodeWithText("继续编辑弹幕草稿").getUnclippedBoundsInRoot()
+        assertTrue(draft.top >= bounds[2].bottom)
+        assertTrue(draft.right - draft.left > bounds[2].right - bounds[2].left)
     }
 
     @Test
@@ -158,7 +165,7 @@ class PlayerControlMenusTest {
         onNodeWithContentDescription("弹幕样式").assertDoesNotExist()
         onNodeWithText("顶部").performClick().assertIsSelected()
         onNodeWithContentDescription("蓝色弹幕").performClick().assertIsSelected()
-        onNodeWithContentDescription("弹幕内容").assertIsFocused()
+        onNode(hasSetTextAction() and hasAnyAncestor(hasContentDescription("弹幕内容"))).assertIsFocused()
         runOnIdle { assertEquals(null, sent) }
         onNodeWithContentDescription("发送弹幕").performClick()
         runOnIdle { assertEquals(5 to 0x00a0ea, sent) }
@@ -183,7 +190,7 @@ class PlayerControlMenusTest {
             assertEquals(0xfe0302, color)
             height = 62.dp
         }
-        onNodeWithContentDescription("弹幕内容").assertIsDisplayed()
+        onNode(hasSetTextAction() and hasAnyAncestor(hasContentDescription("弹幕内容"))).assertIsDisplayed()
         onNodeWithContentDescription("发送弹幕").assertIsDisplayed()
         onNodeWithContentDescription("弹幕样式").performClick()
         onNodeWithText("顶部").performClick()

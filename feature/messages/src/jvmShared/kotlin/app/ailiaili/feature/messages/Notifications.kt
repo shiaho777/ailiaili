@@ -1,10 +1,11 @@
 package app.ailiaili.feature.messages
 
+import app.ailiaili.core.designsystem.BrowseRow
+import app.ailiaili.core.designsystem.StageLazyColumn
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -21,7 +22,6 @@ import androidx.compose.material.icons.filled.ThumbUp
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -35,6 +35,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.ailiaili.core.designsystem.AliMaterial
+import app.ailiaili.core.designsystem.BiliTextButton
 import app.ailiaili.core.designsystem.ExternalLinkDialog
 import app.ailiaili.core.designsystem.AliStageIconButton
 import app.ailiaili.core.designsystem.BiliBadge
@@ -163,7 +164,7 @@ internal fun MessageOverview(
             link?.let { session to it }
         }.distinctBy { it.second }.take(6)
     }
-    LazyColumn(
+    StageLazyColumn(
         state = state, modifier = Modifier.fillMaxSize().smoothWheelScroll(state, LocalWheelSpeed.current),
         contentPadding = PaddingValues(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
@@ -201,7 +202,7 @@ internal fun MessageOverview(
                         Text(session.name, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleSmall)
                         Text(vm.drafts[session.talkerId].orEmpty(), maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium)
                     }
-                    TextButton({ onOpen(session) }) { Text("继续写") }
+                    BiliTextButton({ onOpen(session) }) { Text("继续写") }
                 }
             }
         }
@@ -220,7 +221,7 @@ internal fun MessageOverview(
                         Text(session.preview, maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleSmall)
                         Text(session.name, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    TextButton({ onOpenLink(hit) }) { Text(hit.actionLabel) }
+                    BiliTextButton({ onOpenLink(hit) }) { Text(hit.actionLabel) }
                 }
             }
         }
@@ -245,21 +246,18 @@ internal fun NoticeList(
             Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
             AliStageIconButton(Icons.AutoMirrored.Filled.OpenInNew, "在浏览器打开$title", onWeb)
         }
-        LoadBox(pager.loading, pager.error, pager.items.isEmpty(), "暂无相关通知", onRefresh) {
-            LazyColumn(
+        LoadBox(pager.loading, pager.error, pager.items.isEmpty(), "暂无相关通知", onRefresh,
+            onRefresh = onRefresh, refreshEnabled = !pager.paging) {
+            StageLazyColumn(
                 state = state, modifier = Modifier.fillMaxSize().smoothWheelScroll(state, LocalWheelSpeed.current),
                 contentPadding = PaddingValues(start = 6.dp, end = 6.dp, top = 8.dp, bottom = dock + 8.dp),
                 verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 items(pager.items, key = { it.id }) { notice ->
                     val hit = remember(notice) { notice.url.messageLink() }
-                    val interaction = remember { MutableInteractionSource() }
-                    Row(
-                        Modifier.fillMaxWidth().aliMaterial(AliMaterial.Panel, MaterialTheme.shapes.medium)
-                            .aliControlFeedback(interaction)
-                            .clickable(interaction, indication = null, role = Role.Button, enabled = hit != null) {
-                                hit?.let(onOpenLink)
-                            }.padding(10.dp),
+                    BrowseRow(
+                        Modifier.fillMaxWidth(), onClick = hit?.let { link -> { onOpenLink(link) } },
+                        padding = PaddingValues(10.dp),
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
                         val avatarInteraction = remember { MutableInteractionSource() }

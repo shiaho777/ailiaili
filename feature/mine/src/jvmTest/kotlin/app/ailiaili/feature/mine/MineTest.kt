@@ -60,7 +60,7 @@ class MineTest {
         onNodeWithContentDescription("取消置顶海边旅行").performScrollTo().performClick()
         runOnIdle { assertEquals(5L to false, pinned) }
         onNodeWithContentDescription("搜索资料库").performClick()
-        onNodeWithContentDescription("搜索我的资料库").performTextInput("灯塔")
+        onNode(hasSetTextAction() and hasAnyAncestor(hasContentDescription("搜索我的资料库"))).performTextInput("灯塔")
         onNodeWithText("视频 · 1").performScrollTo().assertIsDisplayed()
         onNodeWithText("海边灯塔").performScrollTo().performClick()
         runOnIdle { assertEquals(cache, local) }
@@ -127,7 +127,7 @@ class MineTest {
         onNodeWithText("视频 120").performClick()
         onNodeWithText("视频第120集").assertIsDisplayed()
         onNodeWithContentDescription("搜索资料库").performClick()
-        onNodeWithContentDescription("搜索我的资料库").performTextInput("片段37")
+        onNode(hasSetTextAction() and hasAnyAncestor(hasContentDescription("搜索我的资料库"))).performTextInput("片段37")
         onNode(hasText("片段37") and hasAnyAncestor(hasTestTag("mine-list"))).assertIsDisplayed()
         onNodeWithText("取消").performClick()
         onNodeWithText("视频第120集").assertIsDisplayed()

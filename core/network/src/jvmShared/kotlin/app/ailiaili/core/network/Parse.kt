@@ -1,5 +1,7 @@
 package app.ailiaili.core.network
 
+import app.ailiaili.core.model.AppSettings
+import app.ailiaili.core.model.CdnMode
 import app.ailiaili.core.model.Comment
 import app.ailiaili.core.model.CommentEmote
 import app.ailiaili.core.model.CommentPage
@@ -324,7 +326,7 @@ internal fun parseComment(e: JSONObject, upperMid: Long = 0, withReplies: Boolea
  * 解析 durl（音视频合流单流）响应。
  * 多段切片不能只播第一段，否则播到一半就没了，所以直接判为不可用。
  */
-internal fun decodeDurl(data: JSONObject): PlayInfo? {
+internal fun decodeDurl(data: JSONObject, settings: AppSettings = AppSettings()): PlayInfo? {
     val segment = data.arr("durl")?.objects().orEmpty().singleOrNull() ?: return null
     val urls = buildList {
         add(segment.str("url"))
@@ -333,7 +335,9 @@ internal fun decodeDurl(data: JSONObject): PlayInfo? {
         }
     }.let { app.ailiaili.core.model.filterAllowedMediaUrls(it) }
     if (urls.isEmpty()) return null
-    val ordered = CdnPicker.retryOrder(urls)
+    val ordered = CdnPicker.poolOf(urls, settings)
+    val selected = CdnPicker.pickSingle(ordered, settings)
+    val backups = ordered.filterNot { it == selected }
     val actual = data.int("quality")
     val qualities = data.arr("accept_quality")?.let { arr ->
         buildList {
@@ -342,9 +346,11 @@ internal fun decodeDurl(data: JSONObject): PlayInfo? {
     }.orEmpty().filter { it > 0 }.distinct().sortedDescending()
         .map { Quality(it, qnLabel(it)) }
     return PlayInfo(
-        videoUrl = ordered.first(),
+        videoUrl = selected,
         audioUrl = null,
-        backupUrls = ordered.drop(1),
+        backupUrls = backups,
+        videoStandby = CdnPicker.startupAlternative(selected, backups, settings),
+        retrySlowConnection = usesLibVlc && settings.cdnMode == CdnMode.Auto,
         durationMs = data.lng("timelength"),
         qualities = qualities,
         actualQn = actual,

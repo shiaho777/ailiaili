@@ -2,10 +2,9 @@ package app.ailiaili.feature.player
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*
@@ -14,7 +13,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.key
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -23,17 +21,17 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.unit.dp
 import app.ailiaili.core.designsystem.AliColors
 import app.ailiaili.core.designsystem.AliVideoText
-import app.ailiaili.core.designsystem.aliControlFeedback
+import app.ailiaili.core.designsystem.StageButton
+import app.ailiaili.core.designsystem.StageGlyph
+import app.ailiaili.core.designsystem.StageValue
 import app.ailiaili.core.designsystem.aliPlaybackAccent
-import app.ailiaili.core.designsystem.biliPressScale
 import app.ailiaili.core.model.formatCount
 
 internal data class PlayerBattery(val percent: Int, val charging: Boolean)
@@ -89,38 +87,25 @@ internal fun PlayerCountAction(
     enabled: Boolean = true,
     onClick: () -> Unit,
 ) {
-    val interaction = remember { MutableInteractionSource() }
     val accent = aliPlaybackAccent()
-    val ink = when {
-        !enabled -> AliColors.StageMuted
-        active -> accent
-        else -> AliColors.StageInk
-    }
-    val shape = MaterialTheme.shapes.medium
-    Box(
-        Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp)
-            .clip(shape)
-            .aliControlFeedback(interaction, focusColor = accent, surfaceFeedback = false)
-            .clickable(interaction, indication = null, enabled = enabled, role = Role.Button, onClick = onClick)
-            .semantics {
-                contentDescription = label
-                if (active) selected = true
-            },
-        contentAlignment = Alignment.Center,
+    val ink = if (active) accent else AliColors.StageInk
+    StageButton(
+        onClick,
+        Modifier.sizeIn(minWidth = 48.dp, minHeight = 48.dp).semantics {
+            contentDescription = label
+            selected = active
+        },
+        enabled = enabled,
+        ink = ink,
+        fill = if (active) accent.copy(alpha = .18f) else Color.Transparent,
+        padding = PaddingValues(horizontal = 8.dp),
     ) {
-        Row(
-            Modifier.biliPressScale(interaction, .95f).padding(3.dp)
-                .then(if (active) Modifier.background(accent.copy(alpha = .18f), shape) else Modifier)
-                .padding(horizontal = 8.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(5.dp),
-        ) {
-            Icon(icon, null, Modifier.size(19.dp), tint = ink)
-            if (count != null) Text(
-                formatCount(count).ifEmpty { "0" }, maxLines = 1, softWrap = false, color = ink,
-                style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
-            )
-        }
+        StageGlyph(icon, 19.dp)
+        if (count != null) StageValue(
+            formatCount(count).ifEmpty { "0" },
+            MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+            Modifier.padding(start = 5.dp),
+        )
     }
 }
 

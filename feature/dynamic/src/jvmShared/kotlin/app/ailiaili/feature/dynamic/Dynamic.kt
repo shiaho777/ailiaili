@@ -1,13 +1,9 @@
 package app.ailiaili.feature.dynamic
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
@@ -16,11 +12,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.ailiaili.core.data.AppGraph
@@ -147,10 +140,10 @@ internal fun DynamicScreen(
                 }
             }
         }
-        SnackbarHost(host, Modifier.align(Alignment.BottomCenter).padding(bottom = bottom + 10.dp))
-        if (picker && !wide) {
-            AliStageSheet({ picker = false }) {
-                Column(Modifier.fillMaxWidth().fillMaxHeight(.82f).padding(horizontal = 14.dp)) {
+        BiliSnackbarHost(host, Modifier.align(Alignment.BottomCenter).padding(bottom = bottom + 10.dp))
+        if (!wide) {
+            AliStageSheet({ picker = false }, expanded = picker) {
+                Column(Modifier.fillMaxWidth().fillMaxHeight().padding(horizontal = 14.dp)) {
                     FollowingList(vm, home, live, authorQuery, { authorQuery = it }, visible) { picker = false }
                 }
             }
@@ -203,8 +196,8 @@ private fun FollowingList(
             vm.select(starred = true)
             close()
         }
-        HorizontalDivider(Modifier.padding(vertical = 4.dp, horizontal = 8.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .55f))
-        LazyColumn(
+        BiliHorizontalDivider(Modifier.padding(vertical = 4.dp, horizontal = 8.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .55f))
+        StageLazyColumn(
             state = state,
             modifier = Modifier.weight(1f).smoothWheelScroll(state, LocalWheelSpeed.current),
             verticalArrangement = Arrangement.spacedBy(3.dp),
@@ -215,14 +208,10 @@ private fun FollowingList(
                 val playing = author.mid in rooms
                 val time = recent[author.mid]?.takeIf { it > 0 }?.let { formatRelativeTime(it) }
                 val colors = MaterialTheme.colorScheme
-                val interaction = remember { MutableInteractionSource() }
-                Row(
-                    Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium)
-                        .background(if (selected) colors.primaryContainer else androidx.compose.ui.graphics.Color.Transparent)
-                        .aliControlFeedback(interaction)
-                        .clickable(interaction, null, role = Role.Button) { vm.select(author); close() }
-                        .padding(start = 8.dp, top = 6.dp, bottom = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+                BrowseRow(
+                    Modifier.fillMaxWidth(), onClick = { vm.select(author); close() },
+                    color = if (selected) colors.primaryContainer else Color.Transparent,
+                    padding = PaddingValues(start = 8.dp, top = 6.dp, bottom = 6.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     FeedAvatar(author.name, author.face)
@@ -252,28 +241,24 @@ private fun FollowingList(
 @Composable
 private fun FollowingScope(title: String, icon: ImageVector, active: Boolean, count: Int, onClick: () -> Unit) {
     val colors = MaterialTheme.colorScheme
-    val interaction = remember { MutableInteractionSource() }
-    val ink = if (active) colors.onPrimaryContainer else colors.onSurface
-    Row(
-        Modifier.fillMaxWidth().clip(MaterialTheme.shapes.medium)
-            .background(if (active) colors.primaryContainer else androidx.compose.ui.graphics.Color.Transparent)
-            .aliControlFeedback(interaction).clickable(interaction, null, role = Role.Button, onClick = onClick)
-            .padding(horizontal = 14.dp).heightIn(min = 44.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        Icon(icon, null, Modifier.size(19.dp), tint = ink)
-        Text(title, Modifier.weight(1f), style = MaterialTheme.typography.labelLarge, color = ink, fontWeight = FontWeight.SemiBold)
-        if (count > 0) Text("$count 未读", style = MaterialTheme.typography.labelSmall, color = ink)
-    }
+    val ink = if (active) colors.onSecondaryContainer else colors.onSurface
+    StageOptionRow(title, onClick, Modifier.fillMaxWidth(), selected = active,
+        leading = { Icon(icon, null, Modifier.size(19.dp), tint = ink) },
+        trailing = if (count == 0) null else ({
+            StageValue("$count 未读", MaterialTheme.typography.labelSmall, color = ink)
+        }),
+    )
 }
 
 @Composable
 internal fun FeedAvatar(name: String, url: String, modifier: Modifier = Modifier) {
-    Box(modifier.size(34.dp).clip(CircleShape).background(MaterialTheme.colorScheme.secondaryContainer), contentAlignment = Alignment.Center) {
-        if (url.isBlank()) {
-            Text(name.take(1), color = MaterialTheme.colorScheme.onSecondaryContainer, style = MaterialTheme.typography.labelLarge)
-        } else {
-            AsyncImage(cdnThumb(url, 96), name, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+    Box(modifier) {
+        StageAvatar(34.dp) {
+            if (url.isBlank()) {
+                Text(name.take(1), color = MaterialTheme.colorScheme.onSecondaryContainer, style = MaterialTheme.typography.labelLarge)
+            } else {
+                AsyncImage(cdnThumb(url, 96), name, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            }
         }
     }
 }

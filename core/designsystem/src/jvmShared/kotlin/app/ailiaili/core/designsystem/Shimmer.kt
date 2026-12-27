@@ -1,23 +1,24 @@
 package app.ailiaili.core.designsystem
 
-import androidx.compose.animation.core.Animatable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.remember
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.composed
-import androidx.compose.ui.draw.drawWithContent
+import ui.feice.mochi.anim.LocalMochiReduceMotion
+import ui.feice.mochi.basic.MochiSkeleton
+import ui.feice.mochi.navigation.rememberMochiNavSettled
 
-fun Modifier.coverShimmer(loading: Boolean): Modifier = composed {
-    if (!loading) return@composed this
-    val breathe = remember { Animatable(0f) }
-    LaunchedEffect(Unit) {
-        while (true) {
-            breathe.aliSpringTo(1f, kind = AliSpring.Gentle)
-            breathe.aliSpringTo(0f, kind = AliSpring.Gentle)
-        }
-    }
-    drawWithContent {
-        drawContent()
-        drawRect(AliColors.StageInk.copy(alpha = .04f + .08f * breathe.value))
+@Composable
+internal fun BiliCoverSkeleton(loading: Boolean, modifier: Modifier, content: @Composable () -> Unit) {
+    val showPlaceholder = loading && rememberMochiNavSettled().value
+    val motion = if (showPlaceholder) LocalMochiReduceMotion.current else true
+    CompositionLocalProvider(LocalMochiReduceMotion provides motion) {
+        MochiSkeleton(
+            loading = showPlaceholder,
+            modifier = modifier,
+            shape = MaterialTheme.shapes.medium,
+            color = MaterialTheme.colorScheme.surfaceContainerHighest,
+            content = content,
+        )
     }
 }

@@ -143,7 +143,7 @@ class VideoActionDialogTest {
             }
         }
         onNodeWithText("P2  夏").assertIsNotEnabled()
-        onNodeWithContentDescription("搜索分 P").performTextInput("秋")
+        onNode(hasSetTextAction() and hasAnyAncestor(hasContentDescription("搜索分 P"))).performTextInput("秋")
         onNodeWithText("选中未缓存 · 1").performClick()
         assertEquals(setOf(11L, 33L), selected)
         onNodeWithText("取消这 1 项").performClick()

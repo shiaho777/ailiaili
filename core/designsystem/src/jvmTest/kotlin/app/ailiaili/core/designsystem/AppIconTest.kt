@@ -37,8 +37,8 @@ class AppIconTest {
             assertTrue((32..95).any { y -> (10..117).any { x -> pixels[x, y] == palette.deep } })
         }
         runOnIdle {
-            checkIcon(current, AccentPalette.Ivory)
-            checkIcon(saved, AccentPalette.Ivory)
+            checkIcon(current, AccentPalette.fromHex("2B6A5A"))
+            checkIcon(saved, AccentPalette.fromHex("2B6A5A"))
             hex = "E3ECFF"
         }
         runOnIdle {

@@ -1,10 +1,7 @@
 package app.ailiaili.feature.settings
 
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -17,9 +14,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -42,11 +37,16 @@ import androidx.compose.ui.unit.dp
 import app.ailiaili.core.designsystem.AccentHsv
 import app.ailiaili.core.designsystem.AccentPalette
 import app.ailiaili.core.designsystem.AliStageDialog
-import app.ailiaili.core.designsystem.AliStageSeekBar
+import app.ailiaili.core.designsystem.BiliInput
 import app.ailiaili.core.designsystem.BiliPrimaryButton
+import app.ailiaili.core.designsystem.BiliSlider
+import app.ailiaili.core.designsystem.BiliTextButton
 import app.ailiaili.core.designsystem.LocalAccentPreview
+import app.ailiaili.core.designsystem.SettingsColorWell
+import app.ailiaili.core.designsystem.StageValue
 import app.ailiaili.core.designsystem.accentHex
 import app.ailiaili.core.designsystem.appIconPainter
+import app.ailiaili.core.designsystem.appearanceFlingBehavior
 import app.ailiaili.core.designsystem.parseAccentHex
 import app.ailiaili.core.model.BackgroundTint
 import kotlin.math.roundToInt
@@ -77,8 +77,9 @@ internal fun AccentEditor(
         draft = value.color.accentHex()
     }
     AliStageDialog(
+        spacious = true,
+        centeredMaxHeight = if (useSystem == null) 448.dp else 500.dp,
         onDismissRequest = dismiss,
-        modifier = Modifier.verticalScroll(rememberScrollState()),
         title = {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Image(appIconPainter(palette), null, Modifier.size(36.dp))
@@ -86,8 +87,8 @@ internal fun AccentEditor(
             }
         },
         text = {
-            Column(Modifier.fillMaxWidth()) {
-                ThemePreview(palette, backgroundTint, Modifier.padding(bottom = 14.dp))
+            Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState(), flingBehavior = appearanceFlingBehavior())) {
+                ThemePreview(seed, backgroundTint, Modifier.padding(bottom = 14.dp))
                 AccentSlider("色相", hsv.hue / 360f, "${hsv.hue.roundToInt()}°") {
                     select(hsv.copy(hue = it * 360f))
                 }
@@ -102,35 +103,27 @@ internal fun AccentEditor(
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Box(
-                        Modifier.size(44.dp).background(seed, MaterialTheme.shapes.small)
-                            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, MaterialTheme.shapes.small),
-                    )
-                    OutlinedTextField(
+                    SettingsColorWell(seed) { select(AccentHsv.from(it, hsv.hue)) }
+                    BiliInput(
                         value = draft,
                         onValueChange = { input ->
                             draft = input.trim().removePrefix("#").uppercase()
                             parseAccentHex(draft)?.let { hsv = AccentHsv.from(it, hsv.hue) }
                         },
-                        modifier = Modifier.weight(1f),
-                        singleLine = true,
+                        modifier = Modifier.weight(1f).semantics { contentDescription = "基准色号" },
+                        placeholder = "基准色号",
                         textStyle = MaterialTheme.typography.bodyLarge.copy(fontFamily = FontFamily.Monospace),
-                        label = { Text("基准色号") },
-                        prefix = { Text("#") },
-                        isError = parsed == null,
+                        leading = { Text("#") },
+                        error = if (parsed == null) "请输入 6 位十六进制色号" else null,
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                         keyboardActions = KeyboardActions(onDone = { parsed?.let(apply) }),
                     )
-                    TextButton(onClick = { select(AccentHsv.from(initial)) }) { Text("还原") }
+                    BiliTextButton(onClick = { select(AccentHsv.from(initial)) }) { Text("还原") }
                 }
-                if (useSystem != null) TextButton(onClick = useSystem) { Text("使用系统配色") }
-                if (parsed == null) {
-                    Text("请输入 6 位十六进制色号", color = MaterialTheme.colorScheme.error,
-                        style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 4.dp))
-                }
+                if (useSystem != null) BiliTextButton(onClick = useSystem) { Text("使用系统配色") }
             }
         },
-        dismissButton = { TextButton(onClick = dismiss) { Text("取消") } },
+        dismissButton = { BiliTextButton(onClick = dismiss) { Text("取消") } },
         confirmButton = {
             BiliPrimaryButton({ parsed?.let(apply) }, enabled = parsed != null) { Text("应用") }
         },
@@ -141,8 +134,8 @@ internal fun AccentEditor(
 private fun AccentSlider(label: String, value: Float, reading: String, onChange: (Float) -> Unit) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Text(label, Modifier.width(56.dp), style = MaterialTheme.typography.labelLarge)
-        AliStageSeekBar(value, onChange, {}, Modifier.weight(1f).height(48.dp)
-            .semantics { contentDescription = label; stateDescription = reading }, onMedia = false)
-        Text(reading, Modifier.width(52.dp), style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.End)
+        BiliSlider(value, onChange, 0f..1f, {}, Modifier.weight(1f).height(48.dp)
+            .semantics { contentDescription = label; stateDescription = reading })
+        StageValue(reading, MaterialTheme.typography.labelLarge.copy(textAlign = TextAlign.End), Modifier.width(52.dp))
     }
 }

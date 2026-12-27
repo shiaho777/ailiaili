@@ -1,7 +1,6 @@
 package app.ailiaili.feature.region
 
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
@@ -99,10 +98,10 @@ internal fun RegionBrowser(
                 }
                 val strip = rememberLazyListState()
                 LaunchedEffect(active, order) { strip.scrollToItem((order.indexOf(active) - 1).coerceAtLeast(0)) }
-                LazyRow(state = strip, contentPadding = PaddingValues(horizontal = 10.dp),
+                StageLazyRow(state = strip, contentPadding = PaddingValues(horizontal = 10.dp),
                     horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     items(order, key = { it }) { id ->
-                        BiliFilterChip(active == id, { select(id) }, { Text(regions[id]?.name ?: "混合浏览") },
+                        BiliFilterChip(active == id, { select(id) }, regions[id]?.name ?: "混合浏览",
                             leadingIcon = if (id in pins) {
                                 { Icon(Icons.Filled.PushPin, null, Modifier.size(14.dp)) }
                             } else null)
@@ -120,16 +119,16 @@ internal fun RegionBrowser(
                     holder.SaveableStateProvider(id) {
                         RegionFeed(
                             name, wide, listMode, pages,
-                            more = { vm.more(ids) }, retry = { vm.retry(ids) },
+                            more = { vm.more(ids) }, retry = { vm.retry(ids) }, refresh = reload,
                             onVideo, onAuthor, onPlayAll, onSearch,
                         )
                     }
                 }
             }
         }
-        if (picker && !wide) {
-            AliStageSheet(onDismissRequest = { picker = false }) {
-                RegionDirectory(active, pins, ::select, pin, Modifier.fillMaxWidth().fillMaxHeight(.82f))
+        if (!wide) {
+            AliStageSheet(onDismissRequest = { picker = false }, expanded = picker) {
+                RegionDirectory(active, pins, ::select, pin, Modifier.fillMaxSize(), inSheet = true)
             }
         }
     }
@@ -195,9 +194,9 @@ internal fun RegionTools(
                 verticalArrangement = Arrangement.spacedBy(5.dp),
                 itemVerticalAlignment = Alignment.CenterVertically) {
                 Length.entries.forEach { length ->
-                    BiliFilterChip(filter.length == length, { update(filter.copy(length = length)) }, { Text(length.label) })
+                    BiliFilterChip(filter.length == length, { update(filter.copy(length = length)) }, length.label)
                 }
-                BiliFilterChip(filter.unique, { update(filter.copy(unique = !filter.unique)) }, { Text("每位 UP 一条") })
+                BiliFilterChip(filter.unique, { update(filter.copy(unique = !filter.unique)) }, "每位 UP 一条")
                 if (!wide) Text("$count / $loaded", style = MaterialTheme.typography.labelMedium)
                 moreAction()
                 if (filter.filtered) BiliAssistChip("重置", { update(RegionFilter(sort = filter.sort)) })

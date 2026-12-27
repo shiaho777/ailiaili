@@ -23,15 +23,12 @@ internal fun SettingsPane.GeneralSettings(
         ChoiceLine("启动页面", pages.map { it.label }, prefs.startupPage.ordinal, anchor(SettingTarget.Start), "下次启动时打开") { index ->
             update { it.copy(startupPage = pages[index]) }
         }
-        SettingsDivider()
         ChoiceLine("推荐来源", listOf("网页版", "App 端"), prefs.recommendSource.ordinal, anchor(SettingTarget.Feed),
             "切换后刷新首页推荐") { index -> update { it.copy(recommendSource = RecommendSource.entries[index]) } }
         if (desktop) {
-            SettingsDivider()
             ChoiceLine("首页封面", listOf("大图", "紧凑"), if (prefs.compactHomeGrid) 1 else 0,
                 anchor(SettingTarget.Grid), "宽屏网格的显示密度") { index -> update { it.copy(compactHomeGrid = index == 1) } }
         }
-        SettingsDivider()
         ChoiceLine("收藏显示", listOf("封面", "列表"), if (prefs.favoriteGrid) 0 else 1, anchor(SettingTarget.Favorites)) { index ->
             update { it.copy(favoriteGrid = index == 0) }
         }
@@ -39,7 +36,7 @@ internal fun SettingsPane.GeneralSettings(
     if (desktop) {
         val defaults = remember { AppSettings() }
         SettingsCard("鼠标与窗口", Icons.Filled.Mouse, anchor(SettingTarget.Wheel), action = {
-            TextButton(
+            BiliTextButton(
                 onClick = { update { it.copy(wheelSpeedPercent = defaults.wheelSpeedPercent) } },
                 enabled = prefs.wheelSpeedPercent != defaults.wheelSpeedPercent,
             ) { Text("还原 ${defaults.wheelSpeedPercent}%") }
@@ -48,10 +45,11 @@ internal fun SettingsPane.GeneralSettings(
                 update { it.copy(wheelSpeedPercent = speed) }
             }
             if (tray) {
-                SettingsDivider()
                 BiliSwitchRow("关闭时最小化到托盘", prefs.closeToTray, { on -> update { it.copy(closeToTray = on) } },
                     anchor(SettingTarget.Tray), if (prefs.closeToTray) "从托盘可重新打开主窗口" else "关闭窗口时退出应用")
-                if (prefs.closeToTray) BiliSettingsRow("立即隐藏到托盘", onClick = { hideAppWindow() })
+                StageReveal(prefs.closeToTray) {
+                    BiliSettingsRow("立即隐藏到托盘", onClick = { hideAppWindow() })
+                }
             }
         }
     }
@@ -70,10 +68,11 @@ internal fun SettingsPane.GeneralSettings(
                 },
                 anchor(SettingTarget.Live), "应用运行时，每分钟检查一次关注的主播",
             )
-            SettingsDivider()
             BiliSettingsRow("退出登录", anchor(SettingTarget.Logout), supporting = "只影响这台设备", onClick = { confirming = true })
         }
-        if (confirming) ConfirmSetting("退出当前账号？", "将移除本机保存的当前账号，下次使用需要重新登录。其他账号不受影响。", "退出登录", { confirming = false }, logout)
+        StageOverlayWhen(confirming) {
+            ConfirmSetting("退出当前账号？", "将移除本机保存的当前账号，下次使用需要重新登录。其他账号不受影响。", "退出登录", { confirming = false }, logout)
+        }
     }
 }
 
@@ -85,7 +84,6 @@ internal fun SettingsPane.PlaybackSettings(windows: Boolean) {
         }
         BiliSwitchRow("免登录 1080P", prefs.noLogin1080, { on -> update { it.copy(noLogin1080 = on) } },
             supporting = "未登录时尝试获取 1080P 试看画质")
-        SettingsDivider()
         val scales = PlayerScale.entries
         ChoiceLine("画面比例", listOf("适应", "裁切", "拉伸"), prefs.playerScale.ordinal, anchor(SettingTarget.Scale),
             when (prefs.playerScale) {
@@ -93,7 +91,6 @@ internal fun SettingsPane.PlaybackSettings(windows: Boolean) {
                 PlayerScale.Crop -> "等比铺满，超出部分会被裁掉"
                 PlayerScale.Stretch -> "铺满窗口，画面比例可能改变"
             }) { index -> update { it.copy(playerScale = scales[index]) } }
-        SettingsDivider()
         ChoicePicker("快进和快退步长", prefs.seekStepSeconds, listOf(0, 3, 5, 10, 15, 30, 60),
             { if (it == 0) "默认（${if (desktop) 5 else 10} 秒）" else "$it 秒" },
             anchor(SettingTarget.Seek), if (desktop) "使用方向键跳转" else "双击画面两侧跳转") { seconds ->
@@ -105,7 +102,7 @@ internal fun SettingsPane.PlaybackSettings(windows: Boolean) {
     SettingsCard("接下来播放", Icons.Filled.SkipNext) {
         BiliSwitchRow("自动连播", prefs.autoPlayNext, { on -> update { it.copy(autoPlayNext = on) } },
             anchor(SettingTarget.Next), "自动播放下一集或队列中的下一条，倒计时 5 秒内可取消")
-        if (prefs.autoPlayNext) {
+        StageReveal(prefs.autoPlayNext) {
             BiliSwitchRow("连播相关视频", prefs.autoPlayRelated, { on -> update { it.copy(autoPlayRelated = on) } },
                 modifier = Modifier.padding(start = 14.dp), supporting = "队列或合集播完后继续播放相关推荐")
         }
@@ -115,18 +112,21 @@ internal fun SettingsPane.PlaybackSettings(windows: Boolean) {
     SettingsCard(modifier = anchor(SettingTarget.Sponsor)) {
         BiliSwitchRow("跳过赞助片段", prefs.sponsorBlock, { on -> update { it.copy(sponsorBlock = on) } },
             supporting = "依据社区标记自动跳过，播放时可撤回", icon = Icons.Filled.FastForward)
-        if (prefs.sponsorBlock) {
-            val selected = SponsorCategories.sanitize(prefs.sponsorCategories).split(',').toSet()
-            BiliSettingsNote("已选 ${selected.size} 类，至少保留一类")
-            FlowRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                SponsorCategories.all.forEach { (id, label) ->
-                    BiliFilterChip(id in selected, {
-                        if (selected == setOf(id)) QuickActions.showToast("至少保留一类，也可以关闭自动跳过")
-                        else {
-                            val next = if (id in selected) selected - id else selected + id
-                            update { it.copy(sponsorCategories = SponsorCategories.sanitize(next.joinToString(","))) }
-                        }
-                    }, label = { Text(label) })
+        StageReveal(prefs.sponsorBlock) {
+            Column(Modifier.fillMaxWidth()) {
+                val selected = SponsorCategories.sanitize(prefs.sponsorCategories).split(',').toSet()
+                BiliSettingsNote("已选 ${selected.size} 类，至少保留一类")
+                FlowRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(bottom = 10.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    SponsorCategories.all.forEach { (id, label) ->
+                        BiliFilterChip(id in selected, {
+                            if (selected == setOf(id)) QuickActions.showToast("至少保留一类，也可以关闭自动跳过")
+                            else {
+                                val next = if (id in selected) selected - id else selected + id
+                                update { it.copy(sponsorCategories = SponsorCategories.sanitize(next.joinToString(","))) }
+                            }
+                        }, label = label)
+                    }
                 }
             }
         }

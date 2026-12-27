@@ -49,11 +49,17 @@ import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.abs
+import kotlinx.coroutines.withTimeoutOrNull
+import ui.feice.mochi.anim.MochiMotionTokens
+import ui.feice.mochi.anim.mochiReduceMotion
+import ui.feice.mochi.effect.content.mochiBlurReveal
+import ui.feice.mochi.navigation.rememberMochiNavSettled
 
 enum class AliTabDrag { None, Immediate, Hold }
 
@@ -70,7 +76,6 @@ fun AliLinkedTabs(
     indicatorColor: Color = MaterialTheme.colorScheme.primaryContainer,
     indicatorInset: Dp = 0.dp,
     indicatorCorner: Dp = Dp.Unspecified,
-    underline: Boolean = false,
     itemSpacing: Dp = 0.dp,
     itemMinHeight: Dp = 44.dp,
     itemShape: Shape = CircleShape,
@@ -81,6 +86,7 @@ fun AliLinkedTabs(
     item: @Composable BoxScope.(Int, Boolean) -> Unit,
 ) {
     if (count <= 0) return
+    val reduce = mochiReduceMotion()
     val haptic = LocalHapticFeedback.current
     val select by rememberUpdatedState(onSelect)
     val current by rememberUpdatedState(selected)
@@ -93,7 +99,7 @@ fun AliLinkedTabs(
     val active = bounds[selected.coerceIn(0, count - 1)]
     val pillStart = animateFloatAsState(
         targetValue = if (dragging) pointer - active.alongSize(vertical) / 2f else active.alongStart(vertical),
-        animationSpec = if (dragging) snap() else aliSpring(AliSpring.Spatial),
+        animationSpec = if (dragging || reduce) snap() else aliSpring(AliSpring.Spatial),
         label = "aliTabStart",
     )
     val pillLength = animateFloatAsState(
@@ -172,7 +178,7 @@ fun AliLinkedTabs(
                 .matchParentSize()
                 .graphicsLayer {
                     val rest = bounds[selected.coerceIn(0, count - 1)].alongStart(vertical)
-                    val sigma = (abs(pillStart.value - rest) * .35f).coerceAtMost(18f)
+                    val sigma = if (reduce) 0f else (abs(pillStart.value - rest) * .09f).coerceAtMost(4f)
                     renderEffect = if (sigma > .5f) BlurEffect(sigma, sigma, TileMode.Decal) else null
                 }
                 .drawBehind {
@@ -181,28 +187,17 @@ fun AliLinkedTabs(
                     val length = pillLength.value
                     if (!hasSelection || length <= 0f || rect.height <= 0f) return@drawBehind
                     val inset = indicatorInset.toPx()
-                    if (underline) {
-                        val width = 22.dp.toPx().coerceAtMost(length)
-                        val height = 3.dp.toPx()
-                        drawRoundRect(
-                            indicatorColor,
-                            Offset(from + (length - width) / 2f, rect.bottom - height),
-                            Size(width, height),
-                            CornerRadius(height / 2),
-                        )
+                    val left = if (vertical) rect.left + inset else from + inset
+                    val top = if (vertical) from + inset else rect.top + inset
+                    val width = if (vertical) rect.width - 2 * inset else length - 2 * inset
+                    val height = if (vertical) length - 2 * inset else rect.height - 2 * inset
+                    if (width <= 0f || height <= 0f) return@drawBehind
+                    val corner = if (indicatorCorner == Dp.Unspecified) {
+                        height / 2
                     } else {
-                        val left = if (vertical) rect.left + inset else from + inset
-                        val top = if (vertical) from + inset else rect.top + inset
-                        val width = if (vertical) rect.width - 2 * inset else length - 2 * inset
-                        val height = if (vertical) length - 2 * inset else rect.height - 2 * inset
-                        if (width <= 0f || height <= 0f) return@drawBehind
-                        val corner = if (indicatorCorner == Dp.Unspecified) {
-                            height / 2
-                        } else {
-                            indicatorCorner.toPx().coerceAtMost(height / 2)
-                        }
-                        drawRoundRect(indicatorColor, Offset(left, top), Size(width, height), CornerRadius(corner))
+                        indicatorCorner.toPx().coerceAtMost(height / 2)
                     }
+                    drawRoundRect(indicatorColor, Offset(left, top), Size(width, height), CornerRadius(corner))
                 },
         )
         if (vertical) {
@@ -230,9 +225,15 @@ fun <T> AliTabContent(
     content: @Composable (T) -> Unit,
 ) {
     val settle = remember { Animatable(1f) }
-    LaunchedEffect(target) {
+    val reduce = mochiReduceMotion()
+    val pageSettled = rememberMochiNavSettled()
+    LaunchedEffect(target, reduce) {
+        if (reduce || !pageSettled.value) {
+            settle.snapTo(1f)
+            return@LaunchedEffect
+        }
         settle.snapTo(0f)
-        settle.aliSpringTo(1f, kind = AliSpring.Gentle)
+        settle.animateTo(1f, MochiMotionTokens.Page)
     }
     val settled by remember { derivedStateOf { settle.value >= .999f } }
     Box(
@@ -241,8 +242,8 @@ fun <T> AliTabContent(
         } else {
             modifier.graphicsLayer {
                 val progress = settle.value
-                val sigma = (1f - progress) * blur.toPx()
-                renderEffect = if (sigma > .5f) BlurEffect(sigma, sigma, TileMode.Decal) else null
+                mochiBlurReveal(progress, blur = blur, rise = 6.dp)
+                alpha = .7f + .3f * alpha
                 val size = scale + (1f - scale) * progress
                 scaleX = size
                 scaleY = size
@@ -250,6 +251,28 @@ fun <T> AliTabContent(
         },
     ) {
         content(target)
+    }
+}
+
+@Composable
+internal fun Modifier.tabRowDrag(count: Int, selected: Int, drag: AliTabDrag, onSelect: (Int) -> Unit): Modifier {
+    if (drag == AliTabDrag.None || count < 2) return this
+    val select by rememberUpdatedState(onSelect)
+    val current by rememberUpdatedState(selected)
+    val feedback = LocalHapticFeedback.current
+    val layoutDirection = LocalLayoutDirection.current
+    return pointerInput(count, drag, layoutDirection) {
+        var last = current
+        fun follow(x: Float) {
+            val logical = if (layoutDirection == LayoutDirection.Rtl) size.width - x else x
+            val index = (logical * count / size.width.coerceAtLeast(1)).toInt().coerceIn(0, count - 1)
+            if (last != index) {
+                last = index
+                feedback.performHapticFeedback(HapticFeedbackType.SegmentTick)
+                select(index)
+            }
+        }
+        aliTabDrag(false, drag == AliTabDrag.Hold, { last = current }, ::follow, {})
     }
 }
 

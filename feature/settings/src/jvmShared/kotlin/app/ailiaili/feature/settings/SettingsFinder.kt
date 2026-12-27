@@ -1,22 +1,21 @@
 package app.ailiaili.feature.settings
 
 import androidx.compose.foundation.layout.*
-import androidx.compose.ui.backhandler.BackHandler
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.input.key.*
-import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.runtime.saveable.rememberSaveableStateHolder
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.backhandler.BackHandler
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.key.*
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.unit.dp
 import app.ailiaili.core.designsystem.*
 import app.ailiaili.core.model.AppSettings
@@ -36,7 +35,12 @@ internal enum class SettingsSection(val title: String, val icon: ImageVector) {
 }
 
 internal enum class SettingTarget(val section: SettingsSection, val label: String, val terms: String = "") {
-    Theme(Look, "应用主题", "浅色 深色 跟随系统 明暗 夜间"),
+    Theme(Look, "应用主题", "浅色 深色 跟随系统 明暗 夜间 配色 取色算法 系统取色 壁纸 纯黑背景 OLED Tonal Expressive Vibrant Neutral"),
+    Style(Look, "外观", "Nothing 配色 衬线体标题 顶栏样式 渐隐 预测性返回 手势"),
+    Navigation(Look, "显示模式", "自动 导航 底栏 窄侧栏 宽侧栏 布局 手机 平板 最小宽度 缩放 dpi dp"),
+    AppearanceGuide(Look, "外观引导", "重新打开 下次启动时显示"),
+    Palette(Look, "主题色板", "主色 辅助色 第三色 容器"),
+    Surfaces(Look, "表面层级", "容器 背景"),
     Accent(Look, "主题色", "浅蓝 浅绿 浅粉 烟紫 米白 图标 颜色 自定义 色号 选色 HEX 调色 跟随系统 背景 底色浓度 柔和 标准 浓郁"),
     Font(Look, "界面字体", "导入 MiSans 系统字体"),
     Start(General, "启动页面", "默认首页 启动页 分区 动态 我的"),
@@ -153,7 +157,7 @@ internal fun SettingsSearchLayout(
             BiliSearchField(
                 query, { query = it }, onSearch = { results.firstOrNull()?.let(::open) },
                 placeholder = "查找设置", accessibilityLabel = "查找设置", submitLabel = "前往",
-                modifier = Modifier.width(fieldWidth).focusRequester(focus).onFocusChanged { focused = it.isFocused }
+                modifier = Modifier.width(fieldWidth).focusRequester(focus).onFocusChanged { focused = it.hasFocus }
                     .onPreviewKeyEvent { key ->
                         if (key.type == KeyEventType.KeyDown && key.key == Key.Enter && results.isNotEmpty()) {
                             open(results.first())
@@ -163,25 +167,33 @@ internal fun SettingsSearchLayout(
             )
         }
         AliStageBody(Modifier.weight(1f), maxWidth = 1080.dp) {
-            if (query.isBlank()) {
-                state.SaveableStateProvider("pages") { body() }
-            } else {
-                val scroll = rememberLazyListState()
-                LaunchedEffect(query) { scroll.scrollToItem(0) }
-                val bottom = shellBottomClearance()
-                LazyColumn(
-                    Modifier.fillMaxSize().padding(horizontal = 14.dp).smoothWheelScroll(scroll, LocalWheelSpeed.current),
-                    state = scroll, contentPadding = PaddingValues(bottom = bottom + 18.dp),
-                ) {
-                    item {
-                        BiliSettingsNote(if (results.isEmpty()) "没有匹配的设置，试试更短的关键词" else "找到 ${results.size} 项设置")
-                    }
-                    items(results, key = { it.name }) { item ->
-                        BiliSettingsRow(
-                            item.label, icon = item.section.icon,
-                            supporting = listOfNotNull(item.section.title, item.summary(prefs)).joinToString("  ·  "),
-                            onClick = { open(item) },
-                        )
+            AliTabContent(query.isBlank(), Modifier.fillMaxSize()) { showPages ->
+                if (showPages) {
+                    state.SaveableStateProvider("pages") { body() }
+                } else if (results.isEmpty()) {
+                    BiliEmptyState(
+                        "没有匹配的设置", Modifier.fillMaxSize(),
+                        message = "试试更短的关键词",
+                        action = { BiliTextButton(onClick = ::close) { Text("清空搜索") } },
+                    )
+                } else {
+                    val scroll = rememberLazyListState()
+                    LaunchedEffect(query) { scroll.scrollToItem(0) }
+                    val bottom = shellBottomClearance()
+                    StageLazyColumn(
+                        Modifier.fillMaxSize().padding(horizontal = 14.dp).smoothWheelScroll(scroll, LocalWheelSpeed.current),
+                        state = scroll, contentPadding = PaddingValues(bottom = bottom + 18.dp),
+                    ) {
+                        item {
+                            BiliSettingsNote("找到 ${results.size} 项设置")
+                        }
+                        items(results, key = { it.name }) { item ->
+                            BiliSettingsRow(
+                                item.label, icon = item.section.icon,
+                                supporting = listOfNotNull(item.section.title, item.summary(prefs)).joinToString("  ·  "),
+                                onClick = { open(item) },
+                            )
+                        }
                     }
                 }
             }

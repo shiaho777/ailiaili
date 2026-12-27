@@ -9,6 +9,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.unit.dp
@@ -19,11 +20,35 @@ import app.ailiaili.core.data.AppRelease
 import app.ailiaili.core.model.AppSettings
 import app.ailiaili.core.model.ThemeMode
 import kotlin.test.*
+import kotlin.time.Duration.Companion.minutes
 
 @OptIn(ExperimentalTestApi::class)
 class SettingsWorkspaceTest {
     @Test
-    fun externalLinksRequireConfirmationForEveryVisit() = runComposeUiTest {
+    fun appearanceGuideKeepsWallpaperPreferenceAcrossShadeAndBack() = runComposeUiTest {
+        var prefs by mutableStateOf(AppSettings(accentFollowSystem = true))
+        var finished = false
+        setContent {
+            app.ailiaili.core.designsystem.BiliTheme(ThemeMode.Light, fontPath = app.ailiaili.core.designsystem.SystemUiFontPath) {
+                AppearanceGuide(prefs, { prefs = it(prefs) }) { finished = true }
+            }
+        }
+        onNodeWithContentDescription("深色").performClick().assertIsSelected()
+        runOnIdle {
+            assertEquals(ThemeMode.Dark, prefs.theme)
+            assertTrue(prefs.accentFollowSystem)
+        }
+        onNodeWithText("下一步").performClick()
+        onNodeWithText("准备就绪").assertExists()
+        onNodeWithText("上一步").performClick()
+        onNodeWithContentDescription("深色").assertIsSelected()
+        onNodeWithText("下一步").performClick()
+        onNodeWithText("开始使用").performClick()
+        runOnIdle { assertTrue(finished) }
+    }
+
+    @Test
+    fun externalLinksRequireConfirmationForEveryVisit() = runComposeUiTest(testTimeout = 3.minutes) {
         val opened = mutableListOf<String>()
         var guides = 0
         val authors = mutableListOf<Long>()
@@ -127,10 +152,23 @@ class SettingsWorkspaceTest {
         runOnIdle { prefs = prefs.copy(danmakuEnabled = true) }
         onNodeWithContentDescription("增大字幕字号").performScrollTo().performClick()
         runOnIdle { assertEquals(18, prefs.subtitleFontSp) }
+        onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsActions.SetProgress))[0].performTouchInput { click(center) }
+        runOnIdle { assertEquals(24, prefs.subtitleFontSp) }
+        onNodeWithContentDescription("字幕字号").performSemanticsAction(SemanticsActions.RequestFocus)
+            .performKeyInput { pressKey(Key.DirectionLeft) }
+        runOnIdle { assertEquals(23, prefs.subtitleFontSp) }
         onNodeWithText("还原样式").performClick()
         runOnIdle { assertEquals(17, prefs.subtitleFontSp) }
         onNodeWithText("过滤与同步").performClick()
         onNodeWithText("弹幕关键词").performScrollTo().assertIsDisplayed()
+        onNodeWithText("提前 0.5 秒").performScrollTo().performClick()
+        runOnIdle { assertEquals(-500, prefs.danmakuDelayMs) }
+        onNodeWithContentDescription("弹幕时间偏移").performSemanticsAction(SemanticsActions.SetProgress) { it(1310f) }
+        runOnIdle { assertEquals(1500, prefs.danmakuDelayMs) }
+        onNodeWithText("重置").performClick()
+        runOnIdle { assertEquals(0, prefs.danmakuDelayMs) }
+        onNodeWithText("字幕与弹幕").performScrollTo().performClick()
+        onNodeWithText("字幕").assertIsDisplayed()
         onNodeWithText("播放").performScrollTo().performClick()
         onNodeWithText("播放画质").performClick()
         onNodeWithText("4K").performClick()
@@ -155,7 +193,7 @@ class SettingsWorkspaceTest {
                 }
             }
         }
-        val field = onNodeWithContentDescription("查找设置")
+        val field = onNode(hasSetTextAction() and hasAnyAncestor(hasContentDescription("查找设置")))
         field.performClick()
         field.performTextInput("弹幕关键词")
         onNode(hasText("弹幕关键词") and hasClickAction() and !hasSetTextAction()).assertIsDisplayed()
@@ -179,7 +217,7 @@ class SettingsWorkspaceTest {
         }
         onNodeWithText("HTTP 代理").performClick()
         onNode(hasSetTextAction()).performTextReplacement("server:99999")
-        onNodeWithText("保存").assertIsNotEnabled()
+        onNode(hasClickAction() and hasAnyDescendant(hasText("保存"))).assertIsNotEnabled()
         onNode(hasSetTextAction()).performTextReplacement("server:80")
         onNodeWithText("取消").performClick()
         runOnIdle { assertEquals("", saved) }

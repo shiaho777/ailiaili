@@ -132,7 +132,7 @@ class HistoryTest {
                 }
             }
         }
-        onNodeWithContentDescription("搜索观看记录").performTextInput("找到了")
+        onNode(hasSetTextAction() and hasAnyAncestor(hasContentDescription("搜索观看记录"))).performTextInput("找到了")
         mainClock.advanceTimeBy(2500)
         waitForIdle()
         onNodeWithText("继续向前查找").assertExists()
@@ -189,7 +189,7 @@ class HistoryTest {
         onNodeWithText(note.text).performClick()
         runOnIdle { assertEquals(mark, timestamp) }
         onNodeWithText("全部记录").performClick()
-        onNodeWithContentDescription("搜索观看记录").performTextInput("桥下")
+        onNode(hasSetTextAction() and hasAnyAncestor(hasContentDescription("搜索观看记录"))).performTextInput("桥下")
         onNodeWithContentDescription("更多操作 · ${first.title}").performClick()
         onNodeWithText("查看前后记录").performClick()
         onNodeWithText(second.title).performClick()

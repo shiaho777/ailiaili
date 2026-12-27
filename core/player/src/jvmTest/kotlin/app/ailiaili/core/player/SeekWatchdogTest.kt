@@ -3,6 +3,7 @@ package app.ailiaili.core.player
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class SeekWatchdogTest {
@@ -67,6 +68,8 @@ class SeekWatchdogTest {
         assertFalse(landing.missingFrame(70))
         assertFalse(landing.confirms(15_000, 15_000, 71, playing = true))
         assertTrue(landing.missingFrame(71))
+        assertNull(landing.renderedTime(71))
+        assertEquals(15_000L, landing.renderedTime(72))
         assertFalse(landing.confirms(15_200, 15_000, 71, playing = true))
         assertTrue(landing.confirms(15_400, 15_000, 72, playing = true))
         assertFalse(landing.missingFrame(72))

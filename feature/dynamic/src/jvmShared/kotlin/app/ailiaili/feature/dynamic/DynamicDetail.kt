@@ -1,5 +1,7 @@
 package app.ailiaili.feature.dynamic
 
+import androidx.compose.foundation.layout.Box
+import app.ailiaili.core.designsystem.StageLazyColumn
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -11,7 +13,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
@@ -123,7 +124,7 @@ fun DynamicDetailRoute(
                 error = vm.error,
                 empty = vm.entry == null,
                 emptyText = "动态不存在",
-                onRetry = vm::reload,
+                onRetry = vm::reload, onRefresh = vm::reload,
             ) {
                 val entry = vm.entry ?: return@LoadBox
                 DynamicDetailContent(vm, entry, onAuthor, onVideo, deletion, onNavigate) { urls, index, name ->
@@ -192,17 +193,19 @@ internal fun DynamicDetailContent(
             horizontalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             if (wide) {
-                LazyColumn(
-                    state = article,
-                    modifier = Modifier.weight(1.08f).testTag("dynamic-article").smoothWheelScroll(article, wheel),
-                    contentPadding = PaddingValues(bottom = 12.dp),
-                ) {
-                    item(key = "post") { body() }
+                Box(Modifier.weight(1.08f)) {
+                    StageLazyColumn(
+                        state = article,
+                        modifier = Modifier.fillMaxSize().testTag("dynamic-article").smoothWheelScroll(article, wheel),
+                        contentPadding = PaddingValues(bottom = 12.dp),
+                    ) {
+                        item(key = "post") { body() }
+                    }
                 }
             }
             Column(Modifier.weight(1f).fillMaxHeight()) {
                 AliTabContent(vm.commentMode, Modifier.weight(1f)) {
-                    LazyColumn(
+                    StageLazyColumn(
                         state = list,
                         modifier = Modifier.fillMaxSize().testTag("dynamic-comments")
                             .layoutBounds(viewport).smoothWheelScroll(list, wheel),

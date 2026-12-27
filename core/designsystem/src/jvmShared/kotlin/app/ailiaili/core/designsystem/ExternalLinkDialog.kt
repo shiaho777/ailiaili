@@ -17,6 +17,8 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import app.ailiaili.core.data.openUrl
+import app.ailiaili.core.designsystem.BiliTextButton
+import app.ailiaili.core.designsystem.BiliTonalButton
 import java.net.URI
 
 internal fun externalDestination(url: String): String? {
@@ -30,7 +32,7 @@ internal fun externalDestination(url: String): String? {
 @Composable
 fun rememberExternalLinkOpener(label: String, source: Any? = null): (String) -> Unit {
     var pending by remember(source) { mutableStateOf<String?>(null) }
-    pending?.let { url -> ExternalLinkDialog(label, url, { pending = null }) }
+    StageOverlay(pending) { url -> ExternalLinkDialog(label, url, { pending = null }) }
     return { pending = it }
 }
 
@@ -49,8 +51,8 @@ fun ExternalLinkDialog(
     var copied by remember(url) { mutableStateOf(false) }
     var failure by remember(url) { mutableStateOf<String?>(null) }
     AliStageDialog(
+        spacious = true,
         material = AliMaterial.Panel,
-        keepActionsVisible = true,
         onDismissRequest = onDismiss,
         title = {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -77,7 +79,7 @@ fun ExternalLinkDialog(
         confirmButton = {
             FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
                 itemVerticalAlignment = Alignment.CenterVertically) {
-                TextButton({
+                BiliTextButton({
                     runCatching { onCopy?.invoke(url) ?: clipboard.setText(AnnotatedString(url)) }
                         .onSuccess { copied = true; failure = null }
                         .onFailure { failure = "复制失败，请选中上方地址复制。" }
@@ -87,8 +89,8 @@ fun ExternalLinkDialog(
                     Text(if (copied) "已复制" else "复制链接")
                 }
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    TextButton(onDismiss) { Text("取消") }
-                    FilledTonalButton({
+                    BiliTextButton(onDismiss) { Text("取消") }
+                    BiliTonalButton({
                         if (host != null) runCatching { onOpen(url) }
                             .onSuccess { onDismiss(); onOpened() }
                             .onFailure { failure = "无法打开链接，请检查默认浏览器或复制链接。" }

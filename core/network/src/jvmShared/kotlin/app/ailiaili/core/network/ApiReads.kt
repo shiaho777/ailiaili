@@ -4,16 +4,19 @@ import app.ailiaili.core.model.Session
 import app.ailiaili.core.model.epochMs
 import java.io.IOException
 import java.util.concurrent.atomic.AtomicReference
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withTimeoutOrNull
 
 internal class ApiReads(
     private val session: () -> Session,
     private val clock: () -> Long = ::epochMs,
-    private val fetch: suspend (String, Map<String, String>) -> HttpResponse = { url, headers ->
-        SharedHttp.api.read(url, headers)
-    },
+    private val fetch: (suspend (String, Map<String, String>) -> HttpResponse)? = null,
 ) {
     private data class CacheKey(
         val account: String?,
@@ -28,6 +31,7 @@ internal class ApiReads(
         val url: String,
         val referer: String,
         val transportRetry: Boolean,
+        val raceSlowResponse: Boolean,
         val group: Any?,
     )
 
@@ -56,6 +60,7 @@ internal class ApiReads(
         requestSession: Session = session(),
         fresh: Boolean = false,
         requestGroup: Any? = null,
+        raceSlowResponse: Boolean = false,
     ): Resp {
         val cacheKey = if (cacheTtlMs > 0) {
             CacheKey(requestSession.accountKey, url, params.toMap(), referer, sign)
@@ -74,9 +79,14 @@ internal class ApiReads(
                 val value = if (sign) wbiEnc(it.value) else urlEncode(it.value)
                 "${it.key}=$value"
             }
-            val flight = FlightKey(requestSession, full, referer, transportRetry, group)
+            val flight = FlightKey(requestSession, full, referer, transportRetry, raceSlowResponse, group)
             val raw = requests.run(flight) {
-                text(full, referer, transportRetry, requestSession.cookieHeader())
+                val cookie = requestSession.cookieHeader()
+                if (!raceSlowResponse) text(full, referer, transportRetry, cookie)
+                else readOpening(full, referer, cookie) ?: if (transportRetry) {
+                    delay(retryBackoffMs(1, kotlin.random.Random.nextDouble(-0.2, 0.2)))
+                    textOnce(full, referer, cookie, ReadPriority.Recovery)
+                } else null
             } ?: return Resp(-1, "网络请求失败", null)
             val response = parseResp(raw, bodyKey)
             if (retrySignature && response.code == -403) {
@@ -88,6 +98,21 @@ internal class ApiReads(
                 cache.put(cacheKey, raw, cacheTtlMs, generation)
             }
             return response
+        }
+    }
+
+    private suspend fun readOpening(url: String, referer: String, cookie: String): String? = coroutineScope<String?> {
+        val first = async(start = CoroutineStart.LAZY) { textOnce(url, referer, cookie, ReadPriority.Playback) }
+        withTimeoutOrNull(260) { first.await() }?.let { return@coroutineScope it }
+        val retry = async { textOnce(url, referer, cookie, ReadPriority.Recovery) }
+        try {
+            select<String?> {
+                first.onAwait { it ?: retry.await() }
+                retry.onAwait { it ?: first.await() }
+            }
+        } finally {
+            first.cancel()
+            retry.cancel()
         }
     }
 
@@ -131,9 +156,15 @@ internal class ApiReads(
         return null
     }
 
-    private suspend fun textOnce(url: String, referer: String, cookie: String): String? {
+    private suspend fun textOnce(
+        url: String,
+        referer: String,
+        cookie: String,
+        priority: ReadPriority = ReadPriority.Normal,
+    ): String? {
         val response = try {
-            fetch(url, defaultHeaders(referer, cookie))
+            val headers = defaultHeaders(referer, cookie)
+            fetch?.invoke(url, headers) ?: SharedHttp.api.read(url, headers, priority = priority)
         } catch (_: IOException) {
             return null
         }

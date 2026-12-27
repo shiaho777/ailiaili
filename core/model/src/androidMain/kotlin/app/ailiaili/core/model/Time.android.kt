@@ -14,3 +14,4 @@ actual fun currentHourOfDay(): Int = Calendar.getInstance().get(Calendar.HOUR_OF
 actual fun epochMs(): Long = System.currentTimeMillis()
 
 actual val ioDispatcher: kotlinx.coroutines.CoroutineDispatcher = kotlinx.coroutines.Dispatchers.IO
+actual val playbackDispatcher: kotlinx.coroutines.CoroutineDispatcher = ioDispatcher

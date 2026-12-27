@@ -49,14 +49,16 @@ fun WatchLaterRoute(
     key(owner) {
         val scope = rememberCoroutineScope()
         var adding by remember { mutableStateOf(false) }
-        if (adding) WatchLaterAdd(vm.items, { planLink(it, AppGraph.repo) },
-            add = { item ->
-                if (!active()) Result.failure(IllegalStateException("账号已切换"))
-                else AppGraph.repo.addWatchLater(item.aid)
-            },
-            close = { adding = false },
-            added = { adding = false; vm.reload(); QuickActions.showToast("已加入稍后再看") },
-        )
+        StageOverlayWhen(adding) {
+            WatchLaterAdd(vm.items, { planLink(it, AppGraph.repo) },
+                add = { item ->
+                    if (!active()) Result.failure(IllegalStateException("账号已切换"))
+                    else AppGraph.repo.addWatchLater(item.aid)
+                },
+                close = { adding = false },
+                added = { adding = false; vm.reload(); QuickActions.showToast("已加入稍后再看") },
+            )
+        }
         LaterPage(
             vm, videos, pins, settings.playbackSpeed.coerceIn(.25f, 4f), settings.autoPlayNext, visible,
             onBack, onVideo, onAuthor, onPlayAll, manage, add = { adding = true },
@@ -183,8 +185,8 @@ internal fun LaterPage(
             restoreScroll = null
         } else commit()
     }
-    BackHandler(visible && (editing || filtered || query.isNotEmpty() || planning), ::back)
-    confirm?.let { request ->
+    BackHandler(visible && (editing || filtered || query.isNotEmpty() || planning), { back() })
+    StageOverlay(confirm) { request ->
         LaterRemovalDialog(request, { confirm = null }) {
             confirm = null
             finish()
@@ -213,9 +215,9 @@ internal fun LaterPage(
             return@BoxWithConstraints
         }
         Column(Modifier.fillMaxSize()) {
-            AliStagePageHeader("稍后再看", onBack = ::back, globalSearch = false) {
+            AliStagePageHeader("稍后再看", onBack = { back() }, globalSearch = false) {
                 if (editing) {
-                    TextButton({ finish() }) { Text("完成") }
+                    BiliTextButton({ finish() }) { Text("完成") }
                 } else {
                     if (hasVideos && !wide) BiliHeaderAction(Icons.Filled.Schedule, "这次看", { planning = true }, showLabel = true)
                     if (hasVideos && !narrow) BiliHeaderAction(Icons.Filled.Checklist, "多选", { editing = true }, showLabel = labeled, tonal = false)
@@ -228,9 +230,9 @@ internal fun LaterPage(
                             var menu by remember { mutableStateOf(false) }
                             AliStageIconButton(Icons.Filled.MoreVert, "更多列表操作", { menu = true })
                             AliStageMenu(menu, { menu = false }) {
-                                if (narrow) DropdownMenuItem(text = { Text("多选") }, onClick = { menu = false; editing = true })
-                                DropdownMenuItem(text = { Text("添加视频") }, enabled = ready, onClick = { menu = false; add() })
-                                DropdownMenuItem(text = { Text("刷新") }, enabled = ready, onClick = { menu = false; vm.reload() })
+                                if (narrow) BiliMenuItem(text = "多选", onClick = { menu = false; editing = true })
+                                BiliMenuItem(text = "添加视频", enabled = ready, onClick = { menu = false; add() })
+                                BiliMenuItem(text = "刷新", enabled = ready, onClick = { menu = false; vm.reload() })
                             }
                         }
                     }
@@ -238,6 +240,7 @@ internal fun LaterPage(
             }
             AliStageBody(Modifier.weight(1f), maxWidth = 1320.dp) {
                 LoadBox(vm.loading || busy, vm.error, remaining.isEmpty(), "稍后再看是空的", vm::reload,
+                    onRefresh = vm::reload, refreshEnabled = !editing && !busy && staged == null, refreshing = vm.loading && remaining.isNotEmpty(),
                     emptyMessage = "点右上角添加视频，或从视频菜单加入稍后再看。") {
                     if (!hasVideos) {
                         FilteredEmptyState(manage)
@@ -270,16 +273,16 @@ internal fun LaterPage(
                             AliTabContent(stage, Modifier.weight(1f)) {
                                 if (shown.isEmpty()) {
                                     BiliEmptyState("没有匹配的视频", Modifier.fillMaxSize(),
-                                        action = { TextButton(::reset) { Text("重置筛选") } })
+                                        action = { BiliTextButton(::reset) { Text("重置筛选") } })
                                 } else {
-                                    LazyColumn(Modifier.fillMaxSize().smoothWheelScroll(list, LocalWheelSpeed.current)
+                                    StageLazyColumn(Modifier.fillMaxSize().smoothWheelScroll(list, LocalWheelSpeed.current)
                                         .testTag("later-list"), state = list, contentPadding = PaddingValues(bottom = 10.dp)) {
                                         itemsIndexed(shown, key = { _, item -> item.stableKey }) { index, item ->
                                             val pinned = item.stableKey in pins
                                             LaterRow(item, pinned, item.stableKey in mix.fixed, if (editing) item.stableKey in picked else null,
                                                 { toggle(item) }, { open(item) }, { author(item) }, { play(shown.drop(index)) },
                                                 { pin(listOf(item), !pinned) }, { offline(listOf(item)) }, { stageRemoval(item) },
-                                                { mix = mix.toggle(item.stableKey) }, Modifier.animateItem())
+                                                { mix = mix.toggle(item.stableKey) }, Modifier)
                                         }
                                     }
                                 }
@@ -292,6 +295,6 @@ internal fun LaterPage(
                 }
             }
         }
-        SnackbarHost(feedback, Modifier.align(Alignment.BottomCenter))
+        BiliSnackbarHost(feedback, Modifier.align(Alignment.BottomCenter))
     }
 }

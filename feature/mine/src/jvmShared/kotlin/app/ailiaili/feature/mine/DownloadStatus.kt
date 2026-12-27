@@ -34,7 +34,7 @@ internal fun DownloadStatus(open: () -> Unit) {
                 Text(task.request.title, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodyMedium)
                 if (task.total > 0) {
                     val ratio = (task.done.toFloat() / task.total).coerceIn(0f, 1f)
-                    LinearProgressIndicator({ ratio }, Modifier.fillMaxWidth().padding(top = 8.dp), drawStopIndicator = {})
+                    BiliTaskProgress(Modifier.fillMaxWidth().padding(top = 8.dp), ratio, active = task.phase.canPause)
                 }
             }
             val key = task.request.key

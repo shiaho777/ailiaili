@@ -55,7 +55,7 @@ fun HistoryRoute(
                 }
             }
             AliStageBody(Modifier.weight(1f), maxWidth = 1240.dp) {
-                AliTabContent(section, Modifier.fillMaxSize()) { tab ->
+                StageSwap(section, Modifier.fillMaxSize()) { tab ->
                     holder.SaveableStateProvider(tab) {
                         if (tab == 2 || !session.loggedIn) {
                             Column(Modifier.fillMaxSize()) {
@@ -92,12 +92,12 @@ private fun GuestHistory(recent: List<ResumePlayback>, login: () -> Unit, play: 
         return
     }
     val state = rememberLazyListState()
-    LazyColumn(Modifier.fillMaxSize().smoothWheelScroll(state, LocalWheelSpeed.current), state = state,
+    StageLazyColumn(Modifier.fillMaxSize().smoothWheelScroll(state, LocalWheelSpeed.current), state = state,
         contentPadding = PaddingValues(bottom = shellBottomClearance() + 12.dp)) {
         item {
             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("本机续看", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-                TextButton(login) { Text("登录同步历史") }
+                BiliTextButton(login) { Text("登录同步历史") }
             }
         }
         items(recent, key = { it.mediaKey }) { mark ->
@@ -195,25 +195,28 @@ internal fun HistoryBrowser(
     val calendarBody: @Composable () -> Unit = {
         HistoryCalendar(results.days, today, day, oldest, vm.hasMore, ::chooseDay)
     }
-    if (calendar) {
-        AliStageDialog(onDismissRequest = { calendar = false }, title = { Text("观看日期") },
-            text = { LazyColumn { item { calendarBody() } } },
-            confirmButton = { TextButton({ calendar = false }) { Text("关闭") } })
-    }
-    deletion?.let { targets ->
+    AliStageDialog(
+        visible = calendar,
+        spacious = true,
+        onDismissRequest = { calendar = false },
+        title = { Text("观看日期") },
+        text = { StageLazyColumn { item { calendarBody() } } },
+        confirmButton = { BiliTextButton({ calendar = false }) { Text("关闭") } },
+    )
+    StageOverlay(deletion) { targets ->
         HistoryDeleteDialog(targets, { deletion = null }) {
             deletion = null
             finish()
             if (targets.isEmpty()) clear() else vm.delete(targets)
         }
     }
-    around?.let { entry ->
+    StageOverlay(around) { entry ->
         HistoryNeighbors(entry, entries, vm, { around = null }) {
             around = null
             open(it.video, it.startMs)
         }
     }
-    bookmarks?.let { entry ->
+    StageOverlay(bookmarks) { entry ->
         HistoryNotes(entry, { bookmarks = null }) { bookmarks = null; moment(it) }
     }
     val bottom = shellBottomClearance()
@@ -236,10 +239,10 @@ internal fun HistoryBrowser(
             }
             Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (wide) AliStagePanel(Modifier.width(railWidth).fillMaxHeight(), PaddingValues(8.dp)) {
-                    LazyColumn(Modifier.fillMaxSize().smoothWheelScroll(rail, LocalWheelSpeed.current).testTag("history-sidebar"),
+                    StageLazyColumn(Modifier.fillMaxSize().smoothWheelScroll(rail, LocalWheelSpeed.current).testTag("history-sidebar"),
                         state = rail) {
                         item { Column(Modifier.padding(horizontal = 4.dp)) { calendarBody() } }
-                        item { HorizontalDivider(Modifier.padding(horizontal = 8.dp, vertical = 6.dp)) }
+                        item { BiliHorizontalDivider(Modifier.padding(horizontal = 8.dp, vertical = 6.dp)) }
                         item { HistoryFilterList(results.counts, filter, ::select) }
                         if (vm.hasMore && oldest != null) item {
                             Text("已加载至 $oldest", Modifier.padding(12.dp), style = MaterialTheme.typography.bodySmall,
@@ -254,16 +257,19 @@ internal fun HistoryBrowser(
                             { picked = if (selected.size == shown.size) emptySet() else shown.mapTo(hashSetOf()) { it.key } },
                             { deletion = selected.map { it.video } }, { deletion = emptyList() })
                     } else if (!wide || day.isNotEmpty()) {
-                        LazyRow(Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+                        StageLazyRow(Modifier.fillMaxWidth().padding(horizontal = 4.dp),
                             horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                             if (day.isNotEmpty()) item { LibraryChip(Icons.Filled.Close, historyLabel(day, today), { chooseDay("") }, selected = true) }
                             if (!wide) items(results.counts.keys.toList()) { option ->
-                                BiliFilterChip(filter == option, { select(option) }, { Text(option.label) })
+                                BiliFilterChip(filter == option, { select(option) }, option.label)
                             }
                         }
                     }
-                    HistoryTimeline(vm, shown, list, more, today, wide, spacious, restricted, editing, picked, ::next, ::reset, manage,
-                        ::toggle, open, author, { around = it }, { bookmarks = it }, { deletion = listOf(it.video) })
+                    BiliRefreshBox(vm.loading && !list.canScrollBackward && vm.items.isNotEmpty(), vm::reload,
+                        Modifier.weight(1f), enabled = !editing && !vm.mutating && !vm.loading) {
+                        HistoryTimeline(vm, shown, list, more, today, wide, spacious, restricted, editing, picked, ::next, ::reset, manage,
+                            ::toggle, open, author, { around = it }, { bookmarks = it }, { deletion = listOf(it.video) })
+                    }
                 }
             }
         }

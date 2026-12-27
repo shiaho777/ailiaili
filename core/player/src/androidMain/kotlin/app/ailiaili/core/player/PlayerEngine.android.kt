@@ -206,7 +206,9 @@ actual class PlayerEngine actual constructor(private val preview: Boolean) {
         listeners.remove(listener)
     }
 
+    actual suspend fun prefetch(info: PlayInfo, refresh: OpeningRefresh?) = Unit
     actual fun prepare() = Unit
+    actual fun prepareVod() = prepare()
 
     actual fun configureCompatibility(hardwareDecoding: Boolean, highQualityAudio: Boolean) = Unit
 
@@ -214,7 +216,7 @@ actual class PlayerEngine actual constructor(private val preview: Boolean) {
         player.pause()
     }
 
-    actual suspend fun play(info: PlayInfo, positionMs: Long, audioOnly: Boolean) {
+    actual suspend fun play(info: PlayInfo, positionMs: Long, audioOnly: Boolean, refresh: OpeningRefresh?) {
         backups = info.backupUrls
         val audio = info.audioUrl
         audioUrl = audio

@@ -128,7 +128,7 @@ class MessageCenterTest {
         }
         waitUntil(timeoutMillis = 5000) { vm.inbox.items.isNotEmpty() }
         onNodeWithText("互动通知").assertExists()
-        onNodeWithContentDescription("查找私信对象").performTextInput("3")
+        onNode(hasSetTextAction() and hasAnyAncestor(hasContentDescription("查找私信对象"))).performTextInput("3")
         onNodeWithText("查找用户").performClick()
         onNodeWithText("UID 3").assertExists()
         assertTrue(repo.acknowledged.isEmpty())

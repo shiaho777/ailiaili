@@ -5,7 +5,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
@@ -200,7 +199,7 @@ internal fun DynamicGallery(pics: List<String>, author: String) {
             }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 AliStageIconButton(Icons.Filled.ChevronLeft, "上一张图片", { select(index - 1) }, enabled = index > 0)
-                LazyRow(state = strip, modifier = Modifier.weight(1f),
+                StageLazyRow(state = strip, modifier = Modifier.weight(1f),
                     horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally)) {
                     itemsIndexed(pics) { i, url ->
                         val interaction = remember { MutableInteractionSource() }

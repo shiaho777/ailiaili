@@ -47,3 +47,5 @@ internal actual fun unsupportedStreams(streams: List<StreamProbe>): Set<StreamPr
 }
 
 internal actual val usesLibVlc: Boolean = false
+
+internal actual suspend fun warmMediaConnection(url: String) = Unit

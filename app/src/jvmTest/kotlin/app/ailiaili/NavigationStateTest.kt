@@ -1,11 +1,23 @@
 package app.ailiaili
 
 import androidx.lifecycle.SavedStateHandle
+import app.ailiaili.core.designsystem.StageMotion
 import app.ailiaili.core.model.QueueItem
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
 class NavigationStateTest {
+    @Test
+    fun pageKeysStayDistinctAndStableAcrossPlaybackAndBack() {
+        val search = Dest.Search("A\n1")
+        val routes = listOf(Dest.Home, search, Dest.Play("BV1"), Dest.Space(7), search)
+        val pages = shellPages(routes)
+        assertEquals(listOf(Dest.Home, search, Dest.Space(7), search), pages.map { it.dest })
+        assertEquals(pages.size, pages.map { it.key }.distinct().size)
+        assertEquals(pages.dropLast(1), shellPages(routes.dropLast(1)))
+        assertEquals(listOf(StageMotion.Channel, StageMotion.Vertical, StageMotion.Zoom, StageMotion.Vertical), pages.map { it.motion })
+    }
+
     @Test
     fun separatorsInLabelsCannotCreateExtraPagesOrQueueItems() {
         val title = "A\rB\nC\tD|~%0A\\n"

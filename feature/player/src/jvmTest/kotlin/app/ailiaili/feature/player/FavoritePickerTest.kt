@@ -28,11 +28,11 @@ class FavoritePickerTest {
         }
         onNodeWithText("文件夹30").assertIsDisplayed().performClick()
         onNodeWithText("已选 2 个").assertIsDisplayed()
-        onNodeWithContentDescription("查找收藏夹").performTextInput("22")
+        onNode(hasSetTextAction() and hasAnyAncestor(hasContentDescription("查找收藏夹"))).performTextInput("22")
         onNodeWithText("文件夹22").performClick()
         onNodeWithText("已选 3 个").assertIsDisplayed()
         assertEquals(listOf(1L, 22L, 30L), folders.filter { it.favored }.map { it.id })
-        onNodeWithContentDescription("查找收藏夹").performTextClearance()
+        onNode(hasSetTextAction() and hasAnyAncestor(hasContentDescription("查找收藏夹"))).performTextClearance()
         onNodeWithText("文件夹30").assertIsOn()
     }
 }

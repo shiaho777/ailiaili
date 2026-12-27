@@ -1,14 +1,15 @@
 package app.ailiaili.feature.settings
 
-import androidx.compose.foundation.background
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import app.ailiaili.core.data.*
@@ -16,9 +17,9 @@ import app.ailiaili.core.designsystem.*
 import app.ailiaili.core.model.AppSettings
 import app.ailiaili.core.model.ioDispatcher
 import app.ailiaili.core.model.qnLabel
+import kotlin.math.roundToLong
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlin.math.roundToLong
 
 private data class Usage(val count: Int, val video: Long, val covers: Long, val memory: Long)
 
@@ -89,36 +90,43 @@ internal fun SettingsPane.StorageSettings(openCache: () -> Unit, notifyChanged: 
         else {
             val total = data.video + data.covers
             Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("磁盘占用  ${storageSize(total)}", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
-                Box(Modifier.fillMaxWidth().height(9.dp).clip(CircleShape)
-                    .background(if (total == 0L) colors.surfaceContainer else colors.primary.copy(alpha = .32f))) {
-                    if (total > 0) Box(Modifier.fillMaxWidth(data.video.toFloat() / total).fillMaxHeight().background(colors.primary))
-                }
+                StageValue("磁盘占用  ${storageSize(total)}", MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.Bold))
+                val share by animateFloatAsState(
+                    if (total == 0L) 0f else data.video.toFloat() / total,
+                    animationSpec = if (reduceAppearanceMotion()) snap() else aliSpring(),
+                    label = "video-cache-share",
+                )
+                BiliMeter(
+                    share,
+                    Modifier.fillMaxWidth().height(9.dp).semantics { contentDescription = "已下载视频占磁盘缓存的比例" },
+                    trackColor = if (total == 0L) colors.surfaceContainer else colors.primary.copy(alpha = .32f),
+                )
             }
             BiliSettingsRow("已下载的视频", supporting = "${data.count} 个视频 · ${storageSize(data.video)}",
                 icon = Icons.Filled.Download, onClick = openCache)
-            SettingsDivider()
             BiliSettingsRow("封面缓存", supporting = "磁盘 ${storageSize(data.covers)} · 内存 ${storageSize(data.memory)}", icon = Icons.Filled.Photo) {
-                TextButton(onClick = { confirm = true }, enabled = !clearing && (data.covers > 0L || data.memory > 0L)) {
+                BiliTextButton(onClick = { confirm = true }, enabled = !clearing && (data.covers > 0L || data.memory > 0L)) {
                     Text(if (clearing) "清除中…" else "清除")
                 }
             }
         }
     }
-    if (confirm) ConfirmSetting("清除封面缓存？", "仅清除本地图片，已下载的视频、字幕和弹幕都会保留。", "清除", { confirm = false }) {
-        scope.launch {
-            clearing = true
-            try {
-                val ok = withContext(ioDispatcher) {
-                    runCatching {
-                        loader.memoryCache?.clear()
-                        loader.diskCache?.clear()
-                        imageCacheDirs().drop(1).forEach { if (it.exists()) it.deleteRecursively() }
-                    }.isSuccess
-                }
-                QuickActions.showToast(if (ok) "已清除封面缓存" else "清除失败，请重试")
-                refresh++
-            } finally { clearing = false }
+    StageOverlayWhen(confirm) {
+        ConfirmSetting("清除封面缓存？", "仅清除本地图片，已下载的视频、字幕和弹幕都会保留。", "清除", { confirm = false }) {
+            scope.launch {
+                clearing = true
+                try {
+                    val ok = withContext(ioDispatcher) {
+                        runCatching {
+                            loader.memoryCache?.clear()
+                            loader.diskCache?.clear()
+                            imageCacheDirs().drop(1).forEach { if (it.exists()) it.deleteRecursively() }
+                        }.isSuccess
+                    }
+                    QuickActions.showToast(if (ok) "已清除封面缓存" else "清除失败，请重试")
+                    refresh++
+                } finally { clearing = false }
+            }
         }
     }
     SettingsCard("下载偏好", Icons.Filled.FileDownload) {
@@ -126,14 +134,13 @@ internal fun SettingsPane.StorageSettings(openCache: () -> Unit, notifyChanged: 
             { if (it == 0) "跟随播放" else qnLabel(it) }, anchor(SettingTarget.Download), "添加任务时可以改选") { qn ->
             update { it.copy(downloadQuality = qn) }
         }
-        SettingsDivider()
         BiliSettingsRow("下载保存位置", anchor(SettingTarget.Location), supporting = when {
             prefs.downloadDir.startsWith("content://") -> "完成后复制到所选目录，应用内保留缓存"
             prefs.downloadDir.isNotBlank() -> prefs.downloadDir
             desktop -> "应用缓存"
             else -> "应用缓存，可另选目录导出副本"
         }, onClick = { scope.launch { chooseDirectory()?.let(::setLocation) } }) {
-            if (prefs.downloadDir.isNotBlank()) TextButton(onClick = { setLocation("") }) { Text("重置") }
+            if (prefs.downloadDir.isNotBlank()) BiliTextButton(onClick = { setLocation("") }) { Text("重置") }
             Icon(Icons.Filled.FolderOpen, null, tint = MaterialTheme.colorScheme.primary)
         }
         if (!desktop) {
@@ -148,7 +155,6 @@ internal fun SettingsPane.StorageSettings(openCache: () -> Unit, notifyChanged: 
             BiliSwitchRow("仅在非计费网络下载", prefs.unmeteredDownloads, { on -> update { it.copy(unmeteredDownloads = on) } },
                 anchor(SettingTarget.Metered), "切到计费网络时暂停，恢复后继续")
         }
-        SettingsDivider()
         BiliSwitchRow("同时缓存字幕", prefs.downloadSubtitles, { on -> update { it.copy(downloadSubtitles = on) } },
             anchor(SettingTarget.Extras))
         BiliSwitchRow("同时缓存弹幕", prefs.downloadDanmaku, { on -> update { it.copy(downloadDanmaku = on) } })
@@ -174,7 +180,7 @@ internal fun SettingsPane.StorageSettings(openCache: () -> Unit, notifyChanged: 
         if (!desktop) BiliSettingsRow("恢复本机备份", supporting = "使用上次在本机导出的设置",
             icon = Icons.Filled.Restore, onClick = { preview(true) })
     }
-    pending?.let { (json, backup) ->
+    StageOverlay(pending) { (json, backup) ->
         val summary = listOf(SettingTarget.Start, SettingTarget.Quality, SettingTarget.Download, SettingTarget.Proxy)
             .joinToString("\n") { "${it.label}    ${it.summary(backup)}" }
         ConfirmSetting("使用备份覆盖设置？", "$summary\n\n将替换全部偏好设置，保留登录状态和已下载的视频。",

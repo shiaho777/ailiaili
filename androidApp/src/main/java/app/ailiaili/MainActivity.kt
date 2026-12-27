@@ -134,7 +134,7 @@ class MainActivity : ComponentActivity(), NotificationPermissionHost, PipHost {
         setContent {
             InstallBiliImages()
             val settings by AppGraph.repo.settings.collectAsState()
-            BiliTheme(settings.theme, settings.accentHex, settings.accentFollowSystem, settings.fontPath, settings.backgroundTint) {
+            BiliTheme(settings) {
                 AppRoot(openDownloads = showDownloads, onDownloadsOpened = { showDownloads = false })
             }
         }

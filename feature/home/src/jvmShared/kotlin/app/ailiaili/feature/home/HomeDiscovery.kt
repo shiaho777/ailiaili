@@ -1,8 +1,9 @@
 package app.ailiaili.feature.home
 
-import androidx.compose.foundation.horizontalScroll
+import androidx.compose.ui.graphics.Color
+import app.ailiaili.core.designsystem.BrowseRow
+import app.ailiaili.core.designsystem.BrowseBadge
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ManageSearch
 import androidx.compose.material.icons.automirrored.outlined.PlaylistPlay
@@ -15,15 +16,10 @@ import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.MoreHoriz
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Slideshow
-import androidx.compose.material3.Badge
-import androidx.compose.material3.BadgedBox
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -36,10 +32,8 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import app.ailiaili.core.data.searchShortcutHint
-import app.ailiaili.core.designsystem.AliLinkedTabs
 import app.ailiaili.core.designsystem.AliMaterial
 import app.ailiaili.core.designsystem.AliSearchCapsule
 import app.ailiaili.core.designsystem.AliStageHeader
@@ -48,6 +42,8 @@ import app.ailiaili.core.designsystem.AliStageMenu
 import app.ailiaili.core.designsystem.AliStageTabs
 import app.ailiaili.core.designsystem.AliTabDrag
 import app.ailiaili.core.designsystem.BiliHeaderAction
+import app.ailiaili.core.designsystem.BiliMenuItem
+import app.ailiaili.core.designsystem.BiliVerticalDivider
 import app.ailiaili.core.designsystem.ContentFilter
 import app.ailiaili.core.designsystem.LocalWindowForm
 import app.ailiaili.core.designsystem.WidthClass
@@ -94,8 +90,8 @@ internal fun HomeDiscovery(
                 if (finding) {
                     key(feed) { HomeFindInput(vm, onFindChange, Modifier.weight(1f)) }
                 } else {
-                    Row(Modifier.weight(1f).aliMaterial(AliMaterial.Inset, MaterialTheme.shapes.large),
-                        verticalAlignment = Alignment.CenterVertically) {
+                    BrowseRow(Modifier.weight(1f), shape = MaterialTheme.shapes.extraLarge,
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh) {
                         AliSearchCapsule(onSearch, Modifier.weight(1f),
                             hint = if (labeled) searchShortcutHint else null,
                             placeholder = if (tight) "搜索" else "搜索视频、UP 主或链接")
@@ -103,14 +99,14 @@ internal fun HomeDiscovery(
                         FindAction(feed, labeled)
                     }
                 }
-                if (!finding || wide) Row(
-                    Modifier.then(if (wide) Modifier.aliMaterial(AliMaterial.Panel, MaterialTheme.shapes.large) else Modifier),
-                    verticalAlignment = Alignment.CenterVertically,
+                if (!finding || wide) BrowseRow(
+                    shape = MaterialTheme.shapes.extraLarge,
+                    color = if (wide) MaterialTheme.colorScheme.surfaceContainer else Color.Transparent,
                 ) {
                     BiliHeaderAction(Icons.Outlined.Slideshow, "片流", onFeed, showLabel = labeled, tonal = false)
                     if (showQueue) {
                         if (wide) ToolDivider()
-                        BadgedBox(badge = { if (!labeled && count > 0) Badge { Text(count.toString()) } }) {
+                        BrowseBadge(count.takeIf { !labeled && it > 0 }?.toString()) {
                             BiliHeaderAction(Icons.AutoMirrored.Outlined.PlaylistPlay, queueLabel, ::openQueue,
                                 showLabel = labeled, tonal = count > 0)
                         }
@@ -172,16 +168,14 @@ internal fun HomeDiscovery(
 
 @Composable
 private fun ToolDivider() {
-    VerticalDivider(Modifier.height(18.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .6f))
+    BiliVerticalDivider(Modifier.height(18.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .6f))
 }
 
 @Composable
 private fun FindAction(feed: HomeFeed, labeled: Boolean) {
     val filtering = ContentFilter.active
     val label = "在本页查找"
-    BadgedBox(badge = {
-        if (filtering && !feed.searching) Badge(containerColor = MaterialTheme.colorScheme.primary)
-    }) {
+    BrowseBadge(if (filtering && !feed.searching) "" else null) {
         val action = { if (feed.searching) feed.closeFind() else feed.searching = true }
         val modifier = Modifier.semantics {
             if (labeled) contentDescription = label
@@ -198,41 +192,21 @@ internal fun discoveryInset() = if (LocalWindowForm.current.useRail) 22.dp else 
 
 @Composable
 internal fun HomeChannelTabs(vm: HomeViewModel, modifier: Modifier, underline: Boolean = false, onReselect: () -> Unit = {}) {
-    val scroll = rememberScrollState()
     val selected = vm.tab.ordinal
-    BoxWithConstraints(modifier) {
-        val strip = Modifier.horizontalScroll(scroll).widthIn(min = maxWidth).width(IntrinsicSize.Max)
-        val select = { index: Int -> if (index == selected) onReselect() else vm.select(HomeTab.entries[index]) }
-        if (underline) {
-            AliStageTabs(HomeTab.entries.map { it.label }, selected, select, Modifier.fillMaxWidth(), underline = true, drag = AliTabDrag.None)
-        } else {
-            val colors = MaterialTheme.colorScheme
-            AliLinkedTabs(HomeTab.entries.size, selected, select,
-                Modifier.aliMaterial(AliMaterial.Panel, MaterialTheme.shapes.large).then(strip),
-                drag = AliTabDrag.None, indicatorInset = 3.dp, indicatorCorner = 14.dp,
-                itemShape = MaterialTheme.shapes.medium,
-            ) { index, active ->
-                Text(HomeTab.entries[index].label, Modifier.padding(horizontal = 6.dp, vertical = 8.dp),
-                    color = if (active) colors.onPrimaryContainer else colors.onSurfaceVariant,
-                    style = MaterialTheme.typography.titleSmall, maxLines = 1,
-                    fontWeight = if (active) FontWeight.Bold else FontWeight.Medium)
-            }
-        }
-    }
-    LaunchedEffect(selected, scroll.maxValue, scroll.viewportSize) {
-        if (scroll.maxValue in 1 until Int.MAX_VALUE && scroll.viewportSize > 0) {
-            val width = (scroll.viewportSize + scroll.maxValue).toFloat() / HomeTab.entries.size
-            val start = (selected * width).toInt()
-            val end = ((selected + 1) * width).toInt()
-            scroll.scrollTo(scroll.value.coerceIn((end - scroll.viewportSize).coerceAtMost(start), start))
-        }
-    }
+    AliStageTabs(
+        labels = HomeTab.entries.map { it.label },
+        selected = selected,
+        onSelect = { if (it == selected) onReselect() else vm.select(HomeTab.entries[it]) },
+        modifier = if (underline) modifier else modifier.aliMaterial(AliMaterial.Panel, MaterialTheme.shapes.large),
+        underline = true,
+        drag = AliTabDrag.None,
+    )
 }
 
 @Composable
 internal fun HomeMenuEntry(label: String, icon: ImageVector, enabled: Boolean = true, onClick: () -> Unit) {
-    DropdownMenuItem(
-        text = { Text(label) },
+    BiliMenuItem(
+        text = label,
         leadingIcon = { Icon(icon, contentDescription = null) },
         enabled = enabled,
         onClick = onClick,

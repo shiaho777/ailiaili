@@ -1,14 +1,12 @@
 package app.ailiaili.feature.dynamic
 
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
@@ -85,8 +83,8 @@ internal fun FeedPane(
             val compact = maxWidth < 314.dp
             Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(if (compact) 2.dp else 6.dp)) {
-                BiliFilterChip(unread, { unread = !unread }, { Text(if (compact) "未读" else "未读 ${unreadKeys.size}") })
-                if (!page.archive) BiliFilterChip(original, { original = !original }, { Text(if (compact) "原创" else "只看原创") })
+                BiliFilterChip(unread, { unread = !unread }, if (compact) "未读" else "未读 ${unreadKeys.size}")
+                if (!page.archive) BiliFilterChip(original, { original = !original }, if (compact) "原创" else "只看原创")
                 Spacer(Modifier.weight(1f))
                 if (videos.isNotEmpty()) BiliHeaderAction(Icons.Filled.PlayArrow, "连播 ${videos.size} 条", {
                     rows.firstOrNull { it.video != null }?.let { vm.mark(setOf(it.readKey), true) }
@@ -114,7 +112,7 @@ internal fun FeedPane(
                 BiliPaginationFooter(page.loading, page.error, vm::loadMore)
             }
         }
-        PullToRefreshBox(
+        BiliRefreshBox(
             isRefreshing = page.loading && page.reset && page.initialized,
             onRefresh = vm::refresh,
             modifier = Modifier.weight(1f),
@@ -134,7 +132,7 @@ internal fun FeedPane(
                         source.isEmpty() && page.entries.isNotEmpty() -> "动态已被内容规则过滤"
                         else -> "暂无${if (tab == FeedTab.All) "动态" else tab.label}"
                     }
-                    LazyColumn(Modifier.fillMaxSize(), contentPadding = padding) {
+                    StageLazyColumn(Modifier.fillMaxSize(), contentPadding = padding) {
                         item {
                             BiliEmptyState(headline, message = when {
                                 noStars -> "在关注列表点亮星标，即可在这里集中浏览。"
@@ -163,7 +161,7 @@ internal fun FeedPane(
                         extraMenuItems = { video, close ->
                             byId[video.bvid]?.let { entry ->
                                 val opened = entry.readKey in vm.read
-                                DropdownMenuItem(text = { Text(if (opened) "标为未读" else "标为已读") }, onClick = {
+                                BiliMenuItem(text = if (opened) "标为未读" else "标为已读", onClick = {
                                     close()
                                     vm.mark(setOf(entry.readKey), !opened)
                                 })
@@ -171,7 +169,7 @@ internal fun FeedPane(
                         },
                     )
                 } else {
-                    LazyColumn(
+                    StageLazyColumn(
                         state = listState,
                         modifier = Modifier.fillMaxSize().testTag("dynamic-timeline").smoothWheelScroll(listState, LocalWheelSpeed.current),
                         contentPadding = padding,
@@ -182,7 +180,7 @@ internal fun FeedPane(
                             fun mark() = vm.mark(setOf(entry.readKey), true)
                             DynamicEntryCard(
                                 entry, { mark(); onVideo(it) }, onAuthor, { mark(); onPost(it) },
-                                modifier = Modifier.animateItem(),
+                                modifier = Modifier,
                                 opened = opened,
                                 onToggleRead = { vm.mark(setOf(entry.readKey), !opened) },
                                 onFocus = if (vm.selected != null || entry.authorMid <= 0) null else ({
@@ -228,12 +226,13 @@ internal fun LivePane(vm: DynamicViewModel, rooms: List<VideoItem>, onVideo: (Vi
         Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically) {
             BiliSearchField(query, { query = it }, null, "搜索主播或直播间", Modifier.weight(1f), accessibilityLabel = "搜索主播或直播间")
-            BiliFilterChip(onlyLive, { onlyLive = !onlyLive }, { Text("只看开播") })
+            BiliFilterChip(onlyLive, { onlyLive = !onlyLive }, "只看开播")
         }
         if (rooms.isNotEmpty() && vm.liveError != null) BiliPaginationFooter(false, vm.liveError, vm::refreshLive, retryLabel = "重试")
         LoadBox(vm.liveLoading && rooms.isEmpty(), vm.liveError.takeIf { rooms.isEmpty() }, shown.isEmpty(),
-            if (query.isBlank()) "暂时没有直播" else "没有匹配的直播间", vm::refreshLive) {
-            LazyColumn(
+            if (query.isBlank()) "暂时没有直播" else "没有匹配的直播间", vm::refreshLive,
+            onRefresh = vm::refreshLive, refreshing = vm.liveLoading && rooms.isNotEmpty()) {
+            StageLazyColumn(
                 Modifier.fillMaxSize().smoothWheelScroll(state, LocalWheelSpeed.current), state,
                 contentPadding = PaddingValues(bottom = shellBottomClearance() + 12.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),

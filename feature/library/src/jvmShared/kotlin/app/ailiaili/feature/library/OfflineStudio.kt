@@ -76,22 +76,22 @@ internal fun OfflineStudio(
             loading = false
         }
     }
-    if (importing) {
+    StageOverlayWhen(importing) {
         val importScope = rememberCoroutineScope()
         var fetching by remember { mutableStateOf(false) }
         var feedback by remember { mutableStateOf<String?>(null) }
         AliStageDialog(
             onDismissRequest = { importing = false },
-            title = { Text("批量加入片单") },
+            heading = "批量加入片单",
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(input, { input = it; feedback = null }, Modifier.fillMaxWidth(),
+                    BiliFormField(input, { input = it; feedback = null }, Modifier.fillMaxWidth(),
                         enabled = !fetching, placeholder = { Text("每行一个视频链接、BV 号或 av 号") }, minLines = 3, maxLines = 6)
                     Text(feedback ?: "支持带分 P 的链接。加入片单后再按需下载。", style = MaterialTheme.typography.bodySmall)
                 }
             },
-            dismissButton = { TextButton({ importing = false }) { Text("取消") } },
-            confirmButton = { TextButton({
+            secondary = StageAction("取消") { importing = false },
+            primary = StageAction("加入片单", enabled = input.isNotBlank() && !fetching) {
                 fetching = true
                 val lines = input.lines().map { it.trim() }.filter { it.isNotBlank() }.distinct()
                 importScope.launch {
@@ -116,10 +116,10 @@ internal fun OfflineStudio(
                     } else feedback = "保存失败，请重试"
                     fetching = false
                 }
-            }, enabled = input.isNotBlank() && !fetching) { Text("加入片单") } },
+            },
         )
     }
-    if (confirm) {
+    StageOverlayWhen(confirm) {
         PlanDownloadDialog(selected, settings, { confirm = false }) { requests ->
             confirm = false
             saving = true
@@ -168,22 +168,23 @@ private fun PlanDownloadDialog(
     var subtitles by remember { mutableStateOf(settings.downloadSubtitles) }
     val requests = offlineRequests(selected, quality, settings.downloadDir, danmaku, subtitles)
     AliStageDialog(
+        spacious = true,
         onDismissRequest = dismiss, title = { Text("下载片单 · ${requests.size} 项") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("跳过已缓存和队列中的视频。实际画质取决于视频和账号权限。", style = MaterialTheme.typography.bodyMedium)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     (listOf(32, 64, 80, 116, 120) + quality).distinct().sorted().filterNot { it in unplayableQns }.forEach { qn ->
-                        BiliFilterChip(quality == qn, { quality = qn }, { Text(qnLabel(qn)) })
+                        BiliFilterChip(quality == qn, { quality = qn }, qnLabel(qn))
                     }
                 }
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    BiliFilterChip(subtitles, { subtitles = !subtitles }, { Text("同时缓存字幕") })
-                    BiliFilterChip(danmaku, { danmaku = !danmaku }, { Text("同时缓存弹幕") })
+                    BiliFilterChip(subtitles, { subtitles = !subtitles }, "同时缓存字幕")
+                    BiliFilterChip(danmaku, { danmaku = !danmaku }, "同时缓存弹幕")
                 }
             }
         },
-        dismissButton = { TextButton(dismiss) { Text("取消") } },
-        confirmButton = { TextButton({ start(requests) }, enabled = requests.isNotEmpty()) { Text("加入下载队列") } },
+        dismissButton = { BiliTextButton(dismiss) { Text("取消") } },
+        confirmButton = { BiliTextButton({ start(requests) }, enabled = requests.isNotEmpty()) { Text("加入下载队列") } },
     )
 }

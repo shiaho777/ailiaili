@@ -1,7 +1,7 @@
 package app.ailiaili.core.designsystem
 
+import ui.feice.mochi.effect.overscroll.ProvideMochiOverscroll
 import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.ripple.RippleAlpha
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.LocalRippleConfiguration
@@ -18,25 +18,44 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import app.ailiaili.core.designsystem.resources.Res
 import app.ailiaili.core.designsystem.resources.misans_regular
+import app.ailiaili.core.model.AppearanceOptions
 import app.ailiaili.core.model.BackgroundTint
+import app.ailiaili.core.model.HeaderStyle
 import app.ailiaili.core.model.ThemeMode
 import org.jetbrains.compose.resources.Font
+import ui.feice.mochi.material3.MochiMaterialTheme
+import ui.feice.mochi.nothing.NothingColors
+import ui.feice.mochi.nothing.nothingControlPalette
+import ui.feice.mochi.shape.MochiRoundedRectangle
+import ui.feice.mochi.theme.LocalMochiControlPalette
+import ui.feice.mochi.theme.MochiHostTheme
+import ui.feice.mochi.theme.MochiMaterials
+import ui.feice.mochi.theme.MochiScrollEdge
+import ui.feice.mochi.theme.MochiTheme
+import ui.feice.mochi.theme.MochiTopBarStyle
+import ui.feice.mochi.theme.PaletteStyle
+import ui.feice.mochi.theme.darkColorScheme as darkMochiColors
+import ui.feice.mochi.theme.lightColorScheme as lightMochiColors
 
 fun AccentPalette.colorScheme(dark: Boolean, tint: BackgroundTint = BackgroundTint.Standard): ColorScheme {
+    val roles = if (dark) darkMochiColors(deep, PaletteStyle.Expressive) else lightMochiColors(deep, PaletteStyle.Expressive)
     val strength = when (tint) {
         BackgroundTint.Soft -> if (dark) .14f else .38f
         BackgroundTint.Standard -> if (dark) .32f else .76f
         BackgroundTint.Rich -> if (dark) .52f else 1f
     }
     val tone = if (dark) deep else pale
+    val neutralOutline = if (dark) Color(0xFF929298) else Color(0xFF76787F)
     fun layer(neutral: Color, weight: Float = 1f) = tone.copy(alpha = strength * weight).compositeOver(neutral)
+    val outline = lerp(roles.outline, neutralOutline, .7f)
+    val outlineVariant = lerp(roles.outlineVariant, layer(if (dark) Color(0xFF555555) else Color(0xFFC5C5C5), .28f), .78f)
     return if (dark) {
         val bright = layer(Color(0xFF343434))
         val supporting = readableAccent(readableAccent(Color(0xFFA6A8B0), bright, dark = true), deep, dark = true)
@@ -45,18 +64,18 @@ fun AccentPalette.colorScheme(dark: Boolean, tint: BackgroundTint = BackgroundTi
             onPrimary = deep,
             primaryContainer = deep,
             onPrimaryContainer = pale,
-            secondary = supporting,
-            onSecondary = Color(0xFF1B1B1F),
-            secondaryContainer = layer(Color(0xFF242424)),
-            onSecondaryContainer = AliColors.StageInk,
-            tertiary = Color(0xFF9CCBA6),
-            onTertiary = Color(0xFF15351F),
-            tertiaryContainer = Color(0xFF1F3A27),
-            onTertiaryContainer = Color(0xFFC9E8D0),
-            error = Color(0xFFF2AFA6),
-            onError = Color(0xFF411B17),
-            errorContainer = Color(0xFF49302B),
-            onErrorContainer = Color(0xFFFFCFC6),
+            secondary = roles.secondary,
+            onSecondary = roles.onSecondary,
+            secondaryContainer = roles.secondaryContainer,
+            onSecondaryContainer = roles.onSecondaryContainer,
+            tertiary = roles.tertiary,
+            onTertiary = roles.onTertiary,
+            tertiaryContainer = roles.tertiaryContainer,
+            onTertiaryContainer = roles.onTertiaryContainer,
+            error = roles.error,
+            onError = roles.onError,
+            errorContainer = roles.errorContainer,
+            onErrorContainer = roles.onErrorContainer,
             background = layer(Color(0xFF090909)),
             onBackground = AliColors.StageInk,
             surface = layer(Color(0xFF181818)),
@@ -70,12 +89,12 @@ fun AccentPalette.colorScheme(dark: Boolean, tint: BackgroundTint = BackgroundTi
             surfaceContainer = layer(Color(0xFF202020)),
             surfaceContainerHigh = layer(Color(0xFF272727)),
             surfaceContainerHighest = layer(Color(0xFF313131)),
-            outline = Color(0xFF85858C),
-            outlineVariant = layer(Color(0xFF424242)),
+            outline = outline,
+            outlineVariant = outlineVariant,
             inversePrimary = deep,
             inverseSurface = Color(0xFFEAEAEE),
             inverseOnSurface = AliColors.Ink,
-            surfaceTint = Color.Transparent,
+            surfaceTint = roles.primary,
             scrim = Color.Black,
         )
     } else {
@@ -84,14 +103,18 @@ fun AccentPalette.colorScheme(dark: Boolean, tint: BackgroundTint = BackgroundTi
             onPrimary = pale,
             primaryContainer = pale,
             onPrimaryContainer = deep,
-            secondary = Color(0xFF51535C),
-            onSecondary = Color.White,
-            secondaryContainer = layer(Color(0xFFE9E9E9), .44f),
-            onSecondaryContainer = AliColors.Ink,
-            tertiary = Color(0xFF3F7A52),
-            onTertiary = Color.White,
-            tertiaryContainer = Color(0xFFDFF0E3),
-            onTertiaryContainer = Color(0xFF24502F),
+            secondary = roles.secondary,
+            onSecondary = roles.onSecondary,
+            secondaryContainer = roles.secondaryContainer,
+            onSecondaryContainer = roles.onSecondaryContainer,
+            tertiary = roles.tertiary,
+            onTertiary = roles.onTertiary,
+            tertiaryContainer = roles.tertiaryContainer,
+            onTertiaryContainer = roles.onTertiaryContainer,
+            error = roles.error,
+            onError = roles.onError,
+            errorContainer = roles.errorContainer,
+            onErrorContainer = roles.onErrorContainer,
             background = layer(Color.White),
             onBackground = AliColors.Ink,
             surface = layer(Color.White, .4f),
@@ -105,15 +128,20 @@ fun AccentPalette.colorScheme(dark: Boolean, tint: BackgroundTint = BackgroundTi
             surfaceContainer = layer(Color(0xFFE6E6E6), .36f),
             surfaceContainerHigh = layer(Color(0xFFE0E0E0), .36f),
             surfaceContainerHighest = layer(Color(0xFFD9D9D9), .36f),
-            outline = Color(0xFF767880),
-            outlineVariant = layer(Color(0xFFCDCDCD), .36f),
+            outline = outline,
+            outlineVariant = outlineVariant,
             inversePrimary = pale,
             inverseSurface = Color(0xFF1B1B1F),
             inverseOnSurface = AliColors.StageInk,
-            surfaceTint = Color.Transparent,
+            surfaceTint = roles.primary,
             scrim = Color.Black,
         )
     }
+}
+
+fun themeIconPalette(accentHex: String, nothingPalette: Boolean, systemAccent: Color? = null): AccentPalette {
+    val seed = if (nothingPalette) NothingColors.Accent else systemAccent ?: parseAccentHex(accentHex) ?: DefaultThemeSeed
+    return AccentPalette.from(seed)
 }
 
 const val SystemUiFontPath = ":system"
@@ -123,7 +151,7 @@ val LocalAccentPreview = compositionLocalOf<(Color?) -> Unit> { {} }
 val LocalBiliFontFamily = compositionLocalOf<FontFamily?> { null }
 
 private val AliRippleConfiguration = RippleConfiguration(
-    rippleAlpha = RippleAlpha(draggedAlpha = .08f, focusedAlpha = .15f, hoveredAlpha = .05f, pressedAlpha = 0f),
+    rippleAlpha = RippleAlpha(draggedAlpha = .16f, focusedAlpha = .10f, hoveredAlpha = .08f, pressedAlpha = .10f),
 )
 
 @Composable
@@ -133,6 +161,7 @@ fun BiliTheme(
     followSystem: Boolean = false,
     fontPath: String = "",
     backgroundTint: BackgroundTint = BackgroundTint.Standard,
+    appearance: AppearanceOptions = AppearanceOptions(),
     content: @Composable () -> Unit,
 ) {
     val dark = when (mode) {
@@ -142,12 +171,13 @@ fun BiliTheme(
     }
     val preview = remember { mutableStateOf<Color?>(null) }
     val previewAccent = remember { { color: Color? -> preview.value = color } }
-    val systemAccent = platformDynamicAccent(dark, followSystem)
-    val savedPalette = remember(accentHex, systemAccent) {
-        systemAccent?.let(AccentPalette::from) ?: AccentPalette.fromHex(accentHex)
+    val systemAccent = platformDynamicAccent(dark, followSystem && !appearance.nothingPalette)
+    val savedPalette = remember(accentHex, systemAccent, appearance.nothingPalette) {
+        themeIconPalette(accentHex, appearance.nothingPalette, systemAccent)
     }
     val palette = remember(preview.value, savedPalette) { preview.value?.let(AccentPalette::from) ?: savedPalette }
-    val target = remember(palette, dark, backgroundTint) { palette.colorScheme(dark, backgroundTint) }
+    val seed = preview.value ?: parseAccentHex(accentHex) ?: DefaultThemeSeed
+    val target = appearanceColors(mode, seed, followSystem && preview.value == null, backgroundTint, appearance, animate = preview.value == null)
     val fontFamily = if (fontPath == SystemUiFontPath) {
         null
     } else {
@@ -159,10 +189,14 @@ fun BiliTheme(
             remember(regular) { FontFamily(regular) }
         }
     }
-    val typography = remember(fontFamily) {
-        fontFamily?.let { BiliTypography.withFontFamily(it) } ?: BiliTypography
+    val typography = remember(fontFamily, appearance.serifTitles) {
+        val base = fontFamily?.let { BiliTypography.withFontFamily(it) } ?: BiliTypography
+        if (appearance.serifTitles) base.withSerifTitles() else base
     }
     androidx.compose.runtime.CompositionLocalProvider(
+        LocalAppearance provides appearance,
+        ui.feice.mochi.navigation.LocalMochiPredictiveBack provides appearance.predictiveBack,
+        androidx.compose.material3.LocalContentColor provides target.onSurface,
         LocalBiliFontFamily provides fontFamily,
         LocalAccentPreview provides previewAccent,
         LocalIconPalette provides palette,
@@ -171,16 +205,62 @@ fun BiliTheme(
     ) {
         MaterialExpressiveTheme(
             colorScheme = target,
-            motionScheme = MotionScheme.standard(),
+            motionScheme = MotionScheme.expressive(),
             shapes = BiliShapes,
             typography = typography,
-            content = content,
-        )
+        ) {
+            val materials = remember(appearance.headerStyle) {
+                val edge = when (appearance.headerStyle) {
+                    HeaderStyle.Plain -> null
+                    HeaderStyle.SolidFade -> MochiScrollEdge.of(MochiTopBarStyle.SolidFade)
+                    HeaderStyle.TranslucentFade -> MochiScrollEdge.of(MochiTopBarStyle.TranslucentFade)
+                }
+                MochiMaterials(scrollEdge = edge)
+            }
+            MochiMaterialTheme(dark = dark, materials = materials, useMochiControls = true) {
+                val controls = if (appearance.nothingPalette) nothingControlPalette(dark) else LocalMochiControlPalette.current
+                MochiHostTheme(
+                    colors = MochiTheme.colorScheme,
+                    textStyles = MochiTheme.textStyles,
+                    shapes = MochiTheme.shapes,
+                    motionScheme = expressiveMotion,
+                    materials = materials,
+                    shadows = MochiTheme.shadows,
+                    contentColor = ui.feice.mochi.theme.LocalContentColor.current,
+                    textStyle = ui.feice.mochi.theme.LocalTextStyle.current,
+                ) {
+                    ProvideMochiOverscroll {
+                        androidx.compose.runtime.CompositionLocalProvider(LocalMochiControlPalette provides controls, content = content)
+                    }
+                }
+            }
+        }
     }
 }
 
 @Composable
 fun biliPageColor(): Color = androidx.compose.material3.MaterialTheme.colorScheme.background
+
+private fun Typography.withSerifTitles() = copy(
+    displayLarge = displayLarge.copy(fontFamily = FontFamily.Serif),
+    displayLargeEmphasized = displayLargeEmphasized.copy(fontFamily = FontFamily.Serif),
+    displayMedium = displayMedium.copy(fontFamily = FontFamily.Serif),
+    displayMediumEmphasized = displayMediumEmphasized.copy(fontFamily = FontFamily.Serif),
+    displaySmall = displaySmall.copy(fontFamily = FontFamily.Serif),
+    displaySmallEmphasized = displaySmallEmphasized.copy(fontFamily = FontFamily.Serif),
+    headlineLarge = headlineLarge.copy(fontFamily = FontFamily.Serif),
+    headlineLargeEmphasized = headlineLargeEmphasized.copy(fontFamily = FontFamily.Serif),
+    headlineMedium = headlineMedium.copy(fontFamily = FontFamily.Serif),
+    headlineMediumEmphasized = headlineMediumEmphasized.copy(fontFamily = FontFamily.Serif),
+    headlineSmall = headlineSmall.copy(fontFamily = FontFamily.Serif),
+    headlineSmallEmphasized = headlineSmallEmphasized.copy(fontFamily = FontFamily.Serif),
+    titleLarge = titleLarge.copy(fontFamily = FontFamily.Serif),
+    titleLargeEmphasized = titleLargeEmphasized.copy(fontFamily = FontFamily.Serif),
+    titleMedium = titleMedium.copy(fontFamily = FontFamily.Serif),
+    titleMediumEmphasized = titleMediumEmphasized.copy(fontFamily = FontFamily.Serif),
+    titleSmall = titleSmall.copy(fontFamily = FontFamily.Serif),
+    titleSmallEmphasized = titleSmallEmphasized.copy(fontFamily = FontFamily.Serif),
+)
 
 private fun Typography.withFontFamily(family: FontFamily): Typography {
     fun TextStyle.withFamily() = copy(fontFamily = family)
@@ -219,26 +299,19 @@ private fun Typography.withFontFamily(family: FontFamily): Typography {
 }
 
 private val BiliShapes = Shapes(
-    extraSmall = RoundedCornerShape(6.dp),
-    small = RoundedCornerShape(10.dp),
-    medium = RoundedCornerShape(14.dp),
-    large = RoundedCornerShape(18.dp),
-    extraLarge = RoundedCornerShape(24.dp),
+    extraSmall = MochiRoundedRectangle(4.dp),
+    small = MochiRoundedRectangle(8.dp),
+    medium = MochiRoundedRectangle(12.dp),
+    large = MochiRoundedRectangle(16.dp),
+    extraLarge = MochiRoundedRectangle(28.dp),
 )
 
 private val BiliTypography = Typography().let { base ->
     base.copy(
-        displaySmall = base.displaySmall.copy(fontSize = 34.sp, lineHeight = 40.sp, fontWeight = FontWeight.Bold, letterSpacing = (-.5).sp),
-        headlineMedium = base.headlineMedium.copy(fontSize = 28.sp, lineHeight = 34.sp, fontWeight = FontWeight.Bold, letterSpacing = (-.4).sp),
-        headlineSmall = base.headlineSmall.copy(fontSize = 24.sp, lineHeight = 30.sp, fontWeight = FontWeight.Bold, letterSpacing = (-.3).sp),
-        titleLarge = base.titleLarge.copy(fontSize = 20.sp, lineHeight = 26.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-.2).sp),
-        titleMedium = base.titleMedium.copy(fontSize = 16.sp, lineHeight = 22.sp, fontWeight = FontWeight.SemiBold),
-        titleSmall = base.titleSmall.copy(fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.SemiBold),
-        bodyLarge = base.bodyLarge.copy(fontSize = 15.sp, lineHeight = 23.sp),
-        bodyMedium = base.bodyMedium.copy(fontSize = 14.sp, lineHeight = 21.sp),
-        bodySmall = base.bodySmall.copy(fontSize = 12.sp, lineHeight = 17.sp),
-        labelLarge = base.labelLarge.copy(fontSize = 14.sp, lineHeight = 20.sp, fontWeight = FontWeight.Medium),
-        labelMedium = base.labelMedium.copy(fontSize = 12.sp, lineHeight = 16.sp, fontWeight = FontWeight.Medium),
-        labelSmall = base.labelSmall.copy(fontSize = 11.sp, lineHeight = 14.sp, fontWeight = FontWeight.Medium),
+        headlineMedium = base.headlineMedium.copy(fontWeight = FontWeight.SemiBold),
+        headlineSmall = base.headlineSmall.copy(fontWeight = FontWeight.SemiBold),
+        titleLarge = base.titleLarge.copy(fontWeight = FontWeight.SemiBold),
+        titleMedium = base.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+        titleSmall = base.titleSmall.copy(fontWeight = FontWeight.SemiBold),
     )
 }

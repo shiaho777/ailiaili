@@ -20,6 +20,7 @@ import androidx.compose.ui.unit.dp
 import app.ailiaili.core.designsystem.AliMaterial
 import app.ailiaili.core.designsystem.AliStageDialog
 import app.ailiaili.core.designsystem.AliStageIconButton
+import app.ailiaili.core.designsystem.BiliHorizontalDivider
 import app.ailiaili.core.model.CacheEntry
 import app.ailiaili.core.model.PlayInfo
 import app.ailiaili.core.model.audioQnLabel
@@ -139,7 +140,8 @@ internal fun PlaybackReport(
         }
     }
     AliStageDialog(
-        material = AliMaterial.Panel, keepActionsVisible = true, onDismissRequest = onDismiss,
+        spacious = true,
+        material = AliMaterial.Panel, onDismissRequest = onDismiss,
         title = {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text("播放信息", Modifier.weight(1f), fontWeight = FontWeight.Bold)
@@ -189,7 +191,7 @@ internal fun PlaybackReport(
                         val columns = if (maxWidth >= 288.dp * LocalDensity.current.fontScale) 2 else 1
                         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             facts.chunked(columns).forEachIndexed { index, row ->
-                                if (index > 0) HorizontalDivider(color = colors.outlineVariant)
+                                if (index > 0) BiliHorizontalDivider(color = colors.outlineVariant)
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                                     row.forEach { (label, value) ->
                                         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {

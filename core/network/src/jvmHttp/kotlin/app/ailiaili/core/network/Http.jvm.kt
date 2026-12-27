@@ -23,19 +23,24 @@ private fun RequestBody.singleUse() = object : RequestBody() {
     override fun isOneShot() = true
 }
 
+internal val sharedHttpClient by lazy {
+    OkHttpClient.Builder()
+        .connectionPool(okhttp3.ConnectionPool(12, 5, TimeUnit.MINUTES))
+        .dispatcher(okhttp3.Dispatcher().apply {
+            maxRequests = 48
+            maxRequestsPerHost = 12
+        })
+        .build()
+}
+
 actual class HttpEngine actual constructor(
     connectTimeoutMs: Long,
     readTimeoutMs: Long,
 ) {
-    private val baseClient = OkHttpClient.Builder()
+    private val baseClient = sharedHttpClient.newBuilder()
         .connectTimeout(connectTimeoutMs, TimeUnit.MILLISECONDS)
         .readTimeout(readTimeoutMs, TimeUnit.MILLISECONDS)
         .callTimeout(readTimeoutMs + connectTimeoutMs, TimeUnit.MILLISECONDS)
-        .followRedirects(true)
-        // 三个引擎（api/default/probe）共享连接池与调度器：
-        // 同一 host 的 TLS 握手结果直接复用，图片加载不再和 API 抢各自的池子。
-        .connectionPool(sharedPool)
-        .dispatcher(sharedDispatcher)
         .build()
 
     /**
@@ -44,6 +49,18 @@ actual class HttpEngine actual constructor(
      * newBuilder 复用连接池与调度器；代理不同的连接在池里按地址区分。
      */
     private class Clients(val key: String, val api: OkHttpClient) {
+        val playback by lazy {
+            api.newBuilder().dispatcher(okhttp3.Dispatcher().apply {
+                maxRequests = 6
+                maxRequestsPerHost = 6
+            }).build()
+        }
+        val recovery by lazy {
+            api.newBuilder().dispatcher(okhttp3.Dispatcher().apply {
+                maxRequests = 3
+                maxRequestsPerHost = 3
+            }).connectionPool(okhttp3.ConnectionPool(0, 1, TimeUnit.SECONDS)).build()
+        }
         val download by lazy { api.newBuilder().callTimeout(0, TimeUnit.MILLISECONDS).build() }
     }
 
@@ -69,24 +86,25 @@ actual class HttpEngine actual constructor(
 
     private fun client(): OkHttpClient = clients().api
 
-    private companion object {
-        val sharedPool = okhttp3.ConnectionPool(12, 5, TimeUnit.MINUTES)
-        val sharedDispatcher = okhttp3.Dispatcher().apply {
-            maxRequests = 48
-            maxRequestsPerHost = 12
-        }
-    }
-
     /** 大文件下载不能受 API 的 callTimeout 限制。 */
     private fun downloadClient(): OkHttpClient = clients().download
 
 
-
-    internal actual suspend fun read(url: String, headers: Map<String, String>): HttpResponse =
+    internal actual suspend fun read(
+        url: String,
+        headers: Map<String, String>,
+        maxBytes: Int?,
+        priority: ReadPriority,
+    ): HttpResponse =
         suspendCancellableCoroutine { continuation ->
+            val client = when (priority) {
+                ReadPriority.Normal -> clients().api
+                ReadPriority.Playback -> clients().playback
+                ReadPriority.Recovery -> clients().recovery
+            }
             val builder = Request.Builder().url(url)
             headers.forEach { (key, value) -> builder.header(key, value) }
-            val call = client().newCall(builder.build())
+            val call = client.newCall(builder.build())
             continuation.invokeOnCancellation { call.cancel() }
             call.enqueue(object : Callback {
                 override fun onFailure(call: Call, e: IOException) {
@@ -94,7 +112,7 @@ actual class HttpEngine actual constructor(
                 }
 
                 override fun onResponse(call: Call, response: Response) {
-                    continuation.resumeWith(runCatching { response.use { readResponse(it, null) } })
+                    continuation.resumeWith(runCatching { response.use { readResponse(it, maxBytes) } })
                 }
             })
         }
@@ -331,17 +349,36 @@ actual class HttpEngine actual constructor(
     private val downloadRange = Regex("bytes (\\d+)-(\\d+)/(\\d+)")
 
 
-    actual fun openStream(url: String, headers: Map<String, String>): HttpStream {
-        val builder = Request.Builder().url(url).get()
-        headers.forEach { (key, value) -> builder.header(key, value) }
-        val resp = client().newCall(builder.build()).execute()
-        if (!resp.isSuccessful) {
-            resp.close()
-            error("请求失败 ${resp.code}")
+    actual suspend fun openStream(url: String, headers: Map<String, String>, readAheadBytes: Int): HttpStream =
+        suspendCancellableCoroutine { continuation ->
+            val builder = Request.Builder().url(url).get()
+            headers.forEach { (key, value) -> builder.header(key, value) }
+            val call = client().newCall(builder.build())
+            continuation.invokeOnCancellation { call.cancel() }
+            call.enqueue(object : Callback {
+                override fun onFailure(call: Call, e: IOException) {
+                    continuation.resumeWith(Result.failure(e))
+                }
+
+                override fun onResponse(call: Call, response: Response) {
+                    val stream = try {
+                        responseStream(response, readAheadBytes)
+                    } catch (failure: Exception) {
+                        response.close()
+                        continuation.resumeWith(Result.failure(failure))
+                        return
+                    }
+                    continuation.resume(stream) { _, unused, _ -> unused.close() }
+                }
+            })
         }
-        val body = resp.body ?: run {
-            resp.close()
-            error("响应为空")
+
+    private fun responseStream(resp: Response, readAheadBytes: Int): HttpStream {
+        check(resp.isSuccessful) { "请求失败 ${resp.code}" }
+        val body = checkNotNull(resp.body) { "响应为空" }
+        if (readAheadBytes > 0 && body.contentLength() <= readAheadBytes) {
+            val limit = body.contentLength().takeIf { it >= 0 } ?: readAheadBytes.toLong()
+            body.source().request(limit)
         }
         val policy = resp.cacheControl
         val age = resp.header("Age")?.toIntOrNull()?.coerceAtLeast(0) ?: 0

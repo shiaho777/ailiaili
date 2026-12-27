@@ -11,6 +11,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
+import app.ailiaili.core.model.LayoutMode
+import app.ailiaili.core.model.NavigationStyle
 
 enum class WidthClass { Compact, Medium, Expanded }
 
@@ -29,16 +31,16 @@ data class WindowForm(
     }
 
     companion object {
-        fun from(width: Dp, height: Dp): WindowForm {
+        fun from(width: Dp, height: Dp, navigation: NavigationStyle = NavigationStyle.Automatic, layout: LayoutMode = LayoutMode.Automatic): WindowForm {
             val widthClass = when {
-                width < 600.dp -> WidthClass.Compact
+                layout == LayoutMode.Phone || width < 600.dp -> WidthClass.Compact
                 width < 840.dp -> WidthClass.Medium
                 else -> WidthClass.Expanded
             }
             return WindowForm(
                 widthClass = widthClass,
-                useRail = widthClass != WidthClass.Compact && height >= 600.dp,
-                splitPlayer = widthClass == WidthClass.Expanded && height >= 560.dp,
+                useRail = navigation != NavigationStyle.Bottom && widthClass != WidthClass.Compact && height >= 600.dp,
+                splitPlayer = widthClass != WidthClass.Compact && height >= 560.dp && (widthClass == WidthClass.Expanded || layout == LayoutMode.Tablet && width >= 760.dp),
             )
         }
     }
@@ -51,7 +53,9 @@ val LocalWindowSize = compositionLocalOf { DpSize(411.dp, 891.dp) }
 @Composable
 fun ProvideWindowForm(content: @Composable () -> Unit) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        val form = remember(maxWidth, maxHeight) { WindowForm.from(maxWidth, maxHeight) }
+        val navigation = LocalAppearance.current.navigation
+        val layout = LocalAppearance.current.layout
+        val form = remember(maxWidth, maxHeight, navigation, layout) { WindowForm.from(maxWidth, maxHeight, navigation, layout) }
         val size = remember(maxWidth, maxHeight) { DpSize(maxWidth, maxHeight) }
         CompositionLocalProvider(
             LocalWindowForm provides form,

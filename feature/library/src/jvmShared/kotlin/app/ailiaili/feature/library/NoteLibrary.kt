@@ -1,7 +1,6 @@
 package app.ailiaili.feature.library
 
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
@@ -33,7 +32,7 @@ internal fun NoteLibrary(
     val allowed = rememberFilteredEntries(notes) { ContentFilter.allows(it.playback.video) }
     val shown = remember(allowed, query) { if (query.isBlank()) allowed else allowed.filter { it.matches(query) } }
     var editing by remember { mutableStateOf<TimeNote?>(null) }
-    editing?.let { note -> TimeNoteEditor(library, note) { editing = null } }
+    StageOverlay(editing) { note -> TimeNoteEditor(library, note) { editing = null } }
     if (notes.isNotEmpty() || query.isNotEmpty()) {
         BiliSearchField(
             query, { changeQuery(it); list.requestScrollToItem(0) }, onSearch = null,
@@ -45,13 +44,13 @@ internal fun NoteLibrary(
         notes.isEmpty() -> BiliEmptyState("还没有时间笔记", Modifier.fillMaxSize(),
             message = "在视频标题旁点「记下此刻」，就能从这里回到那一秒。", icon = Icons.Filled.Bookmarks)
         allowed.isEmpty() -> BiliEmptyState("笔记已被内容筛选隐藏", Modifier.fillMaxSize(),
-            action = { TextButton(onClick = manageFilters) { Text("调整内容筛选") } })
+            action = { BiliTextButton(onClick = manageFilters) { Text("调整内容筛选") } })
         shown.isEmpty() -> BiliEmptyState("没找到相关笔记", Modifier.fillMaxSize(),
-            action = { TextButton(onClick = { changeQuery("") }) { Text("清除搜索") } })
+            action = { BiliTextButton(onClick = { changeQuery("") }) { Text("清除搜索") } })
         else -> {
             Text("本机保存 · ${shown.size} 条", Modifier.padding(horizontal = 20.dp, vertical = 6.dp),
                 style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            LazyColumn(
+            StageLazyColumn(
                 Modifier.fillMaxSize().smoothWheelScroll(list, LocalWheelSpeed.current), state = list,
                 contentPadding = PaddingValues(bottom = shellBottomClearance() + 12.dp),
             ) {

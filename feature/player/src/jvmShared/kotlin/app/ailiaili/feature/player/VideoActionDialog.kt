@@ -31,7 +31,6 @@ internal fun VideoActionDialog(
     val colors = MaterialTheme.colorScheme
     AliStageDialog(
         onDismissRequest = { if (!busy) onDismiss() },
-        keepActionsVisible = true,
         properties = DialogProperties(dismissOnBackPress = !busy, dismissOnClickOutside = !busy),
         title = {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -61,7 +60,7 @@ internal fun VideoActionDialog(
 
 @Composable
 internal fun ActionConfirm(label: String, enabled: Boolean = true, busy: Boolean = false, onClick: () -> Unit) {
-    Button(onClick, enabled = enabled && !busy, contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp)) {
+    BiliPrimaryButton(onClick, enabled = enabled && !busy, contentPadding = PaddingValues(horizontal = 20.dp, vertical = 12.dp)) {
         if (busy) BiliBusyIndicator(Modifier.size(18.dp)) else Text(label, maxLines = 1)
     }
 }

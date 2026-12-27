@@ -4,7 +4,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
@@ -29,7 +28,7 @@ import coil3.compose.AsyncImage
 @Composable
 private fun Modifier.action(label: String, onClick: () -> Unit): Modifier {
     val interaction = remember { MutableInteractionSource() }
-    return biliPressScale(interaction, .98f).aliControlFeedback(interaction)
+    return browsePress(interaction, MaterialTheme.shapes.medium)
         .clickable(interaction, null, role = Role.Button, onClickLabel = label, onClick = onClick)
 }
 
@@ -41,7 +40,7 @@ private fun ExpandText(text: String, lines: Int) {
     Text(text, color = MaterialTheme.colorScheme.onSurfaceVariant,
         style = MaterialTheme.typography.bodyMedium, maxLines = if (expanded) Int.MAX_VALUE else lines,
         onTextLayout = { if (!expanded) clipped = it.hasVisualOverflow }, overflow = TextOverflow.Ellipsis)
-    if (clipped || expanded) TextButton(onClick = { expanded = !expanded }) { Text(if (expanded) "收起" else "展开全文") }
+    if (clipped || expanded) BiliTextButton(onClick = { expanded = !expanded }) { Text(if (expanded) "收起" else "展开全文") }
 }
 
 @Composable
@@ -59,11 +58,11 @@ internal fun Profile(
         return
     }
     if (preview) AvatarPreviewDialog(info.face, info.name, { preview = false }, QuickActions::showToast)
-    if (confirm) AliStageDialog(
+    AliStageDialog(visible = confirm,
         onDismissRequest = { confirm = false },
-        title = { Text("取消关注 ${info.name}？") },
-        confirmButton = { TextButton({ confirm = false; if (vm.followed == true) vm.toggleFollow() }) { Text("取消关注") } },
-        dismissButton = { TextButton({ confirm = false }) { Text("继续关注") } },
+        heading = "取消关注 ${info.name}？",
+        primary = StageAction("取消关注", destructive = true) { confirm = false; if (vm.followed == true) vm.toggleFollow() },
+        secondary = StageAction("继续关注") { confirm = false },
     )
     AliStagePanel(Modifier.fillMaxWidth()) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -155,7 +154,7 @@ internal fun PostCard(
     preview?.let { url ->
         AvatarPreviewDialog(url, entry.authorName, { preview = null }, QuickActions::showToast, urls = pictures)
     }
-    AliStagePanel(Modifier.fillMaxWidth().action("查看动态详情") { onPost(entry.id) }, PaddingValues(14.dp)) {
+    BrowseCard(onClick = { onPost(entry.id) }, label = "查看动态详情", padding = PaddingValues(14.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             BiliBadge(if (entry.forwarded) "转发" else if (entry.video != null) "视频" else "图文")
             if (entry.pubTs > 0) Text(formatRelativeTime(entry.pubTs), style = MaterialTheme.typography.labelMedium,
@@ -165,17 +164,17 @@ internal fun PostCard(
                 clipboard.setText(AnnotatedString("https://t.bilibili.com/${entry.id}"))
                 QuickActions.showToast("已复制动态链接")
             })
-            TextButton({ onPost(entry.id) }) { Text("查看动态") }
+            BiliTextButton({ onPost(entry.id) }) { Text("查看动态") }
         }
         entry.original?.let { source ->
-            TextButton({ onAuthor(VideoItem(author = source.authorName, ownerMid = source.authorMid)) }) {
+            BiliTextButton({ onAuthor(VideoItem(author = source.authorName, ownerMid = source.authorMid)) }) {
                 Text("转发自 ${source.authorName}", maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
         if (!post?.title.isNullOrBlank()) Text(post.title, style = MaterialTheme.typography.titleMedium)
         ExpandText(listOfNotNull(entry.desc, entry.original?.desc, post?.text).filter(String::isNotBlank).distinct().joinToString("\n"), 4)
         entry.video?.let { VideoLine(it, onVideo) }
-        if (pictures.isNotEmpty()) LazyRow(Modifier.padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        if (pictures.isNotEmpty()) StageLazyRow(Modifier.padding(vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             itemsIndexed(pictures) { index, url ->
                 AsyncImage(cdnThumb(url, 420), "查看图片 ${index + 1} / ${pictures.size}",
                     Modifier.size(if (pictures.size == 1) 176.dp else 128.dp).clip(MaterialTheme.shapes.medium)
@@ -193,7 +192,7 @@ internal fun PostCard(
 @Composable
 internal fun CollectionCard(item: SpaceCollection, onClick: () -> Unit) {
     val cover = item.cover.ifBlank { item.videos.firstOrNull()?.cover.orEmpty() }
-    Column(Modifier.fillMaxWidth().action("打开${item.title}", onClick), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    BrowseCard(onClick = onClick, label = "打开${item.title}", verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Box(Modifier.fillMaxWidth().aspectRatio(16f / 9).clip(MaterialTheme.shapes.medium)
             .background(MaterialTheme.colorScheme.surfaceContainerHigh)) {
             if (cover.isNotBlank()) AsyncImage(cdnThumb(cover, 640), null, Modifier.matchParentSize(), contentScale = ContentScale.Crop)
@@ -208,8 +207,7 @@ internal fun CollectionCard(item: SpaceCollection, onClick: () -> Unit) {
 
 @Composable
 internal fun FolderRow(folder: FavFolder, compact: Boolean = false, onClick: () -> Unit) {
-    Row(Modifier.fillMaxWidth().aliMaterial(AliMaterial.Panel, MaterialTheme.shapes.medium)
-        .action("打开${folder.title}", onClick).padding(10.dp), verticalAlignment = Alignment.CenterVertically,
+    BrowseRow(Modifier.fillMaxWidth(), onClick, "打开${folder.title}", padding = PaddingValues(10.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         Box(Modifier.width(if (compact) 44.dp else 94.dp).height(54.dp).clip(MaterialTheme.shapes.small)
             .background(MaterialTheme.colorScheme.surfaceContainerHigh), contentAlignment = Alignment.Center) {

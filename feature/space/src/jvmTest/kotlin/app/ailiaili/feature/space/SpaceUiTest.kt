@@ -66,7 +66,7 @@ class SpaceUiTest {
         onNodeWithText("日落").performClick()
         waitUntil(timeoutMillis = 5000) { vm.collection?.pager?.rows?.size == 6 }
         onNodeWithContentDescription(vm.current.hint).performClick()
-        onNodeWithContentDescription(vm.current.hint).performTextInput("第3回")
+        onNode(hasSetTextAction() and hasAnyAncestor(hasContentDescription(vm.current.hint))).performTextInput("第3回")
         onNodeWithText("播放当前 1 个").performClick()
         assertEquals(listOf("BV3"), queue.map { it.bvid })
         onNodeWithContentDescription("刷新日落").performClick()
@@ -86,7 +86,7 @@ class SpaceUiTest {
         onNodeWithText("未公开").assertDoesNotExist()
         onNodeWithText("风景").performClick()
         onNodeWithContentDescription(vm.current.hint).performClick()
-        onNodeWithContentDescription(vm.current.hint).performTextInput("第5回")
+        onNode(hasSetTextAction() and hasAnyAncestor(hasContentDescription(vm.current.hint))).performTextInput("第5回")
         waitUntil(timeoutMillis = 5000) { vm.folder?.pager?.rows?.size == 1 }
         onNodeWithText("播放当前 1 个").performClick()
         assertEquals(listOf("BV5"), queue.map { it.bvid })
@@ -127,7 +127,7 @@ class SpaceUiTest {
         onNodeWithText("日落").performClick()
         waitUntil(timeoutMillis = 5000) { vm.collection?.pager?.rows?.size == 30 }
         onNodeWithContentDescription(vm.current.hint).performClick()
-        onNodeWithContentDescription(vm.current.hint).performTextInput("第6")
+        onNode(hasSetTextAction() and hasAnyAncestor(hasContentDescription(vm.current.hint))).performTextInput("第6")
         onNodeWithText("加载全部").performClick()
         waitUntil(timeoutMillis = 5000) { vm.collection?.pager?.rows?.size == 64 }
         onNodeWithText("播放当前 6 个").performClick()

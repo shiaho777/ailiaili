@@ -1,9 +1,9 @@
 package app.ailiaili.feature.library
 
-import androidx.compose.animation.core.animateFloatAsState
+import app.ailiaili.core.designsystem.StageLazyRow
+import app.ailiaili.core.designsystem.StageLazyColumn
+import app.ailiaili.core.designsystem.StageOverlay
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,20 +13,15 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.VerticalAlignTop
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -41,25 +36,21 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.ailiaili.core.data.AppGraph
 import app.ailiaili.core.data.DownloadNetwork
 import app.ailiaili.core.data.DownloadPhase
 import app.ailiaili.core.data.DownloadTask
-import app.ailiaili.core.designsystem.AliMaterial
-import app.ailiaili.core.designsystem.AliSpring
 import app.ailiaili.core.designsystem.AliStageDialog
 import app.ailiaili.core.designsystem.AliStageIconButton
 import app.ailiaili.core.designsystem.AliStageNotice
 import app.ailiaili.core.designsystem.AliStagePanel
 import app.ailiaili.core.designsystem.BiliFilterChip
+import app.ailiaili.core.designsystem.BiliTaskProgress
+import app.ailiaili.core.designsystem.BiliTonalButton
 import app.ailiaili.core.designsystem.LocalWheelSpeed
 import app.ailiaili.core.designsystem.QuickActions
-import app.ailiaili.core.designsystem.aliControlFeedback
-import app.ailiaili.core.designsystem.aliMaterial
-import app.ailiaili.core.designsystem.aliSpring
 import app.ailiaili.core.designsystem.smoothWheelScroll
 import app.ailiaili.core.model.CacheEntry
 import app.ailiaili.core.model.cdnThumb
@@ -111,14 +102,14 @@ internal fun DownloadTaskList(
     val visible = tasks.filter { filter.matches(it.phase) }
     val scope = rememberCoroutineScope()
     val firstQueued = tasks.firstOrNull { it.phase == DownloadPhase.Queued }?.request?.key
-    LazyRow(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp),
+    StageLazyRow(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp),
         horizontalArrangement = Arrangement.spacedBy(5.dp)) {
         items(DownloadTaskFilter.entries) { entry ->
             val count = tasks.count { entry.matches(it.phase) }
-            BiliFilterChip(filter == entry, { onFilter(entry) }, { Text("${entry.label} $count") })
+            BiliFilterChip(filter == entry, { onFilter(entry) }, "${entry.label} $count")
         }
     }
-    LazyColumn(
+    StageLazyColumn(
         modifier = Modifier.fillMaxSize().testTag("download-tasks").smoothWheelScroll(list, LocalWheelSpeed.current),
         state = list,
         contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
@@ -165,7 +156,7 @@ internal fun DownloadTaskList(
             val saved = savedEntries[task.request.key]?.takeIf { it.videoPath == task.savedVideoPath }
             val canPrioritize = task.phase == DownloadPhase.Queued && task.request.key != firstQueued
             DownloadTaskCard(
-                task, network, modifier = Modifier.animateItem(),
+                task, network, modifier = Modifier,
                 onPrioritize = if (!canPrioritize) null else ({
                     scope.launch {
                         val moved = withContext(ioDispatcher) {
@@ -183,7 +174,7 @@ internal fun DownloadTaskList(
             )
         }
     }
-    discard?.let { task ->
+    StageOverlay(discard) { task ->
         AliStageDialog(
             onDismissRequest = { discardKey = null },
             title = { Text("移除下载任务？") },
@@ -204,24 +195,8 @@ internal fun DownloadTaskList(
 
 @Composable
 private fun TaskActionPill(label: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    val interaction = remember { MutableInteractionSource() }
-    Box(
-        modifier
-            .heightIn(min = 38.dp)
-            .clip(MaterialTheme.shapes.small)
-            .aliMaterial(AliMaterial.Inset, MaterialTheme.shapes.small)
-            .aliControlFeedback(interaction)
-            .clickable(interactionSource = interaction, indication = null, role = Role.Button, onClick = onClick)
-            .padding(horizontal = 14.dp, vertical = 8.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            label,
-            color = MaterialTheme.colorScheme.onSurface,
-            style = MaterialTheme.typography.labelLarge,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
+    BiliTonalButton(onClick, modifier) {
+        Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -285,20 +260,14 @@ private fun DownloadTaskCard(
             }
             task.error?.let { Text(it.removePrefix("下载失败，"), color = colors.error, style = MaterialTheme.typography.bodySmall) }
             if (bytesKnown) {
-                val progress by animateFloatAsState(
-                    targetValue = (task.done.toDouble() / task.total).toFloat().coerceIn(0f, 1f),
-                    animationSpec = aliSpring(AliSpring.Snappy),
-                    label = "download-progress",
-                )
-                LinearProgressIndicator(
-                    progress = { progress }, modifier = Modifier.fillMaxWidth().height(3.dp),
-                    color = progressInk, trackColor = colors.surfaceContainerHighest, gapSize = 0.dp, drawStopIndicator = {},
+                BiliTaskProgress(
+                    modifier = Modifier.fillMaxWidth(),
+                    progress = (task.done.toDouble() / task.total).toFloat(),
+                    active = transferring,
+                    color = progressInk,
                 )
             } else if (transferring || task.phase == DownloadPhase.Finalizing) {
-                LinearProgressIndicator(
-                    Modifier.fillMaxWidth().height(3.dp),
-                    color = colors.primary, trackColor = colors.surfaceContainerHighest,
-                )
+                BiliTaskProgress(Modifier.fillMaxWidth())
             }
             val details = listOfNotNull(
                 when {

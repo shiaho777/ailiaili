@@ -1,5 +1,7 @@
 package app.ailiaili.feature.library
 
+import app.ailiaili.core.designsystem.StageOverlayWhen
+import app.ailiaili.core.designsystem.StageAction
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
@@ -19,9 +21,7 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -44,6 +44,8 @@ import androidx.compose.ui.unit.dp
 import app.ailiaili.core.designsystem.AliMaterial
 import app.ailiaili.core.designsystem.AliStageDialog
 import app.ailiaili.core.designsystem.AliStageIconButton
+import app.ailiaili.core.designsystem.BiliFormField
+import app.ailiaili.core.designsystem.BiliTextButton
 import app.ailiaili.core.designsystem.aliControlFeedback
 import app.ailiaili.core.designsystem.aliMaterial
 
@@ -102,36 +104,37 @@ internal fun FavoritePageNavigation(page: Int, total: Int, hasNext: Boolean, ena
             AliStageIconButton(Icons.AutoMirrored.Filled.KeyboardArrowRight, "下一页", { onPage(page + 1) }, enabled = enabled && hasNext)
         }
     }
-    if (!jump) return
-    var input by remember(page) {
-        val text = page.toString()
-        mutableStateOf(TextFieldValue(text, TextRange(0, text.length)))
-    }
-    val focus = remember { FocusRequester() }
-    val target = input.text.toIntOrNull()?.takeIf { it in 1..total }
-    fun choose(value: Int) {
-        jump = false
-        if (value != page && enabled) onPage(value)
-    }
-    AliStageDialog(
-        onDismissRequest = { jump = false },
-        title = { Text("跳至指定页") },
-        text = {
-            LaunchedEffect(focus) { focus.requestFocus() }
-            Column {
-                OutlinedTextField(input, { if (it.text.all(Char::isDigit)) input = it }, Modifier.fillMaxWidth().focusRequester(focus),
-                    label = { Text("页码") }, supportingText = { Text("1 到 $total 页") },
-                    singleLine = true, isError = input.text.isNotEmpty() && target == null,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Go),
-                    keyboardActions = KeyboardActions(onGo = { target?.let(::choose) }),
-                )
-                Row {
-                    TextButton(onClick = { choose(1) }, enabled = enabled && page != 1) { Text("首页") }
-                    TextButton(onClick = { choose(total) }, enabled = enabled && page != total) { Text("末页") }
+    StageOverlayWhen(jump) {
+        var input by remember(page) {
+            val text = page.toString()
+            mutableStateOf(TextFieldValue(text, TextRange(0, text.length)))
+        }
+        val focus = remember { FocusRequester() }
+        val target = input.text.toIntOrNull()?.takeIf { it in 1..total }
+        fun choose(value: Int) {
+            jump = false
+            if (value != page && enabled) onPage(value)
+        }
+        AliStageDialog(
+            onDismissRequest = { jump = false },
+            heading = "跳至指定页",
+            text = {
+                LaunchedEffect(focus) { focus.requestFocus() }
+                Column {
+                    BiliFormField(input, { if (it.text.all(Char::isDigit)) input = it }, Modifier.fillMaxWidth().focusRequester(focus),
+                        label = { Text("页码") }, supportingText = { Text("1 到 $total 页") },
+                        singleLine = true, isError = input.text.isNotEmpty() && target == null,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Go),
+                        keyboardActions = KeyboardActions(onGo = { target?.let(::choose) }),
+                    )
+                    Row {
+                        BiliTextButton(onClick = { choose(1) }, enabled = enabled && page != 1) { Text("首页") }
+                        BiliTextButton(onClick = { choose(total) }, enabled = enabled && page != total) { Text("末页") }
+                    }
                 }
-            }
-        },
-        confirmButton = { TextButton(onClick = { target?.let(::choose) }, enabled = enabled && target != null) { Text("跳转") } },
-        dismissButton = { TextButton(onClick = { jump = false }) { Text("取消") } },
-    )
+            },
+            primary = StageAction("跳转", enabled = enabled && target != null) { target?.let(::choose) },
+            secondary = StageAction("取消") { jump = false },
+        )
+    }
 }

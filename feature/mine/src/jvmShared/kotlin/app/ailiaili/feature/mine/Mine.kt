@@ -6,7 +6,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -111,11 +110,13 @@ fun MineRoute(
             updating = false
         }
 
-        if (create) CreateFavoriteFolderDialog(onDismiss = { create = false }) {
-            create = false
-            refresh()
+        StageOverlayWhen(create) {
+            CreateFavoriteFolderDialog(onDismiss = { create = false }) {
+                create = false
+                refresh()
+            }
         }
-        edit?.let { TimeNoteEditor(library, it) { edit = null } }
+        StageOverlay(edit) { TimeNoteEditor(library, it) { edit = null } }
         val shelf = remember(visible, marks, offline, folders, pins) { MineShelf(visible, marks, offline, folders, pins) }
         val action: (MineAction) -> Unit = {
             when (it) {
@@ -135,7 +136,7 @@ fun MineRoute(
                 } else AliStageIconButton(Icons.Filled.Refresh, "刷新我的资料", refresh)
                 AccountSwitcher(session, accounts, onLogin)
             }
-            PullToRefreshBox(reload > 0 && (updating || reading), refresh, Modifier.fillMaxSize()) {
+            BiliRefreshBox(reload > 0 && (updating || reading), refresh, Modifier.fillMaxSize()) {
                 MinePage(
                     profile, shelf, action, refresh,
                     onSpace = onSpace,
@@ -183,8 +184,10 @@ internal fun MinePage(
     val cover: @Composable () -> Unit = {
         ProfileCover(profile, action, refresh, { onSpace(profile.user.mid) }, onRelations)
     }
-    if (pickCreator) CreatorPicker(shelf.creators, creator, choose, onSpace, { pickCreator = false })
-    if (showProfile) AliStageDialog(
+    StageOverlayWhen(pickCreator) {
+        CreatorPicker(shelf.creators, creator, choose, onSpace, { pickCreator = false })
+    }
+    AliStageDialog(visible = showProfile,
         onDismissRequest = { showProfile = false },
         text = {
             BoxWithConstraints {
@@ -194,7 +197,7 @@ internal fun MinePage(
                 }
             }
         },
-        confirmButton = { TextButton({ showProfile = false }) { Text("关闭") } },
+        primary = StageAction("关闭") { showProfile = false },
     )
     BoxWithConstraints(Modifier.fillMaxSize().padding(bottom = shellBottomClearance()), contentAlignment = Alignment.TopCenter) {
         val wide = maxWidth >= 780.dp && (shelf.creators.isNotEmpty() || shelf.notes.isNotEmpty())
@@ -215,11 +218,13 @@ internal fun MinePage(
                             item("transfers") { transfers() }
                             if (shelf.notes.isNotEmpty()) item("review") { NoteReview(shelf.notes, onResume) }
                             item("creators") {
-                                BiliSectionHeader("按 UP 主回看", if (creator != null) "清除筛选" else null,
-                                    Modifier.padding(start = 16.dp, end = 6.dp, top = 8.dp)) { choose(null) }
-                                if (shelf.creators.isEmpty()) Text("有续看记录或时间笔记后，可以按 UP 主找回视频。",
-                                    Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Column {
+                                    BiliSectionHeader("按 UP 主回看", if (creator != null) "清除筛选" else null,
+                                        Modifier.padding(start = 16.dp, end = 6.dp, top = 8.dp)) { choose(null) }
+                                    if (shelf.creators.isEmpty()) Text("有续看记录或时间笔记后，可以按 UP 主找回视频。",
+                                        Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                                        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
                             }
                             items(shelf.creators, key = { it.key }) { row ->
                                 CreatorRow(row, creator == row, choose, onSpace)

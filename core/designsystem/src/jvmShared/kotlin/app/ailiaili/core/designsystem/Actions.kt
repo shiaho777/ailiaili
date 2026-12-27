@@ -3,10 +3,7 @@ package app.ailiaili.core.designsystem
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -14,19 +11,15 @@ import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.material3.Icon
-import androidx.compose.material3.LocalContentColor
-import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -36,12 +29,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -49,47 +37,8 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-
-@Composable
-fun BiliPrimaryButton(
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    enabled: Boolean = true,
-    content: @Composable RowScope.() -> Unit,
-) {
-    val colors = MaterialTheme.colorScheme
-    val interaction = remember { MutableInteractionSource() }
-    val presence by animateFloatAsState(
-        targetValue = if (enabled) 1f else .38f,
-        animationSpec = aliSpring(AliSpring.Snappy),
-        label = "biliPrimaryPresence",
-    )
-    CompositionLocalProvider(
-        LocalContentColor provides colors.onPrimaryContainer,
-        LocalTextStyle provides MaterialTheme.typography.labelLarge,
-    ) {
-        Row(
-            modifier
-                .heightIn(min = 44.dp)
-                .graphicsLayer { alpha = presence }
-                .biliPressScale(interaction)
-                .clip(MaterialTheme.shapes.small)
-                .background(colors.primaryContainer)
-                .aliControlFeedback(interaction, focusColor = colors.onPrimaryContainer)
-                .clickable(
-                    interactionSource = interaction,
-                    indication = null,
-                    enabled = enabled,
-                    role = Role.Button,
-                    onClick = onClick,
-                )
-                .padding(horizontal = 18.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.Center,
-            content = content,
-        )
-    }
-}
+import ui.feice.mochi.basic.MochiProgressRing
+import ui.feice.mochi.effect.content.mochiBounce
 
 /**
  * 播放器/详情页的操作按钮：点赞、投币、收藏、稍后、分享、缓存。
@@ -104,7 +53,6 @@ fun BiliActionPill(
     accent: Color = Color.Unspecified,
     onClick: () -> Unit,
 ) {
-    val interaction = remember { MutableInteractionSource() }
     val colors = MaterialTheme.colorScheme
     val container by animateColorAsState(
         targetValue = when {
@@ -124,30 +72,14 @@ fun BiliActionPill(
         animationSpec = aliSpring(AliSpring.Snappy),
         label = "biliActionPillContent",
     )
-    Row(
-        modifier
-            .heightIn(min = 44.dp)
-            .clip(MaterialTheme.shapes.small)
-            .background(container)
-            .aliControlFeedback(interaction)
-            .clickable(
-                interactionSource = interaction,
-                indication = null,
-                role = Role.Button,
-                onClick = onClick,
-            )
-            .biliPressScale(interaction)
-            .fillMaxWidth()
-            .padding(horizontal = 8.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.Center,
+    StageButton(
+        onClick,
+        modifier.fillMaxWidth(),
+        fill = container,
+        ink = content,
+        padding = PaddingValues(horizontal = 8.dp, vertical = 8.dp),
     ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = null,
-            modifier = Modifier.size(18.dp),
-            tint = content,
-        )
+        StageGlyph(icon, 18.dp, content)
         Text(
             text = label,
             modifier = Modifier.padding(start = 4.dp),
@@ -184,16 +116,6 @@ fun BiliActionItem(
         animationSpec = aliSpring(AliSpring.Snappy),
         label = "biliActionTint",
     )
-    val pop = remember { Animatable(1f) }
-    var seen by remember { mutableStateOf(active) }
-    LaunchedEffect(active) {
-        val activate = active && !seen
-        seen = active
-        if (activate) {
-            pop.snapTo(0.92f)
-            pop.animateTo(1f, aliSpring(AliSpring.Bouncy))
-        } else pop.snapTo(1f)
-    }
     val ring = remember { Animatable(0f) }
     var holding by remember { mutableStateOf(false) }
     val latestLongClick by rememberUpdatedState(onLongClick)
@@ -221,7 +143,7 @@ fun BiliActionItem(
     val action = modifier
         .biliPressScale(interaction, pressedScale = 0.97f)
         .clip(MaterialTheme.shapes.small)
-        .aliControlFeedback(interaction)
+        .stagePress(interaction)
         .then(
             if (onLongClick != null) {
                 Modifier.combinedClickable(
@@ -247,31 +169,16 @@ fun BiliActionItem(
             contentAlignment = Alignment.Center,
         ) {
             if (onLongClick != null && ring.value > 0f) {
-                val stroke = 2.5.dp
-                Canvas(Modifier.matchParentSize()) {
-                    val inset = stroke.toPx() / 2f
-                    drawArc(
-                        color = accent,
-                        startAngle = -90f,
-                        sweepAngle = 360f * ring.value,
-                        useCenter = false,
-                        topLeft = Offset(inset, inset),
-                        size = Size(size.width - inset * 2, size.height - inset * 2),
-                        style = Stroke(width = stroke.toPx(), cap = StrokeCap.Round),
-                    )
-                }
+                MochiProgressRing(
+                    progress = ring.value,
+                    size = if (horizontal) 28.dp else 38.dp,
+                    color = accent,
+                    strokeWidth = 2.5.dp,
+                )
             }
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = tint,
-                modifier = Modifier
-                    .size(20.dp)
-                    .graphicsLayer {
-                        scaleX = pop.value
-                        scaleY = pop.value
-                    },
-            )
+            Box(Modifier.mochiBounce(active, depth = .12f)) {
+                StageGlyph(icon, 20.dp, tint)
+            }
         }
     }
     @Composable

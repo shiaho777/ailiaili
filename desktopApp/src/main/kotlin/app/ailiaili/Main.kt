@@ -1,5 +1,6 @@
 package app.ailiaili
 
+import app.ailiaili.core.designsystem.StageOverlayWhen
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -20,11 +21,15 @@ import app.ailiaili.core.data.APP_ISSUES_URL
 import app.ailiaili.core.data.AppGraph
 import app.ailiaili.core.data.DesktopHost
 import app.ailiaili.core.designsystem.ExternalLinkDialog
-import app.ailiaili.core.designsystem.AccentPalette
+import app.ailiaili.core.designsystem.themeIconPalette
 import app.ailiaili.core.designsystem.BiliTheme
+import app.ailiaili.core.designsystem.DesktopOverlayLayers
 import app.ailiaili.core.designsystem.InstallBiliImages
 import app.ailiaili.core.designsystem.appIconPainter
 import app.ailiaili.core.designsystem.biliPageColor
+import app.ailiaili.core.player.DesktopPlayback
+import app.ailiaili.feature.home.StartupRecommendations
+import app.ailiaili.feature.settings.prepareDesktopControls
 import kotlin.math.roundToInt
 import java.awt.Dimension
 import java.awt.Frame
@@ -37,8 +42,11 @@ import java.util.prefs.Preferences
 fun main() {
     if (!SingleInstance.tryAcquire()) return
     UiWatchdog.start()
+    AppGraph.init()
+    StartupRecommendations.start(AppGraph.repo)
+    val playbackSettings = AppGraph.repo.settings.value
+    DesktopPlayback.warmUp(playbackSettings.desktopHighQualityAudio, playbackSettings.desktopHardwareDecoding)
     application {
-        AppGraph.init()
         DesktopHost.exit = ::exitApplication
         // 创建窗口前先按主屏工作区夹一次，避免小屏 / 竖屏副屏上先出现一个超出屏幕的窗口。
         val workArea = remember { GraphicsEnvironment.getLocalGraphicsEnvironment().maximumWindowBounds }
@@ -70,7 +78,9 @@ fun main() {
             }
         }
         val settings by AppGraph.repo.settings.collectAsState()
-        val icon = appIconPainter(remember(settings.accentHex) { AccentPalette.fromHex(settings.accentHex) })
+        val icon = appIconPainter(remember(settings.accentHex, settings.appearance.nothingPalette) {
+            themeIconPalette(settings.accentHex, settings.appearance.nothingPalette)
+        })
         val trayOk = remember { SystemTray.isSupported() }
         val trayState = rememberTrayState()
         var feedback by remember { mutableStateOf(false) }
@@ -176,16 +186,19 @@ fun main() {
                 }
             }
             DisposableEffect(Unit) { onDispose { saveWindowSize() } }
+            LaunchedEffect(Unit) { prepareDesktopControls() }
             InstallBiliImages()
-            BiliTheme(settings.theme, settings.accentHex, settings.accentFollowSystem, settings.fontPath, settings.backgroundTint) {
+            BiliTheme(settings) {
                 val page = biliPageColor()
                 LaunchedEffect(page) {
                     val awt = java.awt.Color(page.red, page.green, page.blue)
                     backdrop = awt
                     paintBackdrop(awt)
                 }
-                AppRoot()
-                if (feedback) ExternalLinkDialog("反馈问题", APP_ISSUES_URL, { feedback = false })
+                DesktopOverlayLayers {
+                    AppRoot()
+                    StageOverlayWhen(feedback) { ExternalLinkDialog("反馈问题", APP_ISSUES_URL, { feedback = false }) }
+                }
             }
         }
     }

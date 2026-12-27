@@ -76,11 +76,11 @@ class FavoritesTest {
             }
         }
         onNodeWithContentDescription("查找收藏夹").performClick()
-        onNodeWithContentDescription("查找收藏夹").performTextInput("32")
+        onNode(hasSetTextAction() and hasAnyAncestor(hasContentDescription("查找收藏夹"))).performTextInput("32")
         onNodeWithText("目录32").performClick()
         val vm = vms.getValue(32L)
         waitUntil(timeoutMillis = 5000) { !vm.loading }
-        onNodeWithContentDescription("搜索整个收藏夹").performTextInput("海")
+        onNode(hasSetTextAction() and hasAnyAncestor(hasContentDescription("搜索整个收藏夹"))).performTextInput("海")
         waitUntil(timeoutMillis = 5000) { vm.appliedQuery == "海" }
         onNodeWithContentDescription("下一页").assertDoesNotExist()
         onNodeWithContentDescription("收藏夹操作").performClick()

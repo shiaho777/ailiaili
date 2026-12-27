@@ -54,7 +54,7 @@ internal class DynamicScreenTest {
             onNodeWithText("综合").performClick()
             onNode(anchor).assertIsDisplayed()
             onNodeWithContentDescription("搜索动态").performClick()
-            onNodeWithContentDescription("搜索已加载的动态").performTextInput("木板")
+            onNode(hasSetTextAction() and hasAnyAncestor(hasContentDescription("搜索已加载的动态"))).performTextInput("木板")
             waitForIdle()
             onNodeWithText("连播 10 条").performClick()
             waitForIdle()

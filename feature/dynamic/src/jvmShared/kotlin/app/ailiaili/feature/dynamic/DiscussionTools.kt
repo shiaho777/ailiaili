@@ -92,12 +92,11 @@ internal fun DiscussionBar(
                 onResetPosition()
             }
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                BiliSearchField(
-                    filter.query, { update(filter.copy(query = it)) }, null,
+                BiliFindField(
+                    filter.query, { update(filter.copy(query = it)) },
                     "搜索已加载的评论和回复", Modifier.weight(1f),
-                    autoFocus = true, accessibilityLabel = "搜索评论或用户名",
-                )
-                AliStageIconButton(Icons.Filled.Close, "退出评论搜索", vm::leaveDiscussion)
+                    accessibilityLabel = "搜索评论或用户名",
+                    closeLabel = "退出评论搜索", onClose = vm::leaveDiscussion)
             }
             FlowRow(
                 Modifier.fillMaxWidth().padding(start = 2.dp, top = 6.dp, bottom = 3.dp),
@@ -105,9 +104,9 @@ internal fun DiscussionBar(
                 verticalArrangement = Arrangement.spacedBy(4.dp),
                 itemVerticalAlignment = Alignment.CenterVertically,
             ) {
-                BiliFilterChip(filter.author, { update(filter.copy(author = !filter.author)) }, { Text("UP 主") })
-                BiliFilterChip(filter.pictures, { update(filter.copy(pictures = !filter.pictures)) }, { Text("有图") })
-                BiliFilterChip(filter.conversations, { update(filter.copy(conversations = !filter.conversations)) }, { Text("有回复") })
+                BiliFilterChip(filter.author, { update(filter.copy(author = !filter.author)) }, "UP 主")
+                BiliFilterChip(filter.pictures, { update(filter.copy(pictures = !filter.pictures)) }, "有图")
+                BiliFilterChip(filter.conversations, { update(filter.copy(conversations = !filter.conversations)) }, "有回复")
                 if (filter.active) Text("$matches 组", color = colors.onSurfaceVariant, style = MaterialTheme.typography.labelMedium)
             }
         } else {

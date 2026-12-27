@@ -1,28 +1,26 @@
 package app.ailiaili.feature.player
 
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.BoxWithConstraintsScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Remove
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -34,24 +32,27 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.ailiaili.core.designsystem.AliStageIconButton
+import app.ailiaili.core.designsystem.AliStageMenu
 import app.ailiaili.core.designsystem.AliStageMenuOption
-import app.ailiaili.core.designsystem.AliStageSeekBar
 import app.ailiaili.core.designsystem.AliStageTabs
-import app.ailiaili.core.designsystem.aliControlFeedback
+import app.ailiaili.core.designsystem.BiliSlider
+import app.ailiaili.core.designsystem.StageButton
+import app.ailiaili.core.designsystem.StageGlyph
+import app.ailiaili.core.designsystem.StageOptionRow
 import app.ailiaili.core.model.Quality
 import app.ailiaili.core.model.formatClock
 import app.ailiaili.core.model.qnLabel
-import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
+import kotlinx.coroutines.delay
 
 private val rateRows = listOf(.25f, .5f, .75f, 1f, 1.1f, 1.25f, 1.5f, 1.75f, 2f, 2.5f, 3f, 4f).chunked(4)
 
@@ -71,14 +72,14 @@ private fun MenuHeading(title: String, detail: String?) {
 }
 
 @Composable
-internal fun PlayerSpeedMenu(
+internal fun BoxScope.PlayerSpeedMenu(
     expanded: Boolean,
     speed: Float,
     remainingMs: () -> Long,
     onDismiss: () -> Unit,
     onChange: (Float) -> Unit,
 ) {
-    PlayerGlassMenu(expanded, onDismiss, Modifier.width(292.dp), above = true) {
+    AliStageMenu(expanded, onDismiss, width = 292.dp) {
         var draft by remember(speed, expanded) { mutableFloatStateOf(speed) }
         var left by remember { mutableLongStateOf(remainingMs()) }
         LaunchedEffect(expanded) {
@@ -99,7 +100,7 @@ internal fun PlayerSpeedMenu(
                 modifier = Modifier.padding(horizontal = 6.dp).fillMaxWidth(),
             )
         }
-        PlayerGlassDivider()
+        PlayerMenuDivider()
         Row(Modifier.padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             AliStageIconButton(Icons.Rounded.Remove, "减速 0.05 倍", {
                 onChange(snappedSpeed(draft - .05f))
@@ -107,12 +108,11 @@ internal fun PlayerSpeedMenu(
             val interaction = remember { MutableInteractionSource() }
             val change = { fraction: Float -> draft = snappedSpeed(.25f + fraction * 3.75f) }
             val finish = { onChange(draft) }
-            AliStageSeekBar(
-                interactionSource = interaction,
+            BiliSlider(
+                valueRange = 0f..1f,
                 value = ((draft - .25f) / 3.75f).coerceIn(0f, 1f),
                 onValueChange = change,
                 onValueChangeFinished = finish,
-                onMedia = false,
                 modifier = Modifier.weight(1f).height(44.dp).semantics {
                     contentDescription = "微调倍速"
                     stateDescription = speedLabel(draft)
@@ -126,7 +126,7 @@ internal fun PlayerSpeedMenu(
 }
 
 @Composable
-internal fun PlayerQualityMenu(
+internal fun BoxScope.PlayerQualityMenu(
     expanded: Boolean,
     choices: List<Quality>,
     current: Int,
@@ -134,7 +134,7 @@ internal fun PlayerQualityMenu(
     onDismiss: () -> Unit,
     onSelect: (Int) -> Unit,
 ) {
-    PlayerGlassMenu(expanded, onDismiss, Modifier.width(248.dp), above = true) {
+    AliStageMenu(expanded, onDismiss, width = 248.dp) {
         val actual = choices.firstOrNull { it.qn == current }?.label ?: qnLabel(current)
         val preference = if (preferred != null && preferred != current) " · 偏好 ${qnLabel(preferred)}" else ""
         MenuHeading("画质", "正在播放 $actual$preference")
@@ -157,28 +157,24 @@ internal fun PlayerToolGrid(content: @Composable RowScope.() -> Unit) {
 
 @Composable
 internal fun RowScope.PlayerTool(icon: ImageVector, label: String, onClick: () -> Unit) {
-    val interaction = remember { MutableInteractionSource() }
-    Column(
-        Modifier.weight(1f).clip(MaterialTheme.shapes.small)
-            .aliControlFeedback(interaction)
-            .clickable(interaction, null, role = Role.Button, onClick = onClick)
-            .padding(vertical = 10.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        Icon(icon, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.primary)
-        Text(label, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    StageButton(onClick, Modifier.weight(1f), padding = PaddingValues(vertical = 10.dp)) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            StageGlyph(icon, 20.dp, MaterialTheme.colorScheme.primary)
+            Text(label, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
     }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun PlayerOptionsGrid(content: @Composable () -> Unit) {
-    FlowRow(Modifier.fillMaxWidth().padding(horizontal = 6.dp), maxItemsInEachRow = 2) { content() }
+internal fun PlayerOptionsGrid(content: @Composable BoxWithConstraintsScope.() -> Unit) {
+    BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal = 6.dp)) {
+        FlowRow(Modifier.fillMaxWidth(), maxItemsInEachRow = 2) { this@BoxWithConstraints.content() }
+    }
 }
 
 @Composable
-internal fun PlayerOption(
+internal fun BoxWithConstraintsScope.PlayerOption(
     icon: ImageVector,
     label: String,
     value: String? = null,
@@ -186,29 +182,32 @@ internal fun PlayerOption(
     enabled: Boolean = true,
     onClick: () -> Unit,
 ) {
-    val source = remember { MutableInteractionSource() }
     val colors = MaterialTheme.colorScheme
-    val ink = if (enabled) colors.onSurface else colors.onSurface.copy(alpha = .38f)
-    Row(
-        Modifier.fillMaxWidth(if (LocalDensity.current.fontScale > 1.25f) 1f else .5f).heightIn(min = 48.dp)
-            .clip(MaterialTheme.shapes.small)
-            .aliControlFeedback(source, leadingMark = true)
-            .clickable(source, null, enabled = enabled, role = Role.Button, onClick = onClick)
-            .padding(horizontal = 10.dp, vertical = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(icon, null, Modifier.size(19.dp), tint = ink)
-        Column(Modifier.weight(1f)) {
-            Text(label, color = ink, style = MaterialTheme.typography.bodyMedium)
-            if (value != null) Text(value, style = MaterialTheme.typography.labelMedium,
-                color = colors.onSurfaceVariant)
-        }
-        if (shortcut != null) Text(
-            shortcut,
-            Modifier.border(1.dp, colors.outlineVariant, MaterialTheme.shapes.extraSmall)
-                .padding(horizontal = 5.dp, vertical = 1.dp),
-            color = colors.onSurfaceVariant, style = MaterialTheme.typography.labelSmall, maxLines = 1,
-        )
+    val text = rememberTextMeasurer()
+    val type = MaterialTheme.typography
+    val width = with(LocalDensity.current) {
+        val title = text.measure(label, type.bodyLarge, maxLines = 1).size.width.toDp()
+        val hint = shortcut?.let { text.measure(it, type.labelSmall, maxLines = 1).size.width.toDp() + 24.dp } ?: 0.dp
+        72.dp + title + hint
     }
+    val half = with(LocalDensity.current) { (constraints.maxWidth / 2).toDp() }
+    val twoColumns = LocalDensity.current.fontScale <= 1.25f && half >= width
+    StageOptionRow(
+        label = label,
+        detail = value,
+        onClick = onClick,
+        enabled = enabled,
+        modifier = if (twoColumns) Modifier.width(half) else Modifier.fillMaxWidth(),
+        leading = { StageGlyph(icon, 19.dp, colors.primary) },
+        trailing = shortcut?.let { key ->
+            {
+                Text(
+                    key,
+                    Modifier.border(1.dp, colors.outlineVariant, MaterialTheme.shapes.extraSmall)
+                        .padding(horizontal = 5.dp, vertical = 1.dp),
+                    color = colors.onSurfaceVariant, style = MaterialTheme.typography.labelSmall, maxLines = 1,
+                )
+            }
+        },
+    )
 }

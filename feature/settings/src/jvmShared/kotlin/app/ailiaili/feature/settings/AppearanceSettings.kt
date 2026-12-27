@@ -2,19 +2,15 @@ package app.ailiaili.feature.settings
 
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.*
-import androidx.compose.ui.graphics.*
-import androidx.compose.ui.graphics.drawscope.*
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -28,83 +24,93 @@ import kotlinx.coroutines.withContext
 
 @Composable
 internal fun SettingsPane.AppearanceSettings() {
-    val colors = MaterialTheme.colorScheme
-    val dark = colors.surface.luminance() < .36f
-    val palette = if (dark) AccentPalette(colors.primary, colors.primaryContainer)
-        else AccentPalette(colors.primaryContainer, colors.primary)
-    SettingsCard("应用主题", Icons.Filled.Contrast, anchor(SettingTarget.Theme)) {
-        ModePicker(prefs.theme, palette, prefs.backgroundTint) { mode -> update { it.copy(theme = mode) } }
+    val appearance = prefs.appearance
+    val transition = rememberAppearanceTransition()
+    val wallpaper = canFollowSystemAccent() && !appearance.nothingPalette
+    val monet = wallpaper && prefs.accentFollowSystem
+    var reviewing by rememberSaveable { mutableStateOf(false) }
+    fun change(transform: (AppearanceOptions) -> AppearanceOptions) {
+        update { it.copy(appearance = transform(it.appearance)) }
     }
-    SettingsCard(modifier = anchor(SettingTarget.Accent)) {
-        ThemeAccentSettings(
-            prefs.accentHex, prefs.customAccentHex, prefs.accentFollowSystem, prefs.backgroundTint,
-            { hex, system, tint -> update { it.withAccent(hex, system, tint) } },
-        )
-    }
-    FontSettings()
-}
-
-@Composable
-internal fun ModePicker(mode: ThemeMode, palette: AccentPalette, tint: BackgroundTint, choose: (ThemeMode) -> Unit) {
-    val light = remember(palette, tint) { palette.colorScheme(false, tint) }
-    val dark = remember(palette, tint) { palette.colorScheme(true, tint) }
-    val colors = MaterialTheme.colorScheme
-    val modes = ThemeMode.entries
-    AliLinkedTabs(
-        count = modes.size, selected = mode.ordinal, onSelect = { choose(modes[it]) },
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 10.dp),
-        itemSpacing = 4.dp, itemShape = MaterialTheme.shapes.medium, indicatorCorner = 14.dp,
-    ) { index, active ->
-        val option = modes[index]
-        Column(Modifier.fillMaxWidth().padding(7.dp), horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            val edge = if (active) colors.primary else colors.outlineVariant.copy(alpha = .65f)
-            Canvas(Modifier.fillMaxWidth().height(if (LocalWindowForm.current.useRail) 94.dp else 60.dp)
-                .clip(MaterialTheme.shapes.small).border(if (active) 2.dp else 1.dp, edge, MaterialTheme.shapes.small)) {
-                if (option != ThemeMode.Dark) miniature(light)
-                if (option == ThemeMode.Dark) miniature(dark)
-                if (option == ThemeMode.System) clipRect(left = size.width * .5f) { miniature(dark) }
-            }
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                if (active) Icon(Icons.Filled.CheckCircle, null, Modifier.size(15.dp), tint = colors.primary)
-                Text(when (option) {
-                    ThemeMode.System -> "跟随系统"
-                    ThemeMode.Light -> "浅色"
-                    ThemeMode.Dark -> "深色"
-                }, style = MaterialTheme.typography.labelLarge, color = if (active) colors.primary else colors.onSurfaceVariant)
+    AppearanceGroup("配色", anchor(SettingTarget.Theme)) {
+        AppearanceChoice("模式", listOf("跟随系统", "浅色", "深色"), prefs.theme.ordinal) { index ->
+            val mode = ThemeMode.entries[index]
+            transition(mode) { update { it.copy(theme = mode) } }
+        }
+        StageReveal(wallpaper) {
+            WallpaperSwitch(prefs, update)
+        }
+        StageReveal(!appearance.nothingPalette) {
+            AppearanceChoice("取色算法", listOf("Tonal", "Expressive", "Vibrant", "Neutral"), appearance.palette.ordinal) { index ->
+                change { it.copy(palette = ThemePalette.entries[index]) }
             }
         }
+        AppearanceSwitch("纯黑背景", appearance.pureBlack, { enabled ->
+            change { it.copy(pureBlack = enabled) }
+        }, supporting = "深色模式下将页面背景设为纯黑")
     }
-}
-
-private fun DrawScope.miniature(colors: ColorScheme) {
-    val w = size.width
-    val h = size.height
-    fun block(x: Float, y: Float, width: Float, height: Float, color: Color) {
-        drawRoundRect(color, Offset(x * w, y * h), Size(width * w, height * h), CornerRadius(h * .04f))
+    AppearanceGroup("外观", anchor(SettingTarget.Style)) {
+        AppearanceSwitch("Nothing 配色", appearance.nothingPalette, { enabled ->
+            transition(null) { change { it.copy(nothingPalette = enabled) } }
+        }, supporting = "使用中性底色和红色强调色")
+        AppearanceSwitch("衬线体标题", appearance.serifTitles, { enabled ->
+            transition(null) { change { it.copy(serifTitles = enabled) } }
+        }, supporting = "仅标题使用衬线体")
+        HeaderChoice(prefs, update)
+        if (!desktop) {
+            AppearanceSwitch("预测性返回", appearance.predictiveBack, { enabled ->
+                change { it.copy(predictiveBack = enabled) }
+            }, supporting = "从屏幕边缘滑动时预览上一页")
+        }
     }
-    drawRect(colors.background)
-    drawRect(colors.surface, size = Size(.23f * w, h))
-    block(.04f, .12f, .11f, .055f, colors.primary)
-    repeat(4) { i ->
-        block(.04f, .29f + i * .14f, .15f, .07f, if (i == 0) colors.primary else colors.outlineVariant)
+    StageSwap(appearance.nothingPalette, anchor(SettingTarget.Accent).fillMaxWidth()) { nothingPalette ->
+        if (!nothingPalette) {
+            AppearanceGroup("主题色", Modifier, if (monet) "选择色块后停止系统取色，保留当前明暗模式。" else null) {
+                ThemeAccentSettings(
+                    prefs.accentHex, prefs.customAccentHex, monet, prefs.backgroundTint,
+                    { hex, system, tint -> update { it.withAccent(hex, system, tint) } },
+                    paletteStyle = appearance.palette,
+                )
+            }
+        } else {
+            BiliSettingsRow("主题色", Modifier, supporting = "关闭 Nothing 配色后可自选主题色",
+                onClick = { transition(null) { change { it.copy(nothingPalette = false) } } })
+        }
     }
-    block(.29f, .105f, .35f, .09f, colors.surface)
-    drawCircle(colors.primary, h * .05f, Offset(w * .89f, h * .15f))
-    repeat(2) { i ->
-        val x = .29f + i * .35f
-        block(x, .28f, .31f, .38f, colors.primary.copy(alpha = if (i == 0) .30f else .15f))
-        val center = Offset((x + .155f) * w, h * .47f)
-        val r = minOf(h * .075f, w * .045f)
-        drawPath(Path().apply {
-            moveTo(center.x - r * .65f, center.y - r)
-            lineTo(center.x + r, center.y)
-            lineTo(center.x - r * .65f, center.y + r)
-            close()
-        }, colors.primary)
-        block(x, .73f, .27f, .05f, colors.onSurface.copy(alpha = .78f))
-        block(x, .84f, .17f, .035f, colors.onSurfaceVariant.copy(alpha = .45f))
+    val size = LocalWindowSize.current
+    val compact = size.width < 600.dp || size.height < 600.dp
+    AppearanceGroup("显示模式", anchor(SettingTarget.Navigation), when {
+        appearance.layout == LayoutMode.Phone -> "手机布局使用底栏和单栏播放页。"
+        compact -> "当前窗口使用底栏。侧栏偏好在宽度和高度均达到 600 dp 时生效。"
+        size.width < 840.dp -> "宽侧栏在窗口宽度达到 840 dp 时生效。"
+        else -> null
+    }) {
+        AppearanceChoice("布局", listOf("自动", "手机", "平板"), appearance.layout.ordinal) { index ->
+            change { it.copy(layout = LayoutMode.entries[index]) }
+        }
+        StageReveal(appearance.layout != LayoutMode.Phone) {
+            Column {
+                AppearancePicker("导航", listOf("自动", "底栏", "窄侧栏", "宽侧栏"), appearance.navigation.ordinal) { index ->
+                    change { it.copy(navigation = NavigationStyle.entries[index]) }
+                }
+            }
+        }
+        SmallestWidthRow(appearance.smallestWidth) { width -> change { it.copy(smallestWidth = width) } }
     }
+    AppearanceGroup("引导", anchor(SettingTarget.AppearanceGuide)) {
+        AppearanceGuideRow { reviewing = true }
+        AppearanceSwitch("下次启动时显示", appearance.replayGuide, { enabled ->
+            change { it.copy(replayGuide = enabled) }
+        }, supporting = "下次打开应用时再选择一次外观")
+    }
+    AliStageSheet({ reviewing = false }, expanded = reviewing, large = true) {
+        AppearanceRevealHost {
+            AppearanceGuide(prefs, update) { reviewing = false }
+        }
+    }
+    FontSettings()
+    ThemeColorPalette(anchor(SettingTarget.Palette))
+    ThemeSurfaceLevels(anchor(SettingTarget.Surfaces))
 }
 
 @Composable
@@ -151,7 +157,7 @@ private fun SettingsPane.FontSettings() {
         }
     }
     SettingsCard("界面字体", Icons.Filled.TextFields, anchor(SettingTarget.Font), action = {
-        TextButton(onClick = { importFont() }, enabled = !busy) { Text(if (busy) "导入中…" else "导入字体") }
+        BiliTextButton(onClick = { importFont() }, enabled = !busy) { Text(if (busy) "导入中…" else "导入字体") }
     }) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -169,9 +175,9 @@ private fun SettingsPane.FontSettings() {
             else -> if (desktop) 2 else -1
         }, { index ->
             if (index == 2) picking = true else update { it.copy(fontPath = if (index == 0) "" else SystemUiFontPath) }
-        }, Modifier.fillMaxWidth().padding(horizontal = 12.dp))
+        }, Modifier.fillMaxWidth().padding(horizontal = 12.dp), underline = true)
     }
-    if (picking) {
+    StageOverlayWhen(picking) {
         var query by remember { mutableStateOf("") }
         val fonts by produceState<List<String>?>(null) { value = withContext(ioDispatcher) { systemFontFiles() } }
         val matches = remember(query, fonts) { fonts.orEmpty().filter { File(it).name.contains(query.trim(), true) } }
@@ -179,16 +185,21 @@ private fun SettingsPane.FontSettings() {
         LaunchedEffect(query) { scroll.scrollToItem(0) }
         AliStageDialog(
             onDismissRequest = { picking = false },
-            title = { Text("选择系统字体") },
-            confirmButton = { TextButton(onClick = { picking = false }) { Text("取消") } },
+            heading = "选择系统字体",
+            primary = StageAction("取消") { picking = false },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     BiliSearchField(query, { query = it }, null, "搜索字体名称", Modifier.fillMaxWidth(), autoFocus = true)
-                    if (fonts == null) Text("正在读取字体…") else if (matches.isEmpty()) Text("没有匹配的字体")
-                    LazyColumn(Modifier.heightIn(max = 320.dp), state = scroll) {
-                        items(matches) { candidate ->
-                            val file = File(candidate)
-                            AliStageMenuOption(file.nameWithoutExtension, file.name == File(path).name) { importFont(file) }
+                    AliTabContent((fonts == null) to matches.isEmpty(), Modifier.fillMaxWidth()) {
+                        when {
+                            fonts == null -> BiliLoadingState(Modifier.fillMaxWidth(), "正在读取字体…")
+                            matches.isEmpty() -> BiliEmptyState("没有匹配的字体", Modifier.fillMaxWidth())
+                            else -> StageLazyColumn(Modifier.heightIn(max = 320.dp), state = scroll) {
+                                items(matches, key = { it }) { candidate ->
+                                    val file = File(candidate)
+                                    AliStageMenuOption(file.nameWithoutExtension, file.name == File(path).name) { importFont(file) }
+                                }
+                            }
                         }
                     }
                 }

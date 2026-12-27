@@ -1,15 +1,15 @@
 package app.ailiaili
 
+import app.ailiaili.core.designsystem.StageLazyColumn
+import app.ailiaili.core.designsystem.StageOverlay
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import app.ailiaili.core.designsystem.AliStageDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -30,6 +30,7 @@ import androidx.compose.ui.unit.dp
 import app.ailiaili.core.data.AppGraph
 import app.ailiaili.core.data.AppRelease
 import app.ailiaili.core.data.latestAppRelease
+import app.ailiaili.core.designsystem.BiliTextButton
 import app.ailiaili.core.designsystem.ExternalLinkDialog
 import app.ailiaili.core.designsystem.BiliBadge
 import app.ailiaili.core.designsystem.BiliBadgeStyle
@@ -50,52 +51,51 @@ fun UpdatePrompt(enabled: Boolean, skippedVersion: String, defer: Boolean = fals
             isNewerVersion(it.tag, CURRENT_VERSION) && !it.tag.equals(skippedVersion.removePrefix("v"), ignoreCase = true)
         }
     }
-    if (defer) return
-    val message = note ?: return
-    var pending by remember(message) { mutableStateOf<String?>(null) }
-    pending?.let { url ->
-        ExternalLinkDialog(if (url == message.page) "下载新版本" else "更新说明", url, { pending = null },
-            onOpened = { if (url == message.page) note = null })
-        return
+    var pending by remember(note) { mutableStateOf<String?>(null) }
+    StageOverlay(pending?.takeUnless { defer || note == null }) { url ->
+        ExternalLinkDialog(if (url == note?.page) "下载新版本" else "更新说明", url, { pending = null },
+            onOpened = { if (url == note?.page) note = null })
     }
-    AliStageDialog(
-        onDismissRequest = { note = null },
-        title = { Text("发现新版本") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    BiliBadge(
-                        text = "当前 $CURRENT_VERSION",
-                        tone = BiliBadgeTone.Neutral,
-                        style = BiliBadgeStyle.Soft,
-                    )
-                    Text("→")
-                    BiliBadge(
-                        text = message.tag,
-                        style = BiliBadgeStyle.Solid,
-                    )
+    StageOverlay(note?.takeUnless { defer || pending != null }) { message ->
+        AliStageDialog(
+            onDismissRequest = { note = null },
+            title = { Text("发现新版本") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        BiliBadge(
+                            text = "当前 $CURRENT_VERSION",
+                            tone = BiliBadgeTone.Neutral,
+                            style = BiliBadgeStyle.Soft,
+                        )
+                        Text("→")
+                        BiliBadge(
+                            text = message.tag,
+                            style = BiliBadgeStyle.Solid,
+                        )
+                    }
+                    if (message.notes.isNotBlank()) ReleaseNotes(message.notes) { pending = it }
                 }
-                if (message.notes.isNotBlank()) ReleaseNotes(message.notes) { pending = it }
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = { pending = message.page }, enabled = message.page.isNotBlank()) { Text("前往下载") }
-        },
-        dismissButton = {
-            Row {
-                TextButton(onClick = { note = null }) { Text("以后再说") }
-                TextButton(
-                    onClick = {
-                        AppGraph.repo.updateSettings { it.copy(skippedVersion = message.tag) }
-                        note = null
-                    },
-                ) { Text("跳过此版本") }
-            }
-        },
-    )
+            },
+            confirmButton = {
+                BiliTextButton(onClick = { pending = message.page }, enabled = message.page.isNotBlank()) { Text("前往下载") }
+            },
+            dismissButton = {
+                Row {
+                    BiliTextButton(onClick = { note = null }) { Text("以后再说") }
+                    BiliTextButton(
+                        onClick = {
+                            AppGraph.repo.updateSettings { it.copy(skippedVersion = message.tag) }
+                            note = null
+                        },
+                    ) { Text("跳过此版本") }
+                }
+            },
+        )
+    }
 }
 
 private val inlineReleaseFormat = Regex("""\[([^\]]+)]\((https://[^)\s]+)\)|\*\*([^*]+)\*\*""")
@@ -104,7 +104,7 @@ private val inlineReleaseFormat = Regex("""\[([^\]]+)]\((https://[^)\s]+)\)|\*\*
 private fun ReleaseNotes(notes: String, onLink: (String) -> Unit) {
     val color = MaterialTheme.colorScheme.primary
     val lines = remember(notes) { notes.lineSequence().map { it.trim() }.filter { it.isNotEmpty() }.take(120).toList() }
-    LazyColumn(Modifier.heightIn(max = 280.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    StageLazyColumn(Modifier.heightIn(max = 280.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         items(lines) { line ->
             val heading = line.startsWith("#")
             val text = when {

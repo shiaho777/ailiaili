@@ -25,11 +25,11 @@ internal fun WatchLaterAdd(
     val item = preview
     val exists = item != null && items.any { it.bvid == item.bvid || it.aid == item.aid }
     AliStageDialog(
-        onDismissRequest = { if (!saving) close() }, title = { Text("添加到稍后再看") },
+        onDismissRequest = { if (!saving) close() }, heading = "添加到稍后再看",
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlinedTextField(input, { input = it; preview = null; error = null }, Modifier.fillMaxWidth(),
-                    enabled = !reading && !saving, placeholder = { Text("视频链接、BV 号或 av 号") }, maxLines = 3)
+                BiliInput(input, { input = it; preview = null; error = null }, Modifier.fillMaxWidth(),
+                    enabled = !reading && !saving, placeholder = "视频链接、BV 号或 av 号", singleLine = false, maxLines = 3)
                 if (item != null) {
                     VideoListRow(item.title, item.cover, {}, badge = if (item.durationSec > 0) formatClock(item.durationSec * 1000L) else "",
                         coverWidth = 88.dp, panel = true, videoActions = false)
@@ -38,35 +38,31 @@ internal fun WatchLaterAdd(
                 error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             }
         },
-        dismissButton = { TextButton(close, enabled = !saving) { Text("取消") } },
-        confirmButton = {
-            TextButton({
-                error = null
-                if (item == null) {
-                    reading = true
-                    scope.launch {
-                        val result = runCatching { resolve(input.trim()) }
-                        ensureActive()
-                        reading = false
-                        preview = result.getOrNull()?.takeIf { it.aid > 0 }
-                        if (preview == null) error = "未能读取视频，请检查链接和网络后重试。"
-                    }
-                } else {
-                    saving = true
-                    scope.launch {
-                        val result = add(item)
-                        ensureActive()
-                        saving = false
-                        result.onSuccess { added() }.onFailure { error = it.message ?: "添加失败，请重试" }
-                    }
+        secondary = StageAction("取消", enabled = !saving, onClick = close),
+        primary = StageAction(when {
+            reading -> "正在读取…"
+            saving -> "正在添加…"
+            item == null -> "预览视频"
+            else -> "确认添加"
+        }, enabled = input.isNotBlank() && !reading && !saving && !exists) {
+            error = null
+            if (item == null) {
+                reading = true
+                scope.launch {
+                    val result = runCatching { resolve(input.trim()) }
+                    ensureActive()
+                    reading = false
+                    preview = result.getOrNull()?.takeIf { it.aid > 0 }
+                    if (preview == null) error = "未能读取视频，请检查链接和网络后重试。"
                 }
-            }, enabled = input.isNotBlank() && !reading && !saving && !exists) {
-                Text(when {
-                    reading -> "正在读取…"
-                    saving -> "正在添加…"
-                    item == null -> "预览视频"
-                    else -> "确认添加"
-                })
+            } else {
+                saving = true
+                scope.launch {
+                    val result = add(item)
+                    ensureActive()
+                    saving = false
+                    result.onSuccess { added() }.onFailure { error = it.message ?: "添加失败，请重试" }
+                }
             }
         },
     )

@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -19,6 +18,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.ailiaili.core.designsystem.BiliSearchField
+import app.ailiaili.core.designsystem.BiliTextButton
 import app.ailiaili.core.model.MsgSession
 import app.ailiaili.core.model.UrlHit
 import kotlinx.coroutines.Job
@@ -82,7 +82,7 @@ internal fun NewConversation(vm: InboxViewModel, onOpen: (MsgSession) -> Unit) {
                     Text(contact.name, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleSmall)
                     Text("UID ${contact.talkerId}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                TextButton({ vm.rememberContact(contact); onOpen(contact) }) { Text("进入会话") }
+                BiliTextButton({ vm.rememberContact(contact); onOpen(contact) }) { Text("进入会话") }
             }
         }
     }

@@ -1,111 +1,51 @@
 package app.ailiaili.core.designsystem
 
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
-import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.*
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
-import androidx.compose.ui.Alignment
+import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
+import kotlin.math.roundToInt
+import ui.feice.mochi.basic.MochiSlider
+import ui.feice.mochi.utils.MochiHapticProfile
+
+private const val DelayLimit = 30_000
+private const val DelayStep = 500
 
 @Composable
 fun DanmakuDelayControl(delayMs: Int, onChange: (Int) -> Unit, modifier: Modifier = Modifier) {
-    val colors = MaterialTheme.colorScheme
+    var draft by remember(delayMs) { mutableIntStateOf(delayMs) }
     val label = when {
-        delayMs > 0 -> "延后 ${delayMs / 1000.0} 秒"
-        delayMs < 0 -> "提前 ${-delayMs / 1000.0} 秒"
+        draft > 0 -> "延后 ${draft / 1000.0} 秒"
+        draft < 0 -> "提前 ${-draft / 1000.0} 秒"
         else -> "与视频同步"
     }
-    val marker by animateFloatAsState(
-        targetValue = (delayMs.coerceIn(-30_000, 30_000) / 30_000f).coerceIn(-1f, 1f),
-        animationSpec = aliSpring(AliSpring.Spatial),
-        label = "danmaku-delay-marker",
-    )
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        AnimatedContent(
-            targetState = label,
-            transitionSpec = {
-                (fadeIn(aliSpring(AliSpring.Gentle)) + scaleIn(aliSpring(AliSpring.Spatial), initialScale = .96f))
-                    .togetherWith(
-                        fadeOut(aliSpring(AliSpring.Snappy)) +
-                            scaleOut(aliSpring(AliSpring.Spatial), targetScale = .96f),
-                    )
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        StageValue(label, MaterialTheme.typography.bodyMedium)
+        MochiSlider(
+            value = draft.toFloat(),
+            onValueChange = { draft = (it / DelayStep).roundToInt() * DelayStep },
+            onValueChangeFinished = { if (draft != delayMs) onChange(draft) },
+            modifier = Modifier.fillMaxWidth().semantics {
+                contentDescription = "弹幕时间偏移"
+                stateDescription = label
             },
-            label = "danmaku-delay-label",
-        ) { current ->
-            Text(current, style = MaterialTheme.typography.bodyMedium, color = colors.onSurface)
-        }
-        Box(
-            Modifier.fillMaxWidth().height(18.dp).drawWithCache {
-                val thickness = 3.dp.toPx()
-                val radius = 4.dp.toPx()
-                onDrawBehind {
-                    val mid = size.width / 2f
-                    val head = mid + marker * mid
-                    drawLine(colors.outlineVariant, Offset(0f, center.y), Offset(size.width, center.y), thickness, StrokeCap.Round)
-                    if (marker != 0f) drawLine(colors.onSurface, Offset(mid, center.y), Offset(head, center.y), thickness, StrokeCap.Round)
-                    drawCircle(colors.onSurface, radius, Offset(head, center.y))
-                }
-            },
+            valueRange = -DelayLimit.toFloat()..DelayLimit.toFloat(),
+            origin = 0f,
+            steps = 2 * DelayLimit / DelayStep - 1,
+            hapticProfile = MochiHapticProfile.Rich,
         )
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            DelayPill("提前 0.5 秒", enabled = delayMs > -30_000) { onChange((delayMs - 500).coerceAtLeast(-30_000)) }
-            DelayPill("重置", enabled = delayMs != 0) { onChange(0) }
-            DelayPill("延后 0.5 秒", enabled = delayMs < 30_000) { onChange((delayMs + 500).coerceAtMost(30_000)) }
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            val padding = PaddingValues(horizontal = 10.dp)
+            BiliTonalButton({ onChange((delayMs - DelayStep).coerceAtLeast(-DelayLimit)) },
+                enabled = delayMs > -DelayLimit, contentPadding = padding) { Text("提前 0.5 秒") }
+            BiliTonalButton({ onChange(0) }, enabled = delayMs != 0, contentPadding = padding) { Text("重置") }
+            BiliTonalButton({ onChange((delayMs + DelayStep).coerceAtMost(DelayLimit)) },
+                enabled = delayMs < DelayLimit, contentPadding = padding) { Text("延后 0.5 秒") }
         }
-    }
-}
-
-@Composable
-private fun DelayPill(label: String, enabled: Boolean, onClick: () -> Unit) {
-    val colors = MaterialTheme.colorScheme
-    val interaction = remember { MutableInteractionSource() }
-    Box(
-        Modifier
-            .heightIn(min = 40.dp)
-            .biliPressScale(interaction, .96f)
-            .clip(MaterialTheme.shapes.small)
-            .background(colors.surfaceContainerHigh)
-            .aliControlFeedback(interaction)
-            .clickable(
-                interactionSource = interaction,
-                indication = null,
-                enabled = enabled,
-                role = Role.Button,
-                onClick = onClick,
-            )
-            .padding(horizontal = 14.dp, vertical = 8.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            label,
-            style = MaterialTheme.typography.labelLarge,
-            color = colors.onSurface.copy(alpha = if (enabled) 1f else .38f),
-            maxLines = 1,
-        )
     }
 }

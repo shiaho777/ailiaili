@@ -14,6 +14,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.ailiaili.core.data.PersonalLibrary
 import app.ailiaili.core.data.TimeNote
+import app.ailiaili.core.designsystem.BiliTextButton
 import app.ailiaili.core.model.formatClock
 import kotlinx.coroutines.launch
 
@@ -34,6 +35,7 @@ fun TimeNoteEditor(library: PersonalLibrary, note: TimeNote, onClose: () -> Unit
         }
     }
     AliStageDialog(
+        spacious = true,
         onDismissRequest = ::dismiss,
         title = {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -54,7 +56,7 @@ fun TimeNoteEditor(library: PersonalLibrary, note: TimeNote, onClose: () -> Unit
                 if (deleting) {
                     Text(existing?.text.orEmpty().ifBlank { "仅删除本机保存的时间点" }, maxLines = 3, overflow = TextOverflow.Ellipsis)
                 } else {
-                    OutlinedTextField(
+                    BiliFormField(
                         text, { if (it.length <= 500) text = it }, Modifier.fillMaxWidth(),
                         placeholder = { Text("留一句话，或直接保存这个时间点") },
                         minLines = 2, maxLines = 4, enabled = !saving,
@@ -64,7 +66,7 @@ fun TimeNoteEditor(library: PersonalLibrary, note: TimeNote, onClose: () -> Unit
                 if (failed) Text("无法保存更改，请检查存储空间后重试", color = MaterialTheme.colorScheme.error)
             }
         },
-        dismissButton = { TextButton(onClick = ::dismiss, enabled = !saving) { Text("取消") } },
+        dismissButton = { BiliTextButton(onClick = ::dismiss, enabled = !saving) { Text("取消") } },
         confirmButton = {
             BiliPrimaryButton({
                 saving = true

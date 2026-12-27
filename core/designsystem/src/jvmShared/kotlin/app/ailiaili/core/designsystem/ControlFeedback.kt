@@ -1,5 +1,11 @@
 package app.ailiaili.core.designsystem
 
+import ui.feice.mochi.effect.elastic.mochiPressDeform
+import ui.feice.mochi.anim.mochiReduceMotion
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.ui.graphics.drawOutline
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.interaction.InteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
@@ -48,18 +54,35 @@ fun Modifier.aliControlFeedback(
     )
     return drawWithContent {
         drawContent()
-        val overlay = press * .10f + hover * .045f * (1f - press)
+        val overlay = press * .10f + hover * .08f * (1f - press)
         if (overlay > 0f) drawRect(ink.copy(alpha = overlay))
         if (keyboardFocus) {
             val inset = 4.dp.toPx()
-            val halfLength = 7.dp.toPx()
+            val halfLength = 9.dp.toPx()
             val markCenter = if (leadingMark) {
                 Offset(if (layoutDirection == LayoutDirection.Ltr) inset else size.width - inset, center.y)
             } else {
                 Offset(center.x, size.height - inset)
             }
             val delta = if (leadingMark) Offset(0f, halfLength) else Offset(halfLength, 0f)
-            drawLine(focusColor, markCenter - delta, markCenter + delta, 2.dp.toPx(), StrokeCap.Round)
+            drawLine(focusColor, markCenter - delta, markCenter + delta, 3.dp.toPx(), StrokeCap.Round)
         }
+    }
+}
+
+@Composable
+fun Modifier.browsePress(
+    interaction: MutableInteractionSource,
+    shape: Shape = MaterialTheme.shapes.large,
+): Modifier {
+    val hovered by interaction.collectIsHoveredAsState()
+    val overlay by animateColorAsState(
+        if (hovered) MaterialTheme.colorScheme.onSurface.copy(alpha = .07f) else Color.Transparent,
+        aliSpring(AliSpring.Snappy),
+    )
+    val motion = if (mochiReduceMotion()) this else mochiPressDeform(scale = .985f, follow = 0.dp)
+    return motion.stagePress(interaction, shape).drawWithContent {
+        drawContent()
+        if (overlay.alpha > 0f) drawOutline(shape.createOutline(size, layoutDirection, this), overlay)
     }
 }

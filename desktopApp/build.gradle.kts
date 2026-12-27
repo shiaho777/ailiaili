@@ -28,6 +28,9 @@ dependencies {
     implementation(project(":core:model"))
     implementation(project(":core:data"))
     implementation(project(":core:designsystem"))
+    implementation(project(":feature:settings"))
+    implementation(project(":feature:home"))
+    implementation(project(":core:player"))
     implementation(libs.coroutines.swing)
 }
 
@@ -88,6 +91,15 @@ if (windowsHost) {
 compose.desktop {
     application {
         mainClass = "app.ailiaili.MainKt"
+        if (System.getProperty("os.name").startsWith("Mac")) {
+            jvmArgs += listOf(
+                "-XX:+UseZGC",
+                "-Xms64m",
+                "-XX:SoftMaxHeapSize=384m",
+                "-XX:ZUncommitDelay=30",
+                "-XX:MetaspaceSize=80m",
+            )
+        }
         nativeDistributions {
             modules("jdk.unsupported", "jdk.httpserver")
             packageName = "ailiaili"

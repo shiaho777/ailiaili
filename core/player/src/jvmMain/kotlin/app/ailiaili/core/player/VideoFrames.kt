@@ -30,21 +30,13 @@ internal object VideoFrames {
     ): Boolean {
         if (!fits(source, srcPitch, width, height) || !fits(dest, destPitch, width, height)) return false
         val rowBytes = width * 4
-        val src = source.duplicate().apply { clear() }
+        val src = if (source.limit() == source.capacity()) source else source.duplicate().clear()
         dest.clear()
         if (srcPitch == rowBytes && destPitch == rowBytes) {
-            src.limit(rowBytes * height)
-            dest.put(src)
+            dest.put(0, src, 0, rowBytes * height)
         } else {
-            for (row in 0 until height) {
-                val offset = row * srcPitch
-                src.limit(offset + rowBytes)
-                src.position(offset)
-                dest.position(row * destPitch)
-                dest.put(src)
-            }
+            for (row in 0 until height) dest.put(row * destPitch, src, row * srcPitch, rowBytes)
         }
-        dest.position(0)
         return true
     }
 

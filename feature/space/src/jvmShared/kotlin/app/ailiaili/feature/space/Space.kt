@@ -5,7 +5,6 @@ import androidx.compose.foundation.lazy.grid.*
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
@@ -64,7 +63,7 @@ fun SpaceRoute(
         }
     }
     if (visible) RegisterPageRefresh(vm::refresh)
-    BackHandler(visible && (detail || pane.searching), ::back)
+    BackHandler(visible && (detail || pane.searching), { back() })
     LaunchedEffect(pane, pane.term) {
         if (pane is VideoPane && pane.pending) {
             delay(280)
@@ -85,11 +84,8 @@ fun SpaceRoute(
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 val name = vm.info?.name ?: "UP 主空间"
                 AliStagePageHeader(
-                    if (detail) pane.title else name, onBack = ::back,
-                    subtitle = if (detail) ({
-                        Text(if (pane.count > 0) "$name · ${pane.count} 个视频" else name,
-                            maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }) else null,
+                    if (detail) pane.title else name, onBack = { back() },
+                    subtitle = if (!detail) null else if (pane.count > 0) "$name · ${pane.count} 个视频" else name,
                 ) {
                     if (inline) tabs(Modifier.width(tabsWidth).padding(end = 14.dp))
                     AliStageIconButton(
@@ -201,7 +197,7 @@ fun SpaceRoute(
                             }.collect { if (it && pager.error == null) pager.load() }
                         }
                     }
-                    PullToRefreshBox(refreshing, vm::refresh, Modifier.fillMaxSize()) {
+                    BiliRefreshBox(refreshing, vm::refresh, Modifier.fillMaxSize()) {
                         BoxWithConstraints(Modifier.fillMaxSize()) {
                             val min = when (pane) {
                                 vm.favorites -> 286.dp
@@ -214,7 +210,7 @@ fun SpaceRoute(
                                 pane === vm.favorites && !vm.folders.more -> balancedColumns(capacity, folders.size)
                                 else -> capacity
                             }
-                            LazyVerticalGrid(
+                            StageLazyGrid(
                                 columns = GridCells.Fixed(columns), state = grid,
                                 modifier = Modifier.fillMaxSize().smoothWheelScroll(grid, LocalWheelSpeed.current),
                                 contentPadding = PaddingValues(12.dp, 10.dp, 12.dp, 28.dp + bottom),
@@ -224,11 +220,11 @@ fun SpaceRoute(
                                 when {
                                     pending -> full("waiting") { BiliLoadingState(label = "正在查找视频") }
                                     pane === vm.home -> homeSections(
-                                        vm, session, recent, columns, shown, entries, sets, folders,
+                                        vm, session, recent, columns, grid, shown, entries, sets, folders,
                                         onLogin, onRelations, onVideo, author, onPost, openFolder, ::submit,
                                     )
                                     pane === vm.feed -> items(entries, key = { it.id }, span = { GridItemSpan(maxLineSpan) }) {
-                                        PostCard(it, onVideo, onPost, author)
+                                        Box(stageGridItem()) { PostCard(it, onVideo, onPost, author) }
                                     }
                                     pane === vm.sets -> {
                                         items(sets, key = { "set-${it.series}-${it.id}" },
@@ -236,16 +232,16 @@ fun SpaceRoute(
                                         ) { set ->
                                             val previews = rememberFilteredVideos(set.videos)
                                             if (sets.size <= 2 && wide && set.videos.isNotEmpty()) {
-                                                CollectionPreview(set, previews, pane.term, onVideo) { vm.open(set) }
-                                            } else CollectionCard(set) { vm.open(set) }
+                                                Box(stageGridItem()) { CollectionPreview(set, previews, pane.term, onVideo) { vm.open(set) } }
+                                            } else Box(stageGridItem()) { CollectionCard(set) { vm.open(set) } }
                                         }
                                     }
                                     pane === vm.favorites -> items(folders, key = { it.id }) {
-                                        FolderRow(it) { openFolder(it) }
+                                        Box(stageGridItem()) { FolderRow(it) { openFolder(it) } }
                                     }
                                     pane is VideoPane -> {
                                         if (fallback && shown.isNotEmpty()) full("fallback") { Hint("在线搜索失败，以下为已加载投稿中的匹配项") }
-                                        videoItems(shown, pane.list, vm, onVideo, author)
+                                        videoItems(shown, pane.list, vm, grid, onVideo, author)
                                     }
                                 }
                                 if (pager != null && !pending) {
@@ -293,14 +289,14 @@ internal fun PagerFooter(pager: SpacePager<*, *>, count: Int, local: Boolean) {
             retryLabel = if (pager.rows.isEmpty()) "重新加载" else "重试",
         )
         pager.more -> Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-            TextButton(onClick = pager::load) { Text(if (local) "继续加载 · 已加载 ${pager.rows.size} 条" else "加载更多") }
+            BiliTextButton(onClick = pager::load) { Text(if (local) "继续加载 · 已加载 ${pager.rows.size} 条" else "加载更多") }
         }
         count > 0 -> Hint("已显示 $count 条")
     }
 }
 
 private fun LazyGridScope.homeSections(
-    vm: SpaceViewModel, session: Session, recent: StateFlow<List<ResumePlayback>>, columns: Int,
+    vm: SpaceViewModel, session: Session, recent: StateFlow<List<ResumePlayback>>, columns: Int, grid: LazyGridState,
     shown: List<VideoItem>, entries: List<DynamicEntry>, sets: List<SpaceCollection>, folders: List<FavFolder>,
     onLogin: () -> Unit, onRelations: (Long, Boolean) -> Unit, onVideo: (VideoItem) -> Unit,
     author: (VideoItem) -> Unit, onPost: (String) -> Unit, openFolder: (FavFolder) -> Unit, submit: () -> Unit,
@@ -336,18 +332,18 @@ private fun LazyGridScope.homeSections(
         }
     }
     heading("最新投稿", SpaceSection.Videos, vm.uploads.base, shown.size)
-    videoItems(shown.take(columns), false, vm, onVideo, author)
+    videoItems(shown.take(columns), false, vm, grid, onVideo, author)
     heading("近期动态", SpaceSection.Dynamic, vm.posts, entries.size)
     entries.firstOrNull()?.let { entry ->
         full("recent") { PostCard(entry, onVideo, onPost, author) }
     }
     heading("合集与系列", SpaceSection.Collections, vm.collections, sets.size)
     items(sets.take(columns), key = { "set-${it.series}-${it.id}" }) { set ->
-        CollectionCard(set) { vm.open(set) }
+        Box(stageGridItem()) { CollectionCard(set) { vm.open(set) } }
     }
     heading("公开收藏夹", SpaceSection.Favs, vm.folders, folders.size)
     items(folders.take(columns), key = { "fav-${it.id}" }) { folder ->
-        FolderRow(folder, compact = true) { openFolder(folder) }
+        Box(stageGridItem()) { FolderRow(folder, compact = true) { openFolder(folder) } }
     }
     if (pane.term.isNotBlank() && shown.isEmpty() && entries.isEmpty() && sets.isEmpty() && folders.isEmpty()) {
         full("empty") { Hint("已加载内容中没有匹配项，可搜索全部投稿") }

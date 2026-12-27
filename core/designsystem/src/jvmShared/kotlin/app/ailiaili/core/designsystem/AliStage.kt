@@ -1,70 +1,100 @@
 package app.ailiaili.core.designsystem
 
-import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.width
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.text.rememberTextMeasurer
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsHoveredAsState
+import ui.feice.mochi.theme.MochiTheme
+import ui.feice.mochi.navigation.LocalMochiTitleBarReservation
+import ui.feice.mochi.navigation.MochiTitleBarReservation
+import ui.feice.mochi.navigation.MochiTitleBar
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.DragInteraction
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material3.LocalContentColor
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.isSpecified
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
+import kotlinx.collections.immutable.toImmutableList
+import ui.feice.mochi.basic.MochiButtonDefaults
+import ui.feice.mochi.basic.MochiButtonStyle
+import ui.feice.mochi.basic.MochiIconButton
+import ui.feice.mochi.basic.MochiSlider
+import ui.feice.mochi.basic.MochiSliderDefaults
+import ui.feice.mochi.basic.MochiSurface
+import ui.feice.mochi.basic.MochiTabBarDefaults
+import ui.feice.mochi.basic.MochiTabRow
+import ui.feice.mochi.material3.MochiMaterialTheme
+import ui.feice.mochi.navigation.mochiScrollEdgeFade
+import ui.feice.mochi.theme.LocalContentColor as MochiContentColor
+import ui.feice.mochi.theme.LocalMochiMaterials
+import ui.feice.mochi.theme.defaultShapes
 
 @Composable
 fun AliStageHeader(
     modifier: Modifier = Modifier,
+    onMedia: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
-    Column(modifier.fillMaxWidth().padding(top = top), content = content)
+    val edge = LocalMochiMaterials.current.scrollEdge
+    val bar = if (edge == null || onMedia) modifier else modifier.zIndex(1f)
+        .mochiScrollEdgeFade(MaterialTheme.colorScheme.background, extent = edge.extent)
+    Column(bar.fillMaxWidth().padding(top = top), content = content)
 }
 
 @Composable
@@ -72,37 +102,56 @@ fun AliStagePageHeader(
     title: String,
     modifier: Modifier = Modifier,
     onBack: (() -> Unit)? = null,
-    subtitle: (@Composable () -> Unit)? = null,
+    subtitle: String? = null,
     globalSearch: Boolean = true,
     actions: @Composable RowScope.() -> Unit = {},
 ) {
-    AliStageHeader(modifier) {
-        val channel = LocalAliChannelPage.current
-        val search = LocalChannelSearch.current
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = if (LocalWindowForm.current.useRail) 20.dp else 12.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            if (onBack != null && !channel) AliStageIconButton(Icons.AutoMirrored.Filled.ArrowBack, "返回", onBack)
-            Column(Modifier.weight(1f).padding(vertical = 6.dp)) {
-                Text(
-                    title, color = MaterialTheme.colorScheme.onSurface,
-                    style = if (channel) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.titleLarge,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis,
-                )
-                if (subtitle != null) {
-                    CompositionLocalProvider(
-                        LocalContentColor provides MaterialTheme.colorScheme.onSurfaceVariant,
-                        androidx.compose.material3.LocalTextStyle provides MaterialTheme.typography.bodySmall,
-                        content = subtitle,
-                    )
-                }
+    val channel = LocalAliChannelPage.current
+    val search = LocalChannelSearch.current
+    val back = onBack?.takeUnless { channel }
+    val colors = MaterialTheme.colorScheme
+    BoxWithConstraints(modifier.fillMaxWidth().zIndex(1f)) {
+        val density = LocalDensity.current
+        val scale = density.fontScale.coerceAtLeast(1f)
+        val nav = if (back == null) 0.dp else 58.dp
+        val measurer = rememberTextMeasurer()
+        val styles = MochiTheme.textStyles
+        val titleWidth = remember(measurer, title, subtitle, styles, density) {
+            val heading = measurer.measure(title, styles.navTitle, maxLines = 1, softWrap = false)
+            val detail = subtitle?.let {
+                measurer.measure(it, styles.footnote.copy(fontSize = 12.sp, lineHeight = 14.sp), maxLines = 1, softWrap = false)
             }
-            if (channel && search != null && globalSearch) BiliHeaderAction(
-                Icons.Filled.Search, "全站搜索", search, showLabel = LocalWindowForm.current.useRail, tonal = false,
+            with(density) { maxOf(heading.size.width, detail?.size?.width ?: 0).toDp() }
+        }
+        val reservation = if (titleWidth + nav + 152.dp <= maxWidth) {
+            remember(maxWidth, titleWidth, nav) {
+                MochiTitleBarReservation(0.dp, 0.dp, titleWidth + nav + 30.dp - maxWidth / 2)
+            }
+        } else null
+        val limit = ((maxWidth - 160.dp) / 2).coerceAtLeast(48.dp)
+        CompositionLocalProvider(LocalMochiTitleBarReservation provides reservation) {
+            MochiTitleBar(
+                title = title,
+                subtitle = subtitle,
+                barHeight = (if (subtitle == null) 62.dp else 70.dp) * scale.coerceAtMost(1.5f),
+                background = colors.background,
+                navigationIcon = back?.let { click ->
+                    { AliStageIconButton(Icons.AutoMirrored.Filled.ArrowBack, "返回", click) }
+                },
+                actions = {
+                    val area = if (reservation == null) Modifier.widthIn(max = limit) else Modifier
+                    Row(
+                        area.horizontalScroll(rememberScrollState()),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        if (channel && search != null && globalSearch) BiliHeaderAction(
+                            Icons.Filled.Search, "全站搜索", search, showLabel = LocalWindowForm.current.useRail, tonal = false,
+                        )
+                        actions()
+                    }
+                },
             )
-            actions()
         }
     }
 }
@@ -120,11 +169,11 @@ fun AliStageTabs(
 ) {
     if (labels.isEmpty()) return
     val colors = MaterialTheme.colorScheme
-    val selection = if (onMedia) lerp(AliColors.StagePanel, aliPlaybackAccent(), .20f) else colors.primaryContainer
+    val selection = if (onMedia) lerp(AliColors.StagePanel, aliPlaybackAccent(), .20f) else colors.secondaryContainer
     val selectedInk = when {
         onMedia -> AliColors.StageInk
-        underline -> colors.onSurface
-        else -> colors.onPrimaryContainer
+        underline -> colors.primary
+        else -> colors.onSecondaryContainer
     }
     val labelInk = if (onMedia) AliColors.StageMuted else colors.onSurfaceVariant
     val material = when {
@@ -156,26 +205,35 @@ fun AliStageTabs(
             }
             else -> Modifier
         }
+        val gesture = if (scrolling || !constraints.hasBoundedWidth) AliTabDrag.None else drag
+        if (underline) {
+            MochiTabRow(
+                tabs = remember(labels) { labels.toImmutableList() },
+                selectedIndex = selected,
+                onSelect = onSelect,
+                modifier = tabWidth.tabRowDrag(labels.size, selected, gesture, onSelect),
+                colors = MochiTabBarDefaults.colors(selectedContent = selectedInk, content = labelInk),
+            )
+            return@BoxWithConstraints
+        }
         AliLinkedTabs(
             count = labels.size,
             selected = selected,
             onSelect = onSelect,
             modifier = tabWidth
-                .padding(vertical = if (underline) 0.dp else 3.dp)
+                .padding(vertical = 3.dp)
                 .then(
                     if (floating || onMedia) {
                         Modifier.aliMaterial(material, MaterialTheme.shapes.medium, shadowed = false)
                     } else Modifier,
                 )
-                .padding(horizontal = if (floating || onMedia) 4.dp else 0.dp, vertical = if (underline) 0.dp else 2.dp),
-            drag = if (scrolling || !constraints.hasBoundedWidth) AliTabDrag.None else drag,
-            indicatorColor = if (underline) colors.primary else selection,
-            indicatorCorner = 14.dp,
-            indicatorInset = if (underline) 0.dp else 3.dp,
-            underline = underline,
+                .padding(horizontal = if (floating || onMedia) 4.dp else 0.dp, vertical = 2.dp),
+            drag = gesture,
+            indicatorColor = selection,
+            indicatorCorner = 24.dp,
+            indicatorInset = 3.dp,
             itemMinHeight = 44.dp,
-            itemShape = MaterialTheme.shapes.small,
-            leadingMark = underline,
+            itemShape = CircleShape,
             focusColor = if (onMedia) aliPlaybackAccent() else colors.primary,
         ) { index, active ->
             Text(
@@ -202,54 +260,48 @@ fun AliStageIconButton(
     enabled: Boolean = true,
     selected: Boolean? = null,
     overVideo: Boolean = false,
-    iconSize: Dp = 20.dp,
+    iconSize: Dp = 22.dp,
 ) {
     val colors = MaterialTheme.colorScheme
-    val interaction = remember { MutableInteractionSource() }
-    val hovered by interaction.collectIsHoveredAsState()
+    val media = onMedia || overVideo
+    val accent = if (media) aliPlaybackAccent() else colors.primary
     val highlighted = selected == true
-    val accent = if (overVideo || onMedia) aliPlaybackAccent() else colors.primary
-    val foreground = when {
+    val ink = when {
         overVideo && highlighted -> accent
-        overVideo && hovered && enabled -> Color.White
         overVideo -> AliColors.StageInk
-        highlighted -> colors.onPrimaryContainer
         emphasized && onMedia -> AliColors.Ink
+        highlighted || emphasized -> colors.onPrimaryContainer
         onMedia -> AliColors.StageInk
-        emphasized -> colors.onPrimaryContainer
         else -> colors.onSurface
     }
-    val shape = if (highlighted || emphasized) MaterialTheme.shapes.small else CircleShape
-    Box(
-        modifier.size(44.dp)
-            .then(if (selected != null) Modifier.semantics { this.selected = selected } else Modifier)
-            .clickable(
-                interactionSource = interaction,
-                indication = null,
-                enabled = enabled,
-                role = Role.Button,
-                onClick = onClick,
+    val style = MochiButtonStyle.Text
+    Box(modifier, propagateMinConstraints = true) {
+        MochiIconButton(
+            onClick = onClick,
+            enabled = enabled,
+            modifier = Modifier.semantics(mergeDescendants = true) {
+                contentDescription = label
+                if (selected != null) this.selected = selected
+            },
+            size = 48.dp,
+            style = style,
+            behavior = ControlBehavior,
+            cornerRadius = if (!overVideo && (highlighted || emphasized)) 16.dp else 24.dp,
+            colors = MochiButtonDefaults.colors(style).copy(
+                container = when {
+                    overVideo -> Color.Transparent
+                    emphasized && onMedia -> accent
+                    highlighted || emphasized -> colors.primaryContainer
+                    else -> Color.Transparent
+                },
+                content = ink,
+                disabledContent = ink.copy(alpha = .38f),
+                pressedContainer = if (media) accent.copy(alpha = .24f) else colors.secondaryContainer,
+                glow = Color.Transparent,
             ),
-        contentAlignment = Alignment.Center,
-    ) {
-        Box(
-            Modifier.size(38.dp).biliPressScale(interaction, .95f)
-                .then(
-                    when {
-                        overVideo -> Modifier.clip(shape)
-                        highlighted -> Modifier.clip(shape).background(colors.primaryContainer)
-                        emphasized && onMedia -> Modifier.clip(shape).background(accent)
-                        emphasized -> Modifier.clip(shape).background(colors.primaryContainer)
-                        else -> Modifier.clip(shape)
-                    },
-                )
-                .aliControlFeedback(
-                    interaction, focusColor = accent,
-                    surfaceFeedback = !overVideo,
-                ),
-            contentAlignment = Alignment.Center,
         ) {
-            Icon(icon, label, Modifier.size(iconSize), tint = if (enabled) foreground else foreground.copy(alpha = .38f))
+            if (media) StageGlyph(icon, iconSize, MochiContentColor.current)
+            else Icon(icon, null, Modifier.size(iconSize), tint = MochiContentColor.current)
         }
     }
 }
@@ -261,10 +313,14 @@ fun AliStagePanel(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
-        Column(
-            modifier.aliMaterial(AliMaterial.Panel, MaterialTheme.shapes.large).padding(contentPadding),
-            content = content,
-        )
+        MochiSurface(
+            modifier = modifier,
+            color = MaterialTheme.colorScheme.fillFor(AliMaterial.Panel),
+            contentColor = MaterialTheme.colorScheme.onSurface,
+            shape = defaultShapes().largeIncreased,
+        ) {
+            Column(Modifier.padding(contentPadding), content = content)
+        }
     }
 }
 
@@ -332,45 +388,73 @@ fun AliStageSeekBar(
     activeColor: Color = Color.Unspecified,
 ) {
     val colors = MaterialTheme.colorScheme
-    val keyboardFocus = interactionSource.hasKeyboardFocus()
-    val inactive = if (onMedia) AliColors.StageMuted.copy(alpha = .32f) else colors.outlineVariant
-    val cachedTrack = if (onMedia) AliColors.StageInk.copy(alpha = .28f) else colors.outline.copy(alpha = .68f)
     val accent = when {
-        enabled && activeColor != Color.Unspecified -> activeColor
-        onMedia && enabled -> aliPlaybackAccent()
-        onMedia -> AliColors.StageMuted
-        enabled -> colors.primary
-        else -> colors.outline
+        activeColor.isSpecified -> activeColor
+        onMedia -> aliPlaybackAccent()
+        else -> colors.primary
     }
-    Slider(
-        value = value,
-        onValueChange = onValueChange,
-        onValueChangeFinished = onValueChangeFinished,
-        modifier = modifier,
-        enabled = enabled,
-        interactionSource = interactionSource,
-        thumb = { Spacer(Modifier.size(20.dp, 10.dp)) },
-        track = {
-            Box(Modifier.fillMaxWidth().height(14.dp).drawWithCache {
-                val thickness = 3.dp.toPx()
-                onDrawBehind {
-                    val start = Offset(0f, center.y)
-                    val fraction = value.coerceIn(0f, 1f)
-                    val head = Offset(fraction * size.width, center.y)
-                    drawLine(inactive, start, Offset(size.width, center.y), thickness, StrokeCap.Round)
-                    val cached = buffered?.coerceIn(0f, 1f) ?: 0f
-                    if (cached > fraction) {
-                        drawLine(cachedTrack, start, Offset(cached * size.width, center.y), thickness, StrokeCap.Round)
+    val inactive = if (onMedia) AliColors.StageMuted.copy(alpha = .32f) else colors.outlineVariant
+    val cached = if (onMedia) AliColors.StageInk.copy(alpha = .38f) else colors.outline.copy(alpha = .68f)
+    val dragging by interactionSource.collectIsDraggedAsState()
+    val thickness by animateDpAsState(if (dragging) 9.dp else 5.dp, aliSpring(AliSpring.Snappy))
+    val commit by rememberUpdatedState(onValueChangeFinished)
+    val update by rememberUpdatedState(onValueChange)
+    var touchFraction by remember { mutableFloatStateOf(Float.NaN) }
+    val track = modifier.pointerInput(enabled, interactionSource) {
+        if (!enabled) return@pointerInput
+        awaitEachGesture {
+            val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+            touchFraction = Float.NaN
+            if (down.type == PointerType.Mouse) return@awaitEachGesture
+            val inset = StageTimelineInset.toPx()
+            val span = (size.width - 2 * inset).coerceAtLeast(1f)
+            val start = DragInteraction.Start()
+            interactionSource.tryEmit(start)
+            try {
+                do {
+                    val event = awaitPointerEvent(PointerEventPass.Main)
+                    val pointer = event.changes.firstOrNull { it.id == down.id } ?: break
+                    if (pointer.isConsumed && pointer.pressed) {
+                        touchFraction = ((pointer.position.x - inset) / span).coerceIn(0f, 1f)
                     }
-                    if (fraction > 0f) drawLine(accent, start, head, thickness, StrokeCap.Round)
-                    if (keyboardFocus) {
-                        val halfHeight = Offset(0f, 5.dp.toPx())
-                        drawLine(accent, head - halfHeight, head + halfHeight, 4.dp.toPx(), StrokeCap.Round)
-                    } else {
-                        drawCircle(accent, (if (enabled) 4.dp else 3.dp).toPx(), head)
-                    }
-                }
-            })
-        },
-    )
+                } while (pointer.pressed)
+            } finally {
+                interactionSource.tryEmit(DragInteraction.Stop(start))
+            }
+        }
+    }.drawWithCache {
+        val inset = StageTimelineInset.toPx().coerceAtMost(size.width / 2f)
+        val span = size.width - 2f * inset
+        val head = inset + span * value.coerceIn(0f, 1f)
+        val end = size.width - inset
+        val cacheEnd = inset + span * (buffered ?: 0f).coerceIn(0f, 1f)
+        val stroke = thickness.toPx()
+        val gap = 5.dp.toPx() + stroke / 2f
+        onDrawBehind {
+            if (head + gap < end) {
+                drawLine(inactive, Offset(head + gap, center.y), Offset(end, center.y), stroke, StrokeCap.Round)
+                if (cacheEnd > head + gap) drawLine(cached, Offset(head + gap, center.y), Offset(cacheEnd, center.y), stroke, StrokeCap.Round)
+            }
+            if (head - gap > inset) drawLine(accent, Offset(inset, center.y), Offset(head - gap, center.y), stroke, StrokeCap.Round)
+        }
+    }
+    MochiMaterialTheme(useMochiControls = false) {
+        MochiSlider(
+            value = value,
+            onValueChange = { update(if (touchFraction.isNaN()) it else touchFraction) },
+            onValueChangeFinished = {
+                touchFraction = Float.NaN
+                commit()
+            },
+            modifier = track.padding(horizontal = StageTimelineInset - 2.dp),
+            enabled = enabled,
+            colors = MochiSliderDefaults.colors(
+                thumb = accent,
+                activeTrack = Color.Transparent,
+                inactiveTrack = Color.Transparent,
+            ),
+        )
+    }
 }
+
+val StageTimelineInset = 10.dp

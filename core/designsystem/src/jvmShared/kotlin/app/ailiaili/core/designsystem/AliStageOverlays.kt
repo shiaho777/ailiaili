@@ -1,301 +1,312 @@
 package app.ailiaili.core.designsystem
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.MutableTransitionState
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.key.*
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.dialog
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.IntRect
-import androidx.compose.ui.unit.IntSize
-import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import androidx.compose.ui.window.Popup
-import androidx.compose.ui.window.PopupPositionProvider
-import androidx.compose.ui.window.PopupProperties
-import kotlinx.coroutines.flow.first
+import app.ailiaili.core.data.isDesktopHost
+import kotlinx.collections.immutable.toImmutableList
+import ui.feice.mochi.basic.*
+
+@Composable
+private fun Modifier.overlayKeys(dismiss: () -> Unit, arrowNavigation: Boolean = false): Modifier {
+    val focus = LocalFocusManager.current
+    return onKeyEvent {
+        if (it.type != KeyEventType.KeyDown) false else when (it.key) {
+            Key.Escape -> { dismiss(); true }
+            Key.DirectionDown -> arrowNavigation && focus.moveFocus(FocusDirection.Next)
+            Key.DirectionUp -> arrowNavigation && focus.moveFocus(FocusDirection.Previous)
+            else -> false
+        }
+    }
+}
+
+private class OverlayLifetime {
+    var mounted by mutableStateOf(false)
+        private set
+
+    @Composable
+    fun track() {
+        DisposableEffect(this) {
+            mounted = true
+            onDispose { mounted = false }
+        }
+    }
+}
+
+private val LocalOverlayLifetime = compositionLocalOf<OverlayLifetime?> { null }
+private val LocalOverlayOpen = compositionLocalOf { true }
+
+@Composable
+fun <T : Any> StageOverlay(item: T?, content: @Composable (T) -> Unit) {
+    val lifetime = remember { OverlayLifetime() }
+    var previous by remember { mutableStateOf<T?>(null) }
+    val open = item != null
+    val current = item ?: previous?.takeIf { lifetime.mounted }
+    SideEffect { previous = current }
+    if (current != null) {
+        CompositionLocalProvider(
+            LocalOverlayLifetime provides lifetime,
+            LocalOverlayOpen provides open,
+        ) { content(current) }
+    }
+}
+
+@Composable
+fun StageOverlayWhen(open: Boolean, content: @Composable () -> Unit) {
+    StageOverlay(if (open) Unit else null) { content() }
+}
+
+@Composable
+private fun OverlayContent(content: @Composable () -> Unit) {
+    LocalOverlayLifetime.current?.track()
+    CompositionLocalProvider(LocalOverlayLifetime provides null, LocalOverlayOpen provides true, content = content)
+}
+
+class StageAction(
+    val label: String,
+    val enabled: Boolean = true,
+    val destructive: Boolean = false,
+    val onClick: () -> Unit,
+)
 
 @Composable
 fun AliStageDialog(
     onDismissRequest: () -> Unit,
-    confirmButton: @Composable () -> Unit,
+    confirmButton: (@Composable () -> Unit)? = null,
     modifier: Modifier = Modifier,
     dismissButton: (@Composable () -> Unit)? = null,
     title: (@Composable () -> Unit)? = null,
     text: (@Composable () -> Unit)? = null,
     properties: DialogProperties = DialogProperties(),
-    keepActionsVisible: Boolean = false,
+    visible: Boolean = true,
+    heading: String = "",
+    primary: StageAction? = null,
+    secondary: StageAction? = null,
     material: AliMaterial = AliMaterial.Floating,
+    spacious: Boolean = false,
+    centeredMaxHeight: Dp = MochiSheetDefaults.CenteredMaxHeight,
 ) {
     val colors = MaterialTheme.colorScheme
-    val shape = MaterialTheme.shapes.extraLarge
-    val visibility = remember { MutableTransitionState(false) }
-    var closing by remember { mutableStateOf(false) }
-    val dismiss = rememberUpdatedState(onDismissRequest)
-    val scrimInteraction = remember { MutableInteractionSource() }
-    LaunchedEffect(Unit) { visibility.targetState = true }
-    LaunchedEffect(closing) {
-        if (!closing) return@LaunchedEffect
-        snapshotFlow { visibility.currentState }.first { !it }
-        dismiss.value()
-        closing = false
-        visibility.targetState = true
-    }
-    val requestDismiss = {
-        if (!closing) {
-            closing = true
-            visibility.targetState = false
+    val body: @Composable () -> Unit = {
+        Column(
+            modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            if (title != null) CompositionLocalProvider(
+                LocalContentColor provides colors.onSurface,
+                LocalTextStyle provides MaterialTheme.typography.titleLarge,
+                content = title,
+            )
+            if (text != null) CompositionLocalProvider(
+                LocalContentColor provides colors.onSurfaceVariant,
+                LocalTextStyle provides MaterialTheme.typography.bodyMedium,
+            ) {
+                Box(Modifier.weight(1f, fill = false)) { text() }
+            }
+            if (confirmButton != null || dismissButton != null) FlowRow(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End),
+                itemVerticalAlignment = Alignment.CenterVertically,
+            ) {
+                dismissButton?.invoke()
+                confirmButton?.invoke()
+            }
         }
     }
-    val scrim by animateFloatAsState(
-        targetValue = if (visibility.targetState) 1f else 0f,
-        animationSpec = aliSpring(AliSpring.Gentle),
-        label = "stage-dialog-scrim",
-    )
-    Dialog(
-        onDismissRequest = requestDismiss,
-        properties = DialogProperties(
-            dismissOnBackPress = properties.dismissOnBackPress,
-            dismissOnClickOutside = false,
-            usePlatformDefaultWidth = false,
-        ),
-    ) {
-        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Box(
-                Modifier.fillMaxSize()
-                    .background(colors.scrim.copy(alpha = .34f * scrim))
-                    .then(
-                        if (properties.dismissOnClickOutside) {
-                            Modifier.clickable(
-                                interactionSource = scrimInteraction,
-                                indication = null,
-                                onClick = requestDismiss,
-                            )
-                        } else {
-                            Modifier
-                        },
-                    ),
-            )
-            AnimatedVisibility(
-                visibleState = visibility,
-                modifier = Modifier.padding(horizontal = 16.dp).widthIn(max = 520.dp),
-                enter = fadeIn(aliSpring(AliSpring.Gentle)) + scaleIn(aliSpring(AliSpring.Bouncy), initialScale = .92f),
-                exit = fadeOut(aliSpring(AliSpring.Snappy)) + scaleOut(aliSpring(AliSpring.Spatial), targetScale = .94f),
-                label = "stage-dialog",
-            ) {
-                Column(
-                    modifier.fillMaxWidth()
-                        .aliMaterial(material, shape, elevated = material == AliMaterial.Floating)
-                        .padding(horizontal = 22.dp, vertical = 20.dp),
-                    verticalArrangement = Arrangement.spacedBy(14.dp),
-                ) {
-                    if (title != null) {
-                        CompositionLocalProvider(
-                            LocalContentColor provides colors.onSurface,
-                            LocalTextStyle provides MaterialTheme.typography.titleLarge,
-                            content = title,
-                        )
-                    }
-                    if (text != null) {
-                        CompositionLocalProvider(
-                            LocalContentColor provides colors.onSurfaceVariant,
-                            LocalTextStyle provides MaterialTheme.typography.bodyMedium,
-                        ) {
-                            if (keepActionsVisible) Box(Modifier.weight(1f, fill = false)) { text() }
-                            else text()
-                        }
-                    }
-                    Row(
-                        Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        dismissButton?.invoke()
-                        confirmButton()
-                    }
-                }
-            }
+    val surface = if (material == AliMaterial.Panel) colors.surfaceContainer else colors.surfaceContainerHigh
+    if (spacious) {
+        AliStageSheet(onDismissRequest, expanded = visible, large = true, centeredMaxHeight = centeredMaxHeight) {
+            Box(Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 10.dp)) { body() }
+        }
+    } else {
+        val open = visible && LocalOverlayOpen.current
+        val lifetime = remember { OverlayLifetime() }
+        if (!open && !lifetime.mounted) return
+        val actionHandled = remember { mutableStateOf(false) }
+        fun StageAction.button(role: MochiDialogActionRole) = MochiDialogAction(
+            label,
+            if (destructive) MochiDialogActionRole.Destructive else role,
+            enabled = enabled,
+        ) {
+            actionHandled.value = true
+            onClick()
+        }
+        val actions = listOfNotNull(
+            secondary?.button(MochiDialogActionRole.Cancel),
+            primary?.button(MochiDialogActionRole.Primary),
+        )
+        MochiDialog(
+            visible = open,
+            onDismissRequest = {
+                if (open && !actionHandled.value) onDismissRequest()
+                actionHandled.value = false
+            },
+            title = heading,
+            actions = actions.toImmutableList(),
+            colors = MochiDialogDefaults.colors(container = surface),
+            dismissOnOutsideTap = properties.dismissOnClickOutside,
+            dismissOnBack = properties.dismissOnBackPress,
+            modifier = Modifier.stageActive(open).semantics { dialog() }
+                .overlayKeys(dismiss = { if (open && properties.dismissOnBackPress) onDismissRequest() }),
+        ) {
+            lifetime.track()
+            OverlayContent(body)
         }
     }
 }
 
 @Composable
-fun AliStageMenu(
+fun BoxScope.AliStageMenu(
     expanded: Boolean,
     onDismissRequest: () -> Unit,
     modifier: Modifier = Modifier,
+    width: Dp = 242.dp,
+    alignStart: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val shape = MaterialTheme.shapes.medium
-    val visibility = remember { MutableTransitionState(false) }
-    visibility.targetState = expanded
-    if (visibility.currentState || visibility.targetState || !visibility.isIdle) {
-        val density = LocalDensity.current
-        val provider = remember(density) { AliMenuPositionProvider(with(density) { 6.dp.roundToPx() }) }
-        val scroll = rememberScrollState()
-        Popup(
-            popupPositionProvider = provider,
-            onDismissRequest = onDismissRequest,
-            properties = PopupProperties(focusable = true),
-        ) {
-            AnimatedVisibility(
-                visibleState = visibility,
-                enter = fadeIn(aliSpring(AliSpring.Gentle)) + scaleIn(aliSpring(AliSpring.Bouncy), initialScale = .9f),
-                exit = fadeOut(aliSpring(AliSpring.Snappy)) + scaleOut(aliSpring(AliSpring.Spatial), targetScale = .94f),
-                label = "stage-menu",
+    val lifetime = remember { OverlayLifetime() }
+    if (!expanded && !lifetime.mounted) return
+    val scheme = MaterialTheme.colorScheme
+    MochiPopoverBox(
+        expanded = expanded,
+        onExpandedChange = { if (!it) onDismissRequest() },
+        modifier = Modifier.matchParentSize(),
+        motion = expressiveMotion.menu,
+        width = width,
+        align = if (alignStart) MochiAlign.Start else MochiAlign.End,
+        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp),
+        colors = MochiPopoverDefaults.colors(panel = scheme.surfaceContainerHigh, content = scheme.onSurface),
+        anchor = {},
+        popover = {
+            lifetime.track()
+            val focus = remember { FocusRequester() }
+            if (expanded && isDesktopHost()) LaunchedEffect(Unit) { focus.requestFocus() }
+            CompositionLocalProvider(
+                LocalContentColor provides scheme.onSurface,
+                LocalTextStyle provides MaterialTheme.typography.labelLarge,
             ) {
                 Column(
-                    modifier.widthIn(min = 176.dp, max = 264.dp).heightIn(max = 460.dp)
-                        .aliMaterial(AliMaterial.Floating, shape, shadowed = false)
-                        .verticalScroll(scroll)
-                        .padding(vertical = 6.dp),
+                    modifier.fillMaxWidth().stageActive(expanded).overlayKeys(onDismissRequest, arrowNavigation = true)
+                        .focusRequester(focus).focusGroup(),
                     content = content,
                 )
             }
-        }
-    }
+        },
+    )
 }
 
 @Composable
 fun AliStageMenuOption(label: String, selected: Boolean, onClick: () -> Unit) {
-    val colors = MaterialTheme.colorScheme
-    val interaction = remember { MutableInteractionSource() }
-    val ink by animateColorAsState(
-        targetValue = if (selected) colors.onPrimaryContainer else colors.onSurface,
-        animationSpec = aliSpring(AliSpring.Snappy),
-        label = "stage-menu-option",
-    )
-    Row(
-        Modifier.fillMaxWidth()
-            .padding(horizontal = 6.dp, vertical = 1.dp)
-            .heightIn(min = 44.dp)
-            .clip(MaterialTheme.shapes.small)
-            .background(if (selected) colors.primaryContainer else Color.Transparent)
-            .aliControlFeedback(interaction, leadingMark = true)
-            .clickable(interactionSource = interaction, indication = null, role = Role.Button, onClick = onClick)
-            .semantics { this.selected = selected }
-            .padding(horizontal = 10.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
-        Text(
-            label,
-            Modifier.weight(1f),
-            color = ink,
-            style = MaterialTheme.typography.labelLarge,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-        )
-        if (selected) {
-            Icon(Icons.Filled.Check, null, Modifier.size(18.dp), tint = ink)
-        }
-    }
+    BiliMenuItem(label, onClick, selected = selected, showCheck = true)
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AliStageSheet(
     onDismissRequest: () -> Unit,
+    expanded: Boolean = true,
+    large: Boolean = false,
+    centeredMaxHeight: Dp = MochiSheetDefaults.CenteredMaxHeight,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val colors = MaterialTheme.colorScheme
-    val shape = RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp)
-    ModalBottomSheet(
-        onDismissRequest = onDismissRequest,
-        shape = shape,
-        containerColor = Color.Transparent,
-        contentColor = colors.onSurface,
-        scrimColor = Color.Black.copy(alpha = .58f),
-        tonalElevation = 0.dp,
-        dragHandle = null,
-    ) {
-        Column(Modifier.fillMaxWidth().aliMaterial(AliMaterial.Floating, shape)) {
-            Box(Modifier.fillMaxWidth().height(26.dp), contentAlignment = Alignment.Center) {
-                Box(
-                    Modifier.size(width = 40.dp, height = 5.dp)
-                        .clip(CircleShape)
-                        .background(colors.onSurfaceVariant.copy(alpha = .45f)),
-                )
+    val open = expanded && LocalOverlayOpen.current
+    val lifetime = remember { OverlayLifetime() }
+    if (!open && !lifetime.mounted) return
+    val state = rememberMochiSheetState(initial = if (large) MochiSheetDetent.Large else MochiSheetDetent.Medium)
+    var dismissed by remember { mutableIntStateOf(0) }
+    LaunchedEffect(open, state, dismissed) { if (open) state.show() else state.hide() }
+    val scheme = MaterialTheme.colorScheme
+    MochiSheet(
+        state = state,
+        presentation = MochiSheetPresentation.Adaptive,
+        color = scheme.surfaceContainer,
+        onDismiss = {
+            if (open) {
+                onDismissRequest()
+                dismissed++
             }
-            content()
+        },
+        centeredMaxWidth = 560.dp,
+        centeredMaxHeight = centeredMaxHeight,
+        hideNavigationBar = false,
+    ) {
+        lifetime.track()
+        CompositionLocalProvider(LocalContentColor provides scheme.onSurface) {
+            Column(
+                Modifier.fillMaxWidth().stageActive(open).semantics { dialog() }.overlayKeys(dismiss = state::hide)
+                    .navigationBarsPadding().padding(top = 12.dp, bottom = 8.dp),
+            ) { OverlayContent { content() } }
         }
     }
 }
 
-private class AliMenuPositionProvider(private val gap: Int) : PopupPositionProvider {
-    override fun calculatePosition(
-        anchorBounds: IntRect,
-        windowSize: IntSize,
-        layoutDirection: LayoutDirection,
-        popupContentSize: IntSize,
-    ): IntOffset {
-        val leftAligned = anchorBounds.left
-        val rightAligned = anchorBounds.right - popupContentSize.width
-        val fitsLeft = leftAligned + popupContentSize.width <= windowSize.width
-        val fitsRight = rightAligned >= 0
-        val x = if (layoutDirection == LayoutDirection.Ltr) {
-            if (fitsLeft) leftAligned else rightAligned.coerceAtLeast(0)
-        } else {
-            if (fitsRight) rightAligned else leftAligned.coerceAtMost((windowSize.width - popupContentSize.width).coerceAtLeast(0))
+@Composable
+fun StageDropdown(
+    label: String,
+    options: List<String>,
+    selected: Int = -1,
+    icon: ImageVector? = null,
+    showLabel: Boolean = false,
+    enabled: Boolean = true,
+    active: Boolean = false,
+    optionIcons: List<ImageVector> = emptyList(),
+    select: (Int) -> Unit,
+) {
+    var open by remember { mutableStateOf(false) }
+    val entries = remember(options, optionIcons) {
+        options.mapIndexed { index, title ->
+            val glyph = optionIcons.getOrNull(index)
+            MochiItem(title, icon = if (glyph == null) null else ({ tint -> Icon(glyph, null, tint = tint) }))
+        }.toImmutableList()
+    }
+    val scheme = MaterialTheme.colorScheme
+    val colors = MochiDropdownDefaults.dropdownColors(
+        buttonColor = if (active) scheme.secondaryContainer else scheme.surfaceContainerHigh,
+        buttonContentColor = if (active) scheme.onSecondaryContainer else scheme.onSurface,
+        panelColor = scheme.surfaceContainerHigh,
+        selectedColor = scheme.secondaryContainer,
+        selectedContentColor = scheme.onSecondaryContainer,
+    )
+    val trigger = Modifier.semantics { contentDescription = label }
+    val choose: (Int) -> Unit = { index -> if (index in options.indices) select(index) }
+    if (!showLabel && icon != null) {
+        MochiIconDropdown(
+            open, { open = it }, entries, choose,
+            motion = expressiveMotion.menu,
+            modifier = trigger, enabled = enabled, selectedIndex = selected, colors = colors,
+            size = 44.dp,
+        ) { Icon(icon, null, tint = ui.feice.mochi.theme.LocalContentColor.current) }
+    } else {
+        MochiDropdown(
+            open, { open = it }, entries, choose,
+            motion = expressiveMotion.menu,
+            modifier = trigger, enabled = enabled, selectedIndex = selected, colors = colors,
+            buttonPadding = PaddingValues(horizontal = 12.dp), buttonMinHeight = 42.dp,
+        ) {
+            val ink = ui.feice.mochi.theme.LocalContentColor.current
+            if (icon != null) Icon(icon, null, Modifier.size(18.dp), tint = ink)
+            Text(options.getOrNull(selected) ?: label, style = MaterialTheme.typography.labelLarge, color = ink)
+            Icon(Icons.Filled.ArrowDropDown, null, Modifier.size(18.dp), tint = ink)
         }
-        val below = anchorBounds.bottom + gap
-        val above = anchorBounds.top - popupContentSize.height - gap
-        val y = when {
-            below + popupContentSize.height <= windowSize.height -> below
-            above >= 0 -> above
-            else -> (windowSize.height - popupContentSize.height).coerceAtLeast(0)
-        }
-        return IntOffset(x, y)
     }
 }

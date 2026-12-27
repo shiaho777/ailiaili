@@ -1,28 +1,23 @@
 package app.ailiaili.feature.settings
 
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Keyboard
-import androidx.compose.material3.TextButton
-import app.ailiaili.core.designsystem.BiliSearchField
-import app.ailiaili.core.designsystem.AliStageTabs
 import androidx.compose.foundation.focusable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Keyboard
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.key.Key
@@ -30,22 +25,25 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
-import app.ailiaili.core.designsystem.AliMaterial
 import app.ailiaili.core.designsystem.AliStageDialog
+import app.ailiaili.core.designsystem.BiliSearchField
 import app.ailiaili.core.designsystem.BiliSettingsNote
 import app.ailiaili.core.designsystem.BiliSettingsRow
-import app.ailiaili.core.designsystem.aliControlFeedback
-import app.ailiaili.core.designsystem.aliMaterial
+import app.ailiaili.core.designsystem.BiliTextButton
+import app.ailiaili.core.designsystem.SettingsKeycap
+import app.ailiaili.core.designsystem.StageOverlay
+import app.ailiaili.core.designsystem.StageOverlayWhen
+import app.ailiaili.core.designsystem.StageSegments
+import app.ailiaili.core.designsystem.StageSwap
 import app.ailiaili.core.designsystem.shortcutChord
 import app.ailiaili.core.model.DesktopShortcut
 import app.ailiaili.core.model.isDesktopShortcutBinding
 import app.ailiaili.core.model.shortcutBinding
-import app.ailiaili.core.model.shortcutLabel
 import app.ailiaili.core.model.shortcutBindingLabel
 import app.ailiaili.core.model.shortcutConflict
+import app.ailiaili.core.model.shortcutLabel
 
 @Composable
 internal fun ShortcutSettings(
@@ -62,31 +60,34 @@ internal fun ShortcutSettings(
         ).any { it.contains(query.trim(), ignoreCase = true) }
     }
     SettingsCard("窗口内快捷键", Icons.Filled.Keyboard, action = {
-        TextButton(onClick = { reset = true }, enabled = bindings.isNotEmpty()) { Text("全部还原") }
+        BiliTextButton(onClick = { reset = true }, enabled = bindings.isNotEmpty()) { Text("全部还原") }
     }) {
         BiliSearchField(query, { query = it }, null, "搜索操作或按键", Modifier.fillMaxWidth().padding(12.dp),
             accessibilityLabel = "搜索快捷键")
-        AliStageTabs(listOf("全部", "已修改（${bindings.size}）"), if (changedOnly) 1 else 0,
+        StageSegments(listOf("全部", "已修改（${bindings.size}）"), if (changedOnly) 1 else 0,
             { changedOnly = it == 1 }, Modifier.fillMaxWidth().padding(horizontal = 12.dp))
         BiliSettingsNote("点击操作录入按键，Esc 取消。Ctrl / ⌘ + K 打开全站搜索。")
     }
     SettingsCard {
         if (results.isEmpty()) BiliSettingsNote(if (query.isBlank()) "所有快捷键均为默认值" else "没有匹配的操作或按键")
-        results.forEachIndexed { index, action ->
-            if (index > 0) SettingsDivider()
-            BiliSettingsRow(
-                title = action.title,
-                supporting = if (action in bindings) "默认  ${shortcutBindingLabel(action.defaultBinding)}" else null,
-                onClick = { editing = action },
-                trailing = { ShortcutKeycap(bindings.shortcutLabel(action)) },
-            )
+        results.forEach { action ->
+            key(action) {
+                BiliSettingsRow(
+                    title = action.title,
+                    supporting = if (action in bindings) "默认  ${shortcutBindingLabel(action.defaultBinding)}" else null,
+                    onClick = { editing = action },
+                    trailing = { SettingsKeycap(bindings.shortcutLabel(action)) },
+                )
+            }
         }
     }
-    if (reset) ConfirmSetting("还原全部快捷键？", "将还原 ${bindings.size} 项自定义按键。", "还原", { reset = false }) {
-        onUpdate(emptyMap())
-        changedOnly = false
+    StageOverlayWhen(reset) {
+        ConfirmSetting("还原全部快捷键？", "将还原 ${bindings.size} 项自定义按键。", "还原", { reset = false }) {
+            onUpdate(emptyMap())
+            changedOnly = false
+        }
     }
-    editing?.let { action ->
+    StageOverlay(editing) { action ->
         CaptureShortcut(
             action = action,
             bindings = bindings,
@@ -100,36 +101,8 @@ internal fun ShortcutSettings(
 }
 
 @Composable
-private fun ShortcutKeycap(binding: String?) {
-    Text(
-        binding ?: "未设置",
-        modifier = Modifier
-            .aliMaterial(AliMaterial.Inset, MaterialTheme.shapes.extraSmall)
-            .padding(horizontal = 10.dp, vertical = 5.dp),
-        color = if (binding == null) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
-        style = MaterialTheme.typography.labelLarge,
-    )
-}
-
-@Composable
 private fun ShortcutDialogAction(label: String, enabled: Boolean = true, onClick: () -> Unit) {
-    val interaction = remember { MutableInteractionSource() }
-    Text(
-        label,
-        modifier = Modifier
-            .clip(MaterialTheme.shapes.small)
-            .aliControlFeedback(interaction)
-            .clickable(
-                interactionSource = interaction,
-                indication = null,
-                enabled = enabled,
-                role = Role.Button,
-                onClick = onClick,
-            )
-            .padding(horizontal = 18.dp, vertical = 10.dp),
-        color = if (enabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = .38f),
-        style = MaterialTheme.typography.labelLarge,
-    )
+    BiliTextButton(onClick, enabled = enabled) { Text(label) }
 }
 
 @Composable
@@ -169,10 +142,16 @@ private fun CaptureShortcut(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Text("按下要使用的键或组合键，按 Delete 或退格清空。")
-                ShortcutKeycap(shortcutBindingLabel(candidate).takeIf { candidate.isNotEmpty() })
-                when {
-                    invalid -> Text("这个组合键已保留", color = MaterialTheme.colorScheme.error)
-                    conflict != null -> Text("已用于「${conflict.title}」", color = MaterialTheme.colorScheme.error)
+                val warning = when {
+                    invalid -> "这个组合键已保留"
+                    conflict != null -> "已用于「${conflict.title}」"
+                    else -> null
+                }
+                StageSwap(candidate to warning) { (binding, message) ->
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        SettingsKeycap(shortcutBindingLabel(binding).takeIf { binding.isNotEmpty() })
+                        if (message != null) Text(message, color = MaterialTheme.colorScheme.error)
+                    }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     ShortcutDialogAction("清空") { candidate = ""; invalid = false }

@@ -1,5 +1,6 @@
 package app.ailiaili.feature.messages
 
+import app.ailiaili.core.designsystem.StageLazyColumn
 import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -17,20 +18,16 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.appendInlineContent
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -57,6 +54,8 @@ import app.ailiaili.core.designsystem.AliStageIconButton
 import app.ailiaili.core.designsystem.BiliFloatButton
 import app.ailiaili.core.designsystem.BiliPaginationFooter
 import app.ailiaili.core.designsystem.BiliSearchField
+import app.ailiaili.core.designsystem.BiliTextButton
+import app.ailiaili.core.designsystem.BiliTonalButton
 import app.ailiaili.core.designsystem.LocalWheelSpeed
 import app.ailiaili.core.designsystem.aliControlFeedback
 import app.ailiaili.core.designsystem.aliMaterial
@@ -135,7 +134,7 @@ internal fun ConversationHistory(
                 }
             }
             if (term.isNotEmpty() && vm.history.next != null) {
-                TextButton(vm.history::more, Modifier.align(Alignment.CenterHorizontally), enabled = !vm.history.paging) {
+                BiliTextButton(vm.history::more, Modifier.align(Alignment.CenterHorizontally), enabled = !vm.history.paging) {
                     Text(when {
                         vm.history.paging -> "正在查找…"
                         vm.history.pageError != null -> "加载失败，重试查找"
@@ -146,7 +145,7 @@ internal fun ConversationHistory(
         }
         BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
             val bubbleWidth = (maxWidth * .78f).coerceAtMost(420.dp)
-            LazyColumn(
+            StageLazyColumn(
                 state = list, reverseLayout = true,
                 modifier = Modifier.fillMaxSize().smoothWheelScroll(list, LocalWheelSpeed.current, reverseLayout = true),
                 contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp),
@@ -187,7 +186,7 @@ internal fun ConversationHistory(
                             appear = msg.seqno > previousLatest,
                         )
                         if (link != null && cover.isBlank()) {
-                            TextButton({ onOpenLink(link) }, Modifier.align(if (msg.mine) Alignment.End else Alignment.Start)) {
+                            BiliTextButton({ onOpenLink(link) }, Modifier.align(if (msg.mine) Alignment.End else Alignment.Start)) {
                                 Text(link.actionLabel)
                             }
                         }
@@ -197,7 +196,7 @@ internal fun ConversationHistory(
                     if (vm.history.pageError != null || vm.history.paging) {
                         BiliPaginationFooter(vm.history.paging, vm.history.pageError, vm.history::more, retryLabel = "重试加载聊天记录")
                     } else Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                        TextButton(vm.history::more) { Text("加载更早的消息") }
+                        BiliTextButton(vm.history::more) { Text("加载更早的消息") }
                     }
                 }
             }
@@ -205,7 +204,7 @@ internal fun ConversationHistory(
                 val pending = messages.takeWhile { it.seqno > lastVisible }.count { !it.mine }
                 val modifier = Modifier.align(Alignment.BottomEnd).padding(12.dp)
                 val jump: () -> Unit = { scope.launch { list.animateScrollToItem(0) } }
-                if (pending > 0) FilledTonalButton(jump, modifier) { Text("$pending 条新消息") }
+                if (pending > 0) BiliTonalButton(jump, modifier) { Text("$pending 条新消息") }
                 else BiliFloatButton(Icons.Filled.KeyboardArrowDown, "回到最新消息", modifier, onClick = jump)
             }
         }
@@ -228,12 +227,13 @@ private fun MessageBubble(
     emoteMap: Map<String, String> = emptyMap(),
     onPreview: (String) -> Unit = {},
 ) {
-    val big = MaterialTheme.shapes.medium.topStart
+    val bubble = MaterialTheme.shapes.large
+    val big = bubble.topStart
     val small = MaterialTheme.shapes.extraSmall.topStart
     val shape = if (msg.mine) {
-        RoundedCornerShape(topStart = big, topEnd = if (groupedWithPrev) small else big, bottomEnd = small, bottomStart = big)
+        bubble.copy(topStart = big, topEnd = if (groupedWithPrev) small else big, bottomEnd = small, bottomStart = big)
     } else {
-        RoundedCornerShape(topStart = if (groupedWithPrev) small else big, topEnd = big, bottomEnd = big, bottomStart = small)
+        bubble.copy(topStart = if (groupedWithPrev) small else big, topEnd = big, bottomEnd = big, bottomStart = small)
     }
     val entry = remember { Animatable(if (appear) 0f else 1f) }
     LaunchedEffect(Unit) { if (appear) entry.aliSpringTo(1f, kind = AliSpring.Bouncy) }

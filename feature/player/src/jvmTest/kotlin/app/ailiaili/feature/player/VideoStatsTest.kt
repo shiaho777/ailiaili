@@ -54,11 +54,13 @@ class VideoStatsTest {
             }
         }
         fun checkFill() {
-            val image = onNode(isDialog()).captureToImage().toPixelMap()
+            val dialog = onNode(isDialog())
+            val image = dialog.captureToImage().toPixelMap()
+            val origin = dialog.fetchSemanticsNode().boundsInRoot.topLeft
             val title = onNodeWithText("视频数据").fetchSemanticsNode().boundsInRoot
             val button = onNodeWithText("复制数据").fetchSemanticsNode().boundsInRoot
-            val x = title.left.toInt() - 6
-            assertEquals(image[x, title.center.y.toInt()], image[x, button.center.y.toInt()])
+            val x = (title.left - origin.x).toInt() - 6
+            assertEquals(image[x, (title.center.y - origin.y).toInt()], image[x, (button.center.y - origin.y).toInt()])
         }
         checkFill()
         runOnIdle { mode = ThemeMode.Light }

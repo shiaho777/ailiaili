@@ -1,23 +1,28 @@
 package app.ailiaili.core.player
 
-import org.jetbrains.skia.Bitmap
+import org.jetbrains.skia.ColorAlphaType
+import org.jetbrains.skia.Data
+import org.jetbrains.skia.ImageInfo
 import org.jetbrains.skia.Image
 import org.jetbrains.skia.impl.BufferUtil
 import java.nio.ByteBuffer
-import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
 
 internal class FramePump {
     private class Frame(val image: Image) {
         var readers = 0
     }
 
-    private var staging: Bitmap? = null
+    private var pixels: Data? = null
+    private var layout: ImageInfo? = null
     private var published: Frame? = null
-    private val generation = AtomicInteger(0)
+    private val generation = MutableStateFlow(0)
+    val frames = generation.asStateFlow()
     private val gate = Any()
     @Volatile private var live = true
 
-    val frameGeneration: Int get() = generation.get()
+    val frameGeneration: Int get() = generation.value
 
     fun sizeFor(sourceWidth: Int, sourceHeight: Int): Pair<Int, Int> =
         VideoFrames.fit(sourceWidth, sourceHeight)
@@ -25,32 +30,30 @@ internal class FramePump {
     @Synchronized
     fun publish(source: ByteBuffer, frameWidth: Int, frameHeight: Int, pitch: Int): Boolean {
         if (!live || !VideoFrames.fits(source, pitch, frameWidth, frameHeight)) return false
-        val current = staging
-        val bitmap = if (current == null || current.width != frameWidth || current.height != frameHeight) {
-            val next = Bitmap()
-            if (!next.allocN32Pixels(frameWidth, frameHeight, true)) {
-                next.close()
-                return false
-            }
-            current?.close()
-            staging = next
-            next
-        } else current
-        val pixmap = bitmap.peekPixels() ?: return false
-        pixmap.use {
-            val dest = BufferUtil.getByteBufferFromPointer(it.addr, it.computeByteSize())
-            if (!VideoFrames.copyRv32(source, pitch, frameWidth, frameHeight, dest, it.rowBytes)) return false
+        val info = layout?.takeIf { it.width == frameWidth && it.height == frameHeight }
+            ?: ImageInfo.makeN32(frameWidth, frameHeight, ColorAlphaType.OPAQUE)
+        val rowBytes = frameWidth * 4
+        val size = rowBytes * frameHeight
+        val data = Data.makeUninitialized(size)
+        try {
+            val dest = BufferUtil.getByteBufferFromPointer(data.writableData(), size)
+            if (!VideoFrames.copyRv32(source, pitch, frameWidth, frameHeight, dest, rowBytes)) return false
+            val next = Frame(Image.makeRaster(info, data, rowBytes))
+            pixels?.close()
+            pixels = data
+            layout = info
+            replace(next)
+            return true
+        } finally {
+            if (pixels !== data) data.close()
         }
-        bitmap.notifyPixelsChanged()
-        replace(Frame(Image.makeFromBitmap(bitmap)))
-        return true
     }
 
     private fun replace(next: Frame?) {
         val unused = synchronized(gate) {
             val old = published
             published = next
-            if (next != null) generation.incrementAndGet()
+            if (next != null) generation.value++
             old?.takeIf { it.readers == 0 }
         }
         unused?.image?.close()
@@ -73,8 +76,9 @@ internal class FramePump {
 
     @Synchronized
     fun snapshotCopy(): Image? {
-        val bitmap = staging ?: return null
-        return runCatching { Image.makeFromBitmap(bitmap) }.getOrNull()
+        val data = pixels ?: return null
+        val info = layout ?: return null
+        return runCatching { Image.makeRaster(info, data, info.width * 4) }.getOrNull()
     }
 
     fun halt() {
@@ -85,7 +89,8 @@ internal class FramePump {
     fun release() {
         halt()
         replace(null)
-        staging?.close()
-        staging = null
+        pixels?.close()
+        pixels = null
+        layout = null
     }
 }

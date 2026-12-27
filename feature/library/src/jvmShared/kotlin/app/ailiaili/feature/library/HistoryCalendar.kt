@@ -95,9 +95,9 @@ internal fun HistoryCalendar(
             }
         }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            TextButton({ monthKey = current.toString(); onSelect(today.toString()) }) { Text("今天") }
+            BiliTextButton({ monthKey = current.toString(); onSelect(today.toString()) }) { Text("今天") }
             Spacer(Modifier.weight(1f))
-            TextButton({ monthKey = current.toString(); onSelect("") }, enabled = selected.isNotEmpty() || month != current) {
+            BiliTextButton({ monthKey = current.toString(); onSelect("") }, enabled = selected.isNotEmpty() || month != current) {
                 Text("全部日期")
             }
         }

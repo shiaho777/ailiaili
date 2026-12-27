@@ -78,7 +78,9 @@ fun CacheRoute(
         queued++
         QuickActions.showToast(if (count == 0) "已在下载队列中" else "已加入 $count 项下载")
     }
-    if (adding) addDialog(seed, { adding = false }, ::queuedItems)
+    StageOverlayWhen(adding) {
+        addDialog(seed, { adding = false }, ::queuedItems)
+    }
     val noTasks by remember { derivedStateOf { tasks.value.isEmpty() } }
     LaunchedEffect(loading, noTasks, session.accountKey) {
         if (studio == null && !loading) studio = entries.isEmpty() && error == null && noTasks
@@ -161,11 +163,8 @@ internal fun OfflinePage(
         val side = (maxWidth * .38f).coerceIn(352.dp, 432.dp)
         Column(Modifier.fillMaxSize()) {
             AliStagePageHeader("离线", onBack = onBack, globalSearch = false,
-                subtitle = if (videos.isEmpty()) null else ({
-                    Text("${videos.size} 个视频 · ${formatBytes(bytes)}", style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
-                })) {
-                BiliHeaderAction(Icons.Filled.PlaylistPlay, "随身片单", onStudio, showLabel = width >= 350.dp)
+                subtitle = if (videos.isEmpty()) null else "${videos.size} 个视频 · ${formatBytes(bytes)}") {
+                BiliHeaderAction(Icons.Filled.PlaylistPlay, "随身片单", onStudio, showLabel = width >= 490.dp)
                 if (wide && count > 0 && collapsed && !onlyTasks) BiliHeaderAction(Icons.Filled.Download, "下载任务 $count",
                     { collapsed = false }, showLabel = true)
                 if (videos.isNotEmpty() || count > 0 || loading || error != null) {

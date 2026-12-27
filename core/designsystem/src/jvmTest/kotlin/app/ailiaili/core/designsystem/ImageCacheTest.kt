@@ -14,6 +14,8 @@ import coil3.request.SuccessResult
 import coil3.request.Options
 import coil3.toUri
 import com.sun.net.httpserver.HttpServer
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.runBlocking
 import okio.Path.Companion.toOkioPath
 import okio.buffer
@@ -26,6 +28,7 @@ import kotlin.io.path.createTempDirectory
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
@@ -53,6 +56,60 @@ class ImageCacheTest {
         val result = assertNotNull(fetch())
         result.source.use { assertContentEquals(bytes, it.source().readByteArray()) }
         return result.dataSource
+    }
+
+    @Test
+    fun coverLookaheadSkipsHeadersAndStopsAtTheEndsOfTheFeed() {
+        assertEquals(emptyList(), upcomingIndices(100, -1, -1, 4, false))
+        assertEquals((8..19).toList(), upcomingIndices(100, -1, 7, 4, false))
+        assertEquals((20..35).toList(), upcomingIndices(100, 0, 19, 8, false))
+        assertEquals((19 downTo 14).toList(), upcomingIndices(100, 20, 30, 1, true))
+        assertEquals(listOf(3, 2, 1, 0), upcomingIndices(100, 4, 9, 3, true))
+        assertEquals(listOf(18, 19), upcomingIndices(20, 10, 17, 6, false))
+        assertEquals(emptyList(), upcomingIndices(20, 12, 20, 4, false))
+        assertEquals(emptyList(), upcomingIndices(0, 0, 0, 3, false))
+        assertEquals(0..1, thumbnailWindow(5, -2, 1, 3, false).visible)
+        assertEquals(3..4, thumbnailWindow(5, 3, 8, 3, false).visible)
+        assertTrue(thumbnailWindow(0, 0, 1, 3, false).visible.isEmpty())
+        val cover = url.substringBefore('@')
+        assertEquals(gridThumbnail(cover, 423), gridThumbnail(cover, 424))
+        assertEquals(480, gridThumbnail(cover, 424).width)
+        assertEquals(url, gridThumbnail(cover, 798).url)
+    }
+
+    @Test
+    fun prefetchedAndVisibleCoversShareOneFetchAndDecodedImage() = withCache { cache ->
+        val reads = AtomicInteger()
+        val png = ByteArrayOutputStream().apply {
+            ImageIO.write(BufferedImage(480, 270, BufferedImage.TYPE_INT_ARGB), "png", this)
+        }.toByteArray()
+        val context = PlatformContext.INSTANCE
+        val loader = ImageLoader.Builder(context).diskCache(cache).components {
+            add(ThumbnailRequests())
+            add(Fetcher.Factory<Uri> { data, opts, images ->
+                BiliImageFetcher(data, opts, { images.diskCache }) {
+                    reads.incrementAndGet()
+                    HttpStream(png.inputStream(), "image/png", png.size.toLong(), Long.MAX_VALUE)
+                }
+            })
+        }.build()
+        try {
+            val cover = url.substringBefore('@')
+            val results = coroutineScope {
+                List(4) { index ->
+                    async {
+                        val request = gridThumbnail(cover, 440 + index).request(context)
+                        assertIs<SuccessResult>(loader.execute(request)).dataSource
+                    }
+                }.map { it.await() }
+            }
+            assertEquals(1, reads.get())
+            assertEquals(3, results.count { it == DataSource.MEMORY_CACHE })
+            assertEquals(DataSource.MEMORY_CACHE,
+                assertIs<SuccessResult>(loader.execute(gridThumbnail(cover, 442).request(context))).dataSource)
+        } finally {
+            loader.shutdown()
+        }
     }
 
     @Test

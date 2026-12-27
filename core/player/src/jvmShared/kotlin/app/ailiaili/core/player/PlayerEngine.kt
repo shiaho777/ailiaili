@@ -45,7 +45,9 @@ expect class PlayerEngine(preview: Boolean = false) {
     fun setPlaybackSpeed(speed: Float)
     fun addListener(listener: PlaybackListener)
     fun removeListener(listener: PlaybackListener)
+    suspend fun prefetch(info: PlayInfo, refresh: OpeningRefresh? = null)
     fun prepare()
+    fun prepareVod()
     fun configureCompatibility(hardwareDecoding: Boolean, highQualityAudio: Boolean)
     fun freeze()
 
@@ -62,7 +64,7 @@ expect class PlayerEngine(preview: Boolean = false) {
      */
     fun setMediaKeyNav(nav: ((Int) -> Unit)?)
 
-    suspend fun play(info: PlayInfo, positionMs: Long = 0, audioOnly: Boolean = false)
+    suspend fun play(info: PlayInfo, positionMs: Long = 0, audioOnly: Boolean = false, refresh: OpeningRefresh? = null)
     fun playAudioOnly(positionMs: Long): Boolean
     fun restoreVideo(positionMs: Long)
     suspend fun failOver(positionMs: Long): Boolean
@@ -95,3 +97,5 @@ expect fun rememberPlayerEngine(configure: PlayerEngine.() -> Unit): PlayerEngin
 
 @Composable
 expect fun VideoSurface(engine: PlayerEngine, modifier: Modifier = Modifier, scale: PlayerScale = PlayerScale.Fit)
+
+typealias OpeningRefresh = suspend () -> Map<String, String>

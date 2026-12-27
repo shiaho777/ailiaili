@@ -3,7 +3,6 @@ package app.ailiaili.feature.region
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -33,6 +32,7 @@ internal fun RegionFeed(
     pages: Map<Int, RegionPage>,
     more: () -> Unit,
     retry: () -> Unit,
+    refresh: () -> Unit,
     onVideo: (VideoItem) -> Unit,
     onAuthor: (VideoItem) -> Unit,
     onPlayAll: (List<VideoItem>) -> Unit,
@@ -77,6 +77,7 @@ internal fun RegionFeed(
         previousCount = raw.size
         lastRevision = revision
     }
+    if (listMode && shown.isNotEmpty()) PrefetchVideoRows(shown, list, if (wide) 148.dp else 108.dp)
     LoadMoreOnScroll(shown.size, if (automatic && listMode) more else null) {
         list.layoutInfo.visibleItemsInfo.lastOrNull()?.index
     }
@@ -94,9 +95,10 @@ internal fun RegionFeed(
         }
         Box(Modifier.weight(1f).fillMaxWidth()) {
             AliTabContent(listMode to filter.sort, Modifier.fillMaxSize()) {
-                LoadBox(loading, error, raw.isEmpty(), "这个分区暂时没有内容", retry) {
+                LoadBox(loading, error, raw.isEmpty(), "这个分区暂时没有内容", retry,
+                    onRefresh = refresh, refreshing = raw.isNotEmpty() && pages.values.any { it.fresh }) {
                     when {
-                        shown.isEmpty() -> LazyColumn(Modifier.fillMaxSize(),
+                        shown.isEmpty() -> StageLazyColumn(Modifier.fillMaxSize(),
                             contentPadding = PaddingValues(bottom = bottom)) {
                             item {
                                 if (allowed.isEmpty()) {
@@ -112,7 +114,7 @@ internal fun RegionFeed(
                             }
                             if (footer != null) item { footer() }
                         }
-                        listMode -> LazyColumn(
+                        listMode -> StageLazyColumn(
                             state = list,
                             modifier = Modifier.fillMaxSize().testTag("region-list").smoothWheelScroll(list, wheel),
                             contentPadding = PaddingValues(bottom = bottom + 16.dp, top = 4.dp),
@@ -156,6 +158,7 @@ private fun RegionVideoRow(
 ) {
     VideoListRow(
         video.title, video.cover, { onVideo(video) }, badge = video.durationText,
+        playback = video,
         author = video.author, ownerMid = video.ownerMid, aid = video.aid,
         coverWidth = if (wide) 148.dp else 108.dp, panel = true,
         meta = {

@@ -27,7 +27,7 @@ class TranscriptTest {
                 Transcript(cues, 0.4, { 0L }, { jumped = it }, { position, line -> saved = position to line }, {})
             }
         }
-        onNodeWithContentDescription("搜索字幕").performTextInput("岸")
+        onNode(hasSetTextAction() and hasAnyAncestor(hasContentDescription("搜索字幕"))).performTextInput("岸")
         onNodeWithText("灯塔").assertDoesNotExist()
         onNodeWithContentDescription("保存 0:03 的台词").performClick()
         runOnIdle { assertEquals(3800L to "海岸线", saved); assertEquals(-1L, jumped) }

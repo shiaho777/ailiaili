@@ -83,7 +83,7 @@ internal fun FavoriteContent(
         else picked = if (item.stableKey in picked) picked - item.stableKey else picked + item.stableKey
     }
     val removeMenu: (@Composable (VideoItem, () -> Unit) -> Unit)? = if (onPin == null || editing) null else ({ item, close ->
-        if (item.aid > 0) DropdownMenuItem(text = { Text("移出收藏夹") }, enabled = ready,
+        if (item.aid > 0) BiliMenuItem(text = "移出收藏夹", enabled = ready,
             onClick = { close(); removing = listOf(item) })
     })
     fun finish() {
@@ -109,23 +109,21 @@ internal fun FavoriteContent(
         }
         shuffle = null
     }
-    if (removing.isNotEmpty()) {
-        val subject = removing.singleOrNull()?.let { "「${it.title}」" } ?: "选中的 ${removing.size} 个视频"
+    StageOverlay(removing.takeIf { it.isNotEmpty() }) { targets ->
+        val subject = targets.singleOrNull()?.let { "「${it.title}」" } ?: "选中的 ${targets.size} 个视频"
         AliStageDialog(
             onDismissRequest = { removing = emptyList() },
-            title = { Text("移出收藏夹？") },
+            heading = "移出收藏夹？",
             text = { Text("将${subject}从「$title」移出。其他收藏夹不受影响。") },
-            dismissButton = { TextButton({ removing = emptyList() }) { Text("取消") } },
-            confirmButton = {
-                TextButton({
-                    val ids = removing.map { it.aid }.distinct()
-                    removing = emptyList()
-                    vm.remove(ids) {
-                        finish()
-                        onChanged()
-                        QuickActions.showToast("已从「$title」移出 ${ids.size} 个视频")
-                    }
-                }, enabled = ready) { Text("确认移出", color = MaterialTheme.colorScheme.error) }
+            secondary = StageAction("取消") { removing = emptyList() },
+            primary = StageAction("确认移出", enabled = ready, destructive = true) {
+                val ids = targets.map { it.aid }.distinct()
+                removing = emptyList()
+                vm.remove(ids) {
+                    finish()
+                    onChanged()
+                    QuickActions.showToast("已从「$title」移出 ${ids.size} 个视频")
+                }
             },
         )
     }
@@ -138,7 +136,7 @@ internal fun FavoriteContent(
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             when {
-                editing -> TextButton(::finish) { Text("完成") }
+                editing -> BiliTextButton({ finish() }) { Text("完成") }
                 shuffle != null -> {
                     BiliBusyIndicator(Modifier.size(18.dp))
                     AliStageIconButton(Icons.Filled.Close, "取消准备播放", { shuffle = null })
@@ -158,15 +156,15 @@ internal fun FavoriteContent(
                         AliStageIconButton(Icons.Filled.MoreHoriz, "收藏夹操作", { menu = true })
                         AliStageMenu(menu, { menu = false }) {
                             if (!wide) {
-                                DropdownMenuItem(text = { Text("多选") }, enabled = ready && shown.isNotEmpty(),
+                                BiliMenuItem(text = "多选", enabled = ready && shown.isNotEmpty(),
                                     onClick = { menu = false; editing = true })
-                                DropdownMenuItem(text = { Text("随机播放") }, enabled = playable,
+                                BiliMenuItem(text = "随机播放", enabled = playable,
                                     onClick = { menu = false; shuffle = true })
-                                if (onPin != null) DropdownMenuItem(text = { Text(if (pinned) "取消置顶" else "置顶收藏夹") },
+                                if (onPin != null) BiliMenuItem(text = if (pinned) "取消置顶" else "置顶收藏夹",
                                     onClick = { menu = false; onPin() })
                             }
-                            if (onDelete != null) DropdownMenuItem(
-                                text = { Text("删除收藏夹", color = MaterialTheme.colorScheme.error) },
+                            if (onDelete != null) BiliMenuItem(
+                                text = "删除收藏夹", destructive = true,
                                 enabled = !vm.mutating, onClick = { menu = false; onDelete() })
                         }
                     }
@@ -194,11 +192,11 @@ internal fun FavoriteContent(
             }
         }
         if (current && vm.incomplete) {
-            TextButton({ vm.load(vm.page) }) {
+            BiliTextButton({ vm.load(vm.page) }) {
                 Text(if (vm.error == null) "继续查找符合条件的视频" else "部分视频加载失败，点此重试")
             }
         } else if (current && vm.items.isNotEmpty() && vm.error != null) {
-            TextButton({ vm.load(vm.requestedPage) }) { Text("第 ${vm.requestedPage} 页加载失败，点此重试") }
+            BiliTextButton({ vm.load(vm.requestedPage) }) { Text("第 ${vm.requestedPage} 页加载失败，点此重试") }
         }
         Box(Modifier.weight(1f).fillMaxWidth()) {
             key(vm.page, vm.appliedQuery) {
@@ -206,19 +204,22 @@ internal fun FavoriteContent(
                 val covers = rememberLazyGridState()
                 LoadBox(vm.loading, vm.error, !current || (vm.items.isEmpty() && (!vm.filtered || vm.error != null) && !vm.incomplete),
                     if (vm.query.isBlank()) "这个收藏夹是空的" else "没有匹配的视频",
-                    { vm.load(vm.requestedPage) }) {
+                    { vm.load(vm.requestedPage) }, onRefresh = { vm.load(refresh = true) },
+                    refreshEnabled = !editing && !vm.mutating) {
+                    if (!grid && shown.isNotEmpty()) PrefetchVideoRows(shown, list, if (wide) 122.dp else 92.dp, canPlay = !editing)
                     when {
                         shown.isEmpty() -> FilteredEmptyState(manageFilters)
                         grid -> VideoGrid(shown, ::activate, onAuthor, state = covers,
                             selection = if (editing) picked else null, extraMenuItems = removeMenu,
                             compact = wide, contentPadding = padding, modifier = Modifier.testTag("favorite-grid"))
-                        else -> LazyColumn(
+                        else -> StageLazyColumn(
                             state = list, modifier = Modifier.fillMaxSize().testTag("favorite-videos")
                                 .smoothWheelScroll(list, LocalWheelSpeed.current), contentPadding = PaddingValues(bottom = 8.dp),
                         ) {
                             items(shown, key = { it.stableKey }) { item ->
                                 VideoListRow(
                                     title = item.title, cover = item.cover, badge = item.durationText,
+                                    playback = item,
                                     coverPlaceholder = false, coverWidth = if (wide) 122.dp else 92.dp,
                                     author = item.author, ownerMid = item.ownerMid, aid = item.aid,
                                     checked = if (editing) item.stableKey in picked else null,

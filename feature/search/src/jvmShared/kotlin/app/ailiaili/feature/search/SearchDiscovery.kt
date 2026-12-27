@@ -1,5 +1,6 @@
 package app.ailiaili.feature.search
 
+import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -17,7 +18,6 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
@@ -29,6 +29,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.ailiaili.core.data.PinnedSearch
 import app.ailiaili.core.designsystem.*
+import app.ailiaili.core.designsystem.mochi.M3Checkbox
 import app.ailiaili.core.model.ContentKind
 import app.ailiaili.core.model.UrlHit
 import app.ailiaili.core.model.formatClock
@@ -96,40 +97,40 @@ internal fun SearchDiscovery(
         onRemove(selected)
         finish()
     }
-    if (confirm) AliStageDialog(
+    AliStageDialog(visible = confirm,
         onDismissRequest = { confirm = false },
-        title = { Text("清空最近搜索？") },
+        heading = "清空最近搜索？",
         text = { Text("会删除本机的 ${selected.size} 条最近搜索。常用搜索不受影响。") },
-        dismissButton = { TextButton({ confirm = false }) { Text("取消") } },
-        confirmButton = { TextButton(::remove) { Text("清空", color = colors.error) } },
+        secondary = StageAction("取消") { confirm = false },
+        primary = StageAction("清空", destructive = true) { remove() },
     )
     BoxWithConstraints(Modifier.fillMaxSize().padding(horizontal = 14.dp), contentAlignment = Alignment.TopCenter) {
         val wide = maxWidth >= 720.dp && maxHeight >= 240.dp
         val personal: @Composable (Modifier) -> Unit = { modifier ->
             DiscoveryPanel(modifier, wide, header = {
                 if (managing) {
-                    TextButton({ selected = if (selected.size == history.size) emptySet() else history.toSet() }) {
+                    BiliTextButton({ selected = if (selected.size == history.size) emptySet() else history.toSet() }) {
                         Text(if (selected.size == history.size) "取消全选" else "全选")
                     }
                     Spacer(Modifier.weight(1f))
-                    TextButton({ if (selected.size == history.size) confirm = true else remove() }, enabled = selected.isNotEmpty()) {
+                    BiliTextButton({ if (selected.size == history.size) confirm = true else remove() }, enabled = selected.isNotEmpty()) {
                         Text(if (selected.isEmpty()) "删除" else "删除 ${selected.size} 条",
                             color = if (selected.isEmpty()) colors.onSurfaceVariant else colors.error)
                     }
-                    TextButton(::finish) { Text("完成") }
+                    BiliTextButton({ finish() }) { Text("完成") }
                 } else {
                     PanelTitle(Icons.Filled.History, "最近搜索")
                     Spacer(Modifier.weight(1f))
-                    BiliFilterChip(!recording, { onRecording(!recording) }, { Text("不记录") },
+                    BiliFilterChip(!recording, { onRecording(!recording) }, "不记录",
                         leadingIcon = if (!recording) ({ Icon(Icons.Filled.Check, null, Modifier.size(15.dp)) }) else null)
-                    if (history.isNotEmpty()) TextButton({ managing = true }) { Text("管理") }
+                    if (history.isNotEmpty()) BiliTextButton({ managing = true }) { Text("管理") }
                 }
             }) {
                 if (pins.isNotEmpty() && !managing) {
                     Row(Modifier.fillMaxWidth().padding(start = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                         Text("常用搜索", style = MaterialTheme.typography.labelLarge, color = colors.primary,
                             modifier = Modifier.weight(1f))
-                        if (pins.size > 3) TextButton({ allPins = !allPins }) {
+                        if (pins.size > 3) BiliTextButton({ allPins = !allPins }) {
                             Text(if (allPins) "收起" else "全部 ${pins.size} 条")
                         }
                     }
@@ -139,7 +140,7 @@ internal fun SearchDiscovery(
                             AliStageIconButton(Icons.Filled.Close, "取消固定：${pin.keyword} · $detail", { setPinned(pin, false) }, iconSize = 17.dp)
                         }
                     }
-                    HorizontalDivider(Modifier.padding(horizontal = 10.dp, vertical = 6.dp), color = colors.outlineVariant.copy(alpha = .4f))
+                    BiliHorizontalDivider(Modifier.padding(horizontal = 10.dp, vertical = 6.dp), color = colors.outlineVariant.copy(alpha = .4f))
                 }
                 if (history.isEmpty()) Text(if (recording) "搜索过的关键词会出现在这里" else "本次搜索不写入本机历史",
                     Modifier.padding(14.dp), color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
@@ -161,7 +162,7 @@ internal fun SearchDiscovery(
                         }
                     }
                 }
-                if (!wide && history.size > 4 && !managing) TextButton({ expanded = !expanded }, Modifier.fillMaxWidth()) {
+                if (!wide && history.size > 4 && !managing) BiliTextButton({ expanded = !expanded }, Modifier.fillMaxWidth()) {
                     Text(if (expanded) "收起" else "显示全部 ${history.size} 条")
                 }
             }
@@ -176,7 +177,7 @@ internal fun SearchDiscovery(
                 if (trends.failed) Row(Modifier.padding(start = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(if (trends.words.isEmpty()) "热搜加载失败" else "刷新失败，仍显示上次的热搜",
                         Modifier.weight(1f), color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
-                    TextButton(refresh) { Text("重试") }
+                    BiliTextButton(refresh) { Text("重试") }
                 } else if (trends.words.isEmpty()) {
                     Text(if (trends.loading) "正在获取热搜…" else "暂无热搜", Modifier.padding(14.dp),
                         style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant)
@@ -208,7 +209,7 @@ private fun DiscoveryPanel(
     AliStagePanel(modifier, PaddingValues(8.dp)) {
         Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(start = 8.dp),
             verticalAlignment = Alignment.CenterVertically, content = header)
-        HorizontalDivider(Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
+        BiliHorizontalDivider(Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
             color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .4f))
         Column(if (independent) Modifier.smoothWheelScroll(scroll, LocalWheelSpeed.current).verticalScroll(scroll) else Modifier,
             content = body)
@@ -242,7 +243,7 @@ internal fun SearchSuggestionPanel(
             if (!visible) list.scrollToItem(selectedIndex)
         }
     }
-    LazyColumn(modifier.aliMaterial(AliMaterial.Floating, MaterialTheme.shapes.large, elevated = true)
+    StageLazyColumn(modifier.aliMaterial(AliMaterial.Floating, MaterialTheme.shapes.large, elevated = true)
         .smoothWheelScroll(list, LocalWheelSpeed.current).padding(6.dp), state = list) {
         itemsIndexed(suggestions) { index, suggestion ->
             SearchRow(suggestion.label, { onSelect(suggestion) }, highlighted = index == selectedIndex, query = query,
@@ -272,14 +273,12 @@ private fun SearchRow(
     val active = highlighted || checked == true
     val ink = if (active) colors.onPrimaryContainer else colors.onSurface
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Row(Modifier.weight(1f).heightIn(min = 46.dp).clip(MaterialTheme.shapes.medium)
-            .then(if (active) Modifier.background(colors.primaryContainer) else Modifier)
-            .aliControlFeedback(source, leadingMark = true)
-            .then(if (highlighted) Modifier.semantics { selected = true } else Modifier)
-            .then(action).padding(horizontal = 9.dp, vertical = 6.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+        BrowseRow(Modifier.weight(1f).heightIn(min = 46.dp).browsePress(source, MaterialTheme.shapes.medium)
+            .then(if (highlighted) Modifier.semantics { selected = true } else Modifier).then(action),
+            color = if (active) colors.primaryContainer else Color.Transparent,
+            padding = PaddingValues(horizontal = 9.dp, vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             when {
-                checked != null -> Checkbox(checked, null, Modifier.size(24.dp))
+                checked != null -> M3Checkbox(checked, null, Modifier.size(24.dp))
                 rank != null -> {
                     val top = rank <= 3
                     Box(Modifier.size(25.dp).then(if (top) Modifier.background(

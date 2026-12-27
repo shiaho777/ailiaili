@@ -15,21 +15,7 @@ import app.ailiaili.core.model.*
 
 @Composable
 private fun Picker(label: String, options: List<String>, index: Int, select: (Int) -> Unit) {
-    var open by remember { mutableStateOf(false) }
-    Box {
-        TextButton(onClick = { open = true }) {
-            Text(options[index])
-            Icon(Icons.Filled.ArrowDropDown, label, Modifier.size(18.dp))
-        }
-        AliStageMenu(open, { open = false }) {
-            options.forEachIndexed { i, option ->
-                AliStageMenuOption(option, index == i) {
-                    open = false
-                    select(i)
-                }
-            }
-        }
-    }
+    StageDropdown(label, options, selected = index, showLabel = true, select = select)
 }
 
 @Composable
@@ -43,7 +29,7 @@ internal fun BrowseTools(pane: SpacePane, matches: Int, loaded: Int, top: () -> 
     Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         options.forEachIndexed { index, label ->
-            BiliFilterChip(pane.filter == index, { pane.filter = index; top() }, { Text(label) })
+            BiliFilterChip(pane.filter == index, { pane.filter = index; top() }, label)
         }
         Spacer(Modifier.weight(1f))
         if (LocalWindowForm.current.useRail) {
@@ -83,7 +69,7 @@ internal fun VideoTools(
                         top()
                     }
                     if (spacious) names.forEachIndexed { index, title ->
-                        BiliFilterChip(pane.order == sorts[index], { sort(index) }, { Text(title) })
+                        BiliFilterChip(pane.order == sorts[index], { sort(index) }, title)
                     } else Picker("投稿排序", names, sorts.indexOf(pane.order), ::sort)
                 } else Picker("播放顺序", listOf("默认顺序", "已加载倒序"), if (pane.reverse) 1 else 0) {
                     pane.reverse = it == 1
@@ -97,7 +83,7 @@ internal fun VideoTools(
             FlowRow(verticalArrangement = Arrangement.Center) {
                 val total = pane.pager.total
                 if (pane.id != "videos" && pane.pager.more && !pane.pending && pane.pager.rows.isNotEmpty()) {
-                    TextButton({
+                    BiliTextButton({
                         if (pane.loadingAll) pane.pager.cancel()
                         else if (pane.pager.error != null) pane.pager.load()
                         pane.loadingAll = !pane.loadingAll
@@ -117,13 +103,13 @@ internal fun VideoTools(
 }
 
 internal fun LazyGridScope.videoItems(
-    videos: List<VideoItem>, list: Boolean, vm: SpaceViewModel,
+    videos: List<VideoItem>, list: Boolean, vm: SpaceViewModel, grid: LazyGridState,
     onVideo: (VideoItem) -> Unit, onAuthor: (VideoItem) -> Unit,
 ) {
     items(videos, key = { it.stableKey }, span = if (list) ({ GridItemSpan(maxLineSpan) }) else null) { video ->
         val item by produceState(video, video) { value = vm.enriched(video) }
-        if (!list) VideoCard(item, onVideo, onAuthor, Modifier.animateItem())
-        else VideoLine(item, onVideo, panel = true)
+        if (!list) VideoCard(item, onVideo, onAuthor, stageGridItem(), grid = grid)
+        else Box(stageGridItem()) { VideoLine(item, onVideo, panel = true) }
     }
 }
 
@@ -131,6 +117,7 @@ internal fun LazyGridScope.videoItems(
 internal fun VideoLine(item: VideoItem, onVideo: (VideoItem) -> Unit, panel: Boolean = false) {
     VideoListRow(
         item.title, item.cover, { onVideo(item) }, badge = item.durationText, panel = panel,
+        playback = item,
         coverWidth = if (LocalWindowForm.current.useRail) 154.dp else 112.dp,
         author = item.author, ownerMid = item.ownerMid, aid = item.aid,
         meta = {

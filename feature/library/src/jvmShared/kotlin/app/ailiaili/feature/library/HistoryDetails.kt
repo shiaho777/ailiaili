@@ -19,10 +19,11 @@ internal fun HistoryNeighbors(
     val window = historyWindow(entries, entry.key)
     val list = rememberLazyListState()
     AliStageDialog(
+        spacious = true,
         onDismissRequest = close,
         title = { Text("前后观看记录") },
         text = {
-            LazyColumn(Modifier.fillMaxWidth().heightIn(max = 480.dp).smoothWheelScroll(list, LocalWheelSpeed.current),
+            StageLazyColumn(Modifier.fillMaxWidth().heightIn(max = 480.dp).smoothWheelScroll(list, LocalWheelSpeed.current),
                 state = list) {
                 items(window, key = { it.key }) { row ->
                     val current = row.key == entry.key
@@ -40,7 +41,7 @@ internal fun HistoryNeighbors(
                 }
             }
         },
-        confirmButton = { TextButton(close) { Text("返回历史") } },
+        confirmButton = { BiliTextButton(close) { Text("返回历史") } },
     )
 }
 
@@ -48,9 +49,10 @@ internal fun HistoryNeighbors(
 internal fun HistoryNotes(entry: HistoryEntry, close: () -> Unit, open: (ResumePlayback) -> Unit) {
     val list = rememberLazyListState()
     AliStageDialog(
+        spacious = true,
         onDismissRequest = close, title = { Text("时间笔记 · ${entry.notes.size}") },
         text = {
-            LazyColumn(Modifier.fillMaxWidth().heightIn(max = 430.dp).smoothWheelScroll(list, LocalWheelSpeed.current),
+            StageLazyColumn(Modifier.fillMaxWidth().heightIn(max = 430.dp).smoothWheelScroll(list, LocalWheelSpeed.current),
                 state = list) {
                 item { Text(entry.video.title, Modifier.padding(8.dp), maxLines = 2, overflow = TextOverflow.Ellipsis) }
                 items(entry.notes.sortedBy { it.playback.positionMs }, key = { it.id }) { note ->
@@ -60,6 +62,6 @@ internal fun HistoryNotes(entry: HistoryEntry, close: () -> Unit, open: (ResumeP
                 }
             }
         },
-        confirmButton = { TextButton(close) { Text("关闭") } },
+        confirmButton = { BiliTextButton(close) { Text("关闭") } },
     )
 }

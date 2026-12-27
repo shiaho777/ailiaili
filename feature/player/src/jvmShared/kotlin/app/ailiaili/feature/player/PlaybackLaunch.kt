@@ -1,0 +1,305 @@
+package app.ailiaili.feature.player
+
+import app.ailiaili.core.data.BiliRepository
+import app.ailiaili.core.model.AppSettings
+import app.ailiaili.core.model.CdnMode
+import app.ailiaili.core.model.PlayInfo
+import app.ailiaili.core.model.VideoDetail
+import app.ailiaili.core.model.VideoItem
+import app.ailiaili.core.model.ioDispatcher
+import app.ailiaili.core.model.playbackDispatcher
+import app.ailiaili.core.model.shouldPreferDurl
+import app.ailiaili.core.network.CdnPicker
+import app.ailiaili.core.player.OpeningRefresh
+import app.ailiaili.core.player.PlayerEngine
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.plus
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+
+internal class PreparedVideo(val detail: Result<VideoDetail>, val opening: OpeningStream?)
+
+internal class OpeningHint(
+    val stream: OpeningStream,
+    val detail: Deferred<Result<VideoDetail>>,
+    val settings: AppSettings,
+) {
+    fun cancel() {
+        stream.request.cancel()
+        detail.cancel()
+    }
+}
+
+private suspend fun BiliRepository.openingDetail(bvid: String): Result<VideoDetail> = try {
+    video(bvid)
+} catch (failure: Exception) {
+    currentCoroutineContext().ensureActive()
+    Result.failure(failure)
+}
+
+internal fun BiliRepository.prepareVideo(
+    owner: CoroutineScope,
+    target: StreamTarget,
+    page: Int?,
+    hint: OpeningHint? = null,
+    prefetch: suspend (PlayInfo, OpeningRefresh?) -> Unit,
+): Deferred<PreparedVideo> {
+    val account = session.value.accountKey
+    val immediate = prepareOpening(owner, target, page, hint?.stream, prefetch)
+    return owner.async {
+        val detail = if (hint == null) openingDetail(target.bvid) else try {
+            hint.detail.await().takeIf { it.isSuccess } ?: openingDetail(target.bvid)
+        } finally {
+            hint.detail.cancel()
+        }
+        ensureActive()
+        val loaded = detail.getOrNull()
+        val opening = if (immediate == null && target.episode <= 0 && loaded != null && account == session.value.accountKey) {
+            val selected = loaded.pages.filter { it.cid > 0 }.openingPage(page, target.cid, loaded.cid)
+            val cid = selected?.cid ?: target.cid.takeIf { it > 0 } ?: loaded.cid
+            prepareOpening(owner, target.copy(cid = cid), null, prefetch = prefetch)
+        } else immediate
+        PreparedVideo(detail, opening)
+    }
+}
+
+internal class OpeningHints(
+    private val repo: BiliRepository,
+    private val scope: CoroutineScope,
+    private val now: () -> Long = System::nanoTime,
+) {
+    private class Entry(val hint: OpeningHint, val started: Long) {
+        var ready = false
+    }
+
+    private var current: OpeningHint? = null
+    private var lastStart: Long? = null
+    private val visible = linkedMapOf<StreamTarget, Entry>()
+    private var batch: Job? = null
+    private var nextStart: Long? = null
+
+    private fun candidate(item: VideoItem): StreamTarget? {
+        val settings = repo.settings.value
+        if (item.isLive || item.cid <= 0 || item.bvid.isBlank() || settings.cdnMode != CdnMode.Auto ||
+            shouldPreferDurl(settings.defaultQn)
+        ) return null
+        return StreamTarget(item.bvid, item.cid, 0)
+    }
+
+    private fun begin(target: StreamTarget): OpeningHint? {
+        val settings = repo.settings.value
+        val opening = repo.prepareOpening(scope + playbackDispatcher, target, null) ?: return null
+        return OpeningHint(opening, scope.async(playbackDispatcher) { repo.openingDetail(target.bvid) }, settings)
+    }
+
+    private fun OpeningHint.matches(target: StreamTarget): Boolean {
+        val latest = repo.settings.value
+        return stream.target == target && stream.account == repo.session.value.accountKey && !stream.request.isCancelled &&
+            settings.cdnMode == latest.cdnMode && settings.defaultQn == latest.defaultQn && settings.blockPcdn == latest.blockPcdn &&
+            settings.noLogin1080 == latest.noLogin1080 && settings.desktopHardwareDecoding == latest.desktopHardwareDecoding &&
+            settings.httpProxy == latest.httpProxy && settings.customUserAgent == latest.customUserAgent
+    }
+
+    private fun prune(stop: Boolean = false) {
+        val time = now()
+        visible.entries.removeAll { (target, entry) ->
+            val discard = (stop && !entry.ready) || time - entry.started >= 30_000_000_000L || !entry.hint.matches(target)
+            if (discard) entry.hint.cancel()
+            discard
+        }
+    }
+
+    suspend fun stage(items: List<VideoItem>) = coroutineScope {
+        val targets = items.mapNotNull(::candidate).distinct().take(6)
+        if (targets.isEmpty() || batch != null) return@coroutineScope
+        val job = checkNotNull(coroutineContext[Job])
+        batch = job
+        try {
+            prune()
+            val slots = Semaphore(2)
+            withTimeoutOrNull(15_000) {
+                for (target in targets) {
+                    if (target in visible || current?.matches(target) == true) continue
+                    slots.acquire()
+                    val spacing = 500_000_000L
+                    nextStart?.let { delay((it - now() + 999_999) / 1_000_000) }
+                    ensureActive()
+                    if (current?.matches(target) == true || repo.settings.value.cdnMode != CdnMode.Auto ||
+                        shouldPreferDurl(repo.settings.value.defaultQn)
+                    ) {
+                        slots.release()
+                        continue
+                    }
+                    val hint = begin(target) ?: break
+                    val time = now()
+                    nextStart = maxOf(time, (nextStart ?: time - spacing) + spacing)
+                    if (visible.size >= 6) {
+                        val oldest = visible.keys.first { it !in targets }
+                        visible.remove(oldest)?.hint?.cancel()
+                    }
+                    val entry = Entry(hint, time)
+                    visible[target] = entry
+                    launch {
+                        try {
+                            val info = hint.stream.request.await().getOrNull()
+                            if (info == null || !hint.matches(target)) {
+                                if (visible.remove(target, entry)) hint.cancel()
+                            } else if (visible[target] === entry) {
+                                for (url in listOfNotNull(info.videoUrl, info.audioUrl, info.videoStandby)) {
+                                    launch(playbackDispatcher) { runCatching { CdnPicker.warmConnection(url) } }
+                                }
+                                entry.ready = hint.detail.await().isSuccess
+                            }
+                        } finally {
+                            slots.release()
+                        }
+                    }
+                }
+                awaitCancellation()
+            }
+        } finally {
+            if (batch === job) clearBatch()
+        }
+        Unit
+    }
+
+    private fun clearBatch() {
+        batch = null
+        prune(stop = true)
+    }
+
+    suspend fun anticipate(item: VideoItem) {
+        val target = candidate(item) ?: return
+        prune()
+        if (target in visible) return
+        val now = System.nanoTime()
+        if (lastStart?.let { now - it < 700_000_000L } == true) return
+        val hint = begin(target) ?: return
+        lastStart = now
+        current?.cancel()
+        current = hint
+        try {
+            withTimeoutOrNull(4_000) {
+                if (hint.stream.request.await().isSuccess) awaitCancellation()
+            }
+        } finally {
+            if (current === hint) {
+                current = null
+                hint.cancel()
+            }
+        }
+    }
+
+    fun take(target: StreamTarget, page: Int?): OpeningHint? {
+        val hovered = current
+        current = null
+        prune()
+        val hint = hovered?.takeIf { it.matches(target) } ?: visible.remove(target)?.hint
+        if (hovered !== hint) hovered?.cancel()
+        batch?.cancel()
+        clearBatch()
+        if (page == null && hint?.matches(target) == true) return hint
+        hint?.cancel()
+        return null
+    }
+}
+
+class PlaybackLaunch(private val repo: BiliRepository, private val scope: CoroutineScope) {
+    internal class Pending(
+        val target: StreamTarget,
+        val page: Int?,
+        val account: String?,
+        val engine: PlayerEngine,
+        private val owner: Job,
+        private var preparation: Deferred<Result<Unit>>?,
+        private var video: Deferred<PreparedVideo>?,
+    ) {
+        val confirmed = CompletableDeferred<Unit>()
+        val claimed = CompletableDeferred<Unit>()
+        fun matches(target: StreamTarget, page: Int?, account: String?) =
+            this.target == target && this.page == page && this.account == account
+        fun takePreparation() = preparation.also { preparation = null }
+        fun takeVideo() = video.also { video = null }
+        fun cancel() = owner.cancel()
+    }
+
+    private var pending: Pending? = null
+    private val hints = OpeningHints(repo, scope)
+
+    suspend fun anticipate(item: VideoItem) {
+        if (pending == null) hints.anticipate(item)
+    }
+
+    suspend fun stage(items: List<VideoItem>) {
+        if (pending == null) hints.stage(items)
+    }
+
+    fun press(item: VideoItem) {
+        if (item.isLive || item.bvid.isBlank() || pending != null) return
+        prepare(StreamTarget(item.bvid, item.cid, 0), null, confirmed = false)
+    }
+
+    fun start(bvid: String, cid: Long, episode: Long, page: Int?) {
+        val target = StreamTarget(bvid, cid, episode)
+        val request = pending
+        if (request != null && request.matches(target, page, repo.session.value.accountKey) && request.confirmed.complete(Unit)) return
+        request?.cancel()
+        pending = null
+        if (bvid.isNotBlank()) prepare(target, page, confirmed = true)
+    }
+
+    private fun prepare(target: StreamTarget, page: Int?, confirmed: Boolean) {
+        val settings = repo.settings.value
+        scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            val hint = hints.take(target, page)
+            val engine = PlayerEngine()
+            engine.configureCompatibility(settings.desktopHardwareDecoding, settings.desktopHighQualityAudio)
+            val owner = checkNotNull(coroutineContext[Job])
+            val request = Pending(
+                target, page, repo.session.value.accountKey, engine, owner,
+                async(playbackDispatcher) {
+                    CdnPicker.cancelProbe()
+                    runCatching {
+                        engine.volume = playerVolumePercent(settings.playerVolume) / 100f
+                        engine.prepareVod()
+                    }
+                },
+                repo.prepareVideo(this + playbackDispatcher, target, page, hint, engine::prefetch),
+            )
+            pending = request
+            try {
+                if (confirmed) request.confirmed.complete(Unit)
+                else withTimeoutOrNull(550) { request.confirmed.await() } ?: return@launch
+                withTimeoutOrNull(5000) { request.claimed.await() }
+            } finally {
+                if (pending === request) pending = null
+                if (!request.claimed.isCompleted) {
+                    hint?.cancel()
+                    owner.cancel()
+                    withContext(NonCancellable + ioDispatcher) { engine.release() }
+                }
+            }
+        }
+    }
+
+    internal fun take(target: StreamTarget, page: Int?): Pending? {
+        val request = pending ?: return null
+        if (!request.confirmed.isCompleted || !request.matches(target, page, repo.session.value.accountKey)) return null
+        pending = null
+        request.claimed.complete(Unit)
+        return request
+    }
+}

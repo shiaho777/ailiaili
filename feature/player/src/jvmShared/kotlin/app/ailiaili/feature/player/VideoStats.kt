@@ -1,11 +1,9 @@
 package app.ailiaili.feature.player
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -120,14 +118,15 @@ internal fun VideoStatsDialog(
         notice = "${name}已复制"
     }
     AliStageDialog(
-        material = AliMaterial.Panel, keepActionsVisible = true, onDismissRequest = onDismiss,
+        spacious = true,
+        material = AliMaterial.Panel, onDismissRequest = onDismiss,
         title = {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text("视频数据", fontWeight = FontWeight.Bold)
                 Spacer(Modifier.width(8.dp))
                 Text(if (refreshing) "更新中…" else notice, Modifier.weight(1f), maxLines = 1,
                     color = colors.primary, style = MaterialTheme.typography.labelMedium, overflow = TextOverflow.Ellipsis)
-                AliStageIconButton(Icons.Filled.Refresh, "刷新视频数据", ::refresh, enabled = !refreshing)
+                AliStageIconButton(Icons.Filled.Refresh, "刷新视频数据", { refresh() }, enabled = !refreshing)
                 AliStageIconButton(Icons.Filled.Close, "关闭视频数据", onDismiss)
             }
         },
@@ -151,22 +150,22 @@ internal fun VideoStatsDialog(
                         fontWeight = FontWeight.Bold)
                     Text("播放", Modifier.padding(start = 8.dp), style = MaterialTheme.typography.labelLarge)
                 }
-                HorizontalDivider(color = colors.outlineVariant)
+                BiliHorizontalDivider(color = colors.outlineVariant)
                 StatTable(data, ::copy)
-                HorizontalDivider(color = colors.outlineVariant)
+                BiliHorizontalDivider(color = colors.outlineVariant)
             }
         },
         confirmButton = {
             FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
                 itemVerticalAlignment = Alignment.CenterVertically) {
                 if (detail.bvid.isNotBlank()) {
-                    TextButton({ copy(detail.bvid, "BV 号") }, contentPadding = PaddingValues(horizontal = 4.dp)) {
+                    BiliTextButton({ copy(detail.bvid, "BV 号") }, contentPadding = PaddingValues(horizontal = 4.dp)) {
                         Text(detail.bvid)
                         Spacer(Modifier.width(6.dp))
                         Icon(Icons.Filled.ContentCopy, "复制 BV 号", Modifier.size(16.dp))
                     }
                 }
-                FilledTonalButton({ copy(data.summary(title, detail.bvid), "数据") },
+                BiliTonalButton({ copy(data.summary(title, detail.bvid), "数据") },
                     contentPadding = PaddingValues(horizontal = 14.dp)) {
                     Icon(Icons.Filled.ContentPaste, null, Modifier.size(17.dp))
                     Spacer(Modifier.width(6.dp))
@@ -181,7 +180,7 @@ internal fun VideoStatsDialog(
 private fun Modifier.copyCount(count: Long?, label: String, copy: (String, String) -> Unit): Modifier {
     if (count == null) return this
     val source = remember { MutableInteractionSource() }
-    return clip(MaterialTheme.shapes.small).aliControlFeedback(source, leadingMark = true)
+    return clip(MaterialTheme.shapes.small).stagePress(source)
         .clickable(source, null, role = Role.Button, onClickLabel = "复制${label}数") { copy(count.toString(), label + "数") }
 }
 
@@ -211,11 +210,10 @@ private fun StatTable(data: VideoNumbers, copy: (String, String) -> Unit) {
                     Text(line.name, color = colors.onSurface)
                     if (bars) {
                         val fraction = if (data.maximum > 0) (line.count ?: 0L).toFloat() / data.maximum else 0f
-                        Box(Modifier.weight(1f).padding(horizontal = 16.dp).height(6.dp).clip(CircleShape)
-                            .background(colors.onSurface.copy(alpha = .07f))) {
-                            Box(Modifier.fillMaxWidth(fraction).fillMaxHeight().clip(CircleShape)
-                                .background(metricToneColor(MetricTone.Accent)))
-                        }
+                        BiliMeter(
+                            fraction, Modifier.weight(1f).padding(horizontal = 16.dp).height(6.dp),
+                            color = metricToneColor(MetricTone.Accent), trackColor = colors.onSurface.copy(alpha = .07f),
+                        )
                     }
                     Text(line.count.grouped(), if (bars) Modifier.width(96.dp * scale) else Modifier.weight(1f),
                         style = number, textAlign = TextAlign.End, color = colors.onSurface, fontWeight = FontWeight.SemiBold)

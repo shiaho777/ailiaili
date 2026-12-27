@@ -2,7 +2,6 @@ package app.ailiaili.feature.player
 
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
@@ -74,10 +73,10 @@ internal fun SideSearch(
 ) {
     DisposableEffect(Unit) { onDispose { onFocus(false) } }
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        BiliSearchField(query, onChange, null, placeholder,
+        BiliFindField(query, onChange, placeholder,
             Modifier.weight(1f).onFocusChanged { onFocus(it.hasFocus) }.focusGroup(),
-            accessibilityLabel = "搜索$title", autoFocus = true)
-        AliStageIconButton(Icons.Filled.Close, "退出${title}搜索", onClose)
+            accessibilityLabel = "搜索$title",
+            closeLabel = "退出${title}搜索", onClose = onClose)
     }
 }
 
@@ -109,7 +108,7 @@ internal fun PlayerRelated(
                     browser.query = it
                     list.requestScrollToItem(0)
                 }, onFocus, browser::closeSearch)
-                AliStageTabs(RelatedLength.entries.map { it.label }, browser.length.ordinal, {
+                StageSegments(RelatedLength.entries.map { it.label }, browser.length.ordinal, {
                     browser.length = RelatedLength.entries[it]
                     list.requestScrollToItem(0)
                 }, Modifier.fillMaxWidth().padding(top = 5.dp))
@@ -133,7 +132,7 @@ internal fun PlayerRelated(
         if (introduction == null || browser.searching) Tools()
         BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
             val cover = (maxWidth * .30f).coerceIn(84.dp, 132.dp)
-            LazyColumn(Modifier.fillMaxSize().smoothWheelScroll(list, LocalWheelSpeed.current), state = list,
+            StageLazyColumn(Modifier.fillMaxSize().smoothWheelScroll(list, LocalWheelSpeed.current), state = list,
                 contentPadding = PaddingValues(bottom = 10.dp)) {
                 if (introduction != null && !browser.searching) {
                     item("intro") {
@@ -154,7 +153,7 @@ internal fun PlayerRelated(
                             modifier = placeholder)
                         else -> Column(placeholder, horizontalAlignment = Alignment.CenterHorizontally) {
                             Text("没有符合条件的推荐", color = colors.onSurfaceVariant)
-                            TextButton({ browser.closeSearch() }) { Text("查看全部推荐") }
+                            BiliTextButton({ browser.closeSearch() }) { Text("查看全部推荐") }
                         }
                     }
                 }
@@ -177,11 +176,11 @@ internal fun PlayerRelated(
                             }
                         },
                         extraMenuItems = { close ->
-                            if (video.ownerMid > 0) DropdownMenuItem(
-                                text = { Text("查看 UP 主主页") },
+                            if (video.ownerMid > 0) BiliMenuItem(
+                                text = "查看 UP 主主页",
                                 onClick = { close(); onSpace(video.ownerMid) },
                             )
-                            DropdownMenuItem(text = { Text("复制视频链接") }, onClick = { close(); onCopy(video) })
+                            BiliMenuItem(text = "复制视频链接", onClick = { close(); onCopy(video) })
                         },
                     )
                 }

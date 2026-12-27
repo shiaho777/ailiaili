@@ -229,7 +229,8 @@ class HomeViewModel(internal val repo: BiliRepository = AppGraph.repo) : ViewMod
         target.paginationError = null
         target.request = viewModelScope.launch {
             val result = when (current) {
-                HomeTab.Recommend -> repo.recommend(requestPage)
+                HomeTab.Recommend -> if (requestPage == 1) StartupRecommendations.take(repo) ?: repo.recommend()
+                    else repo.recommend(requestPage)
                 HomeTab.Popular -> repo.popular(requestPage)
                 HomeTab.Ranking -> repo.ranking()
                 HomeTab.Live -> repo.liveList(requestPage, area)

@@ -2,9 +2,10 @@ package app.ailiaili.core.designsystem
 
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.performClick
+import app.ailiaili.core.model.ThemeMode
 import app.ailiaili.core.model.VideoItem
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -38,6 +39,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.runComposeUiTest
+import androidx.compose.ui.test.swipe
 import androidx.compose.ui.unit.dp
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -93,6 +95,7 @@ class ShellContentTest {
     @Test
     fun railReservesSpaceAndKeepsThePlayerAtFullWidth() = runComposeUiTest {
         var chosen = -1
+        var chrome by mutableStateOf(BiliChrome.Axis)
         val channels = testChannels + listOf("历史", "收藏夹").map {
             AliChannel(it, Icons.Filled.Home, group = ChannelGroup.Library, inDock = false)
         }
@@ -103,10 +106,13 @@ class ShellContentTest {
                     LocalWindowSize provides DpSize(1080.dp, 720.dp),
                 ) {
                     BiliShell(
-                        chrome = BiliChrome.Axis, channels = channels, selected = 0,
+                        chrome = chrome, channels = channels, selected = 0, insetPerPage = true,
                         onSelect = { chosen = it }, onSearch = {},
                         overlay = { Box(Modifier.fillMaxSize().testTag("player")) },
-                    ) { Box(Modifier.fillMaxSize().testTag("grid")) }
+                    ) {
+                        BiliShellPage(true) { Box(Modifier.fillMaxSize().testTag("grid")) }
+                        BiliShellPage(false) { Box(Modifier.fillMaxSize().testTag("detail")) }
+                    }
                 }
             }
         }
@@ -122,6 +128,29 @@ class ShellContentTest {
         assertTrue(left("grid") < expanded)
         assertTrue(left("grid") > left("player"))
         onNodeWithContentDescription("展开侧栏").assertExists()
+        val collapsed = left("grid")
+        runOnIdle { chrome = BiliChrome.None }
+        assertEquals(collapsed, left("grid"))
+        assertEquals(left("player"), left("detail"))
+    }
+
+    @Test
+    fun compactDockCommitsDragOnceAndReselectsTheCurrentDestination() = runComposeUiTest {
+        var current by mutableStateOf(0)
+        val calls = mutableListOf<Int>()
+        val channels = testChannels + AliChannel("我的", Icons.Filled.Home)
+        setContent {
+            BiliTheme(ThemeMode.Light, fontPath = SystemUiFontPath) {
+                AliAxisRuler(channels, current, { calls += it; current = it }, Modifier.size(360.dp, 84.dp))
+            }
+        }
+        val home = onNodeWithContentDescription("首页")
+        val mine = onNodeWithContentDescription("我的")
+        val distance = mine.fetchSemanticsNode().boundsInRoot.center - home.fetchSemanticsNode().boundsInRoot.center
+        home.performTouchInput { swipe(center, center + distance, durationMillis = 460) }
+        mine.assertIsSelected()
+        mine.performTouchInput { click() }
+        runOnIdle { assertEquals(listOf(2, 2), calls) }
     }
 
     @Test
@@ -160,12 +189,10 @@ class ShellContentTest {
         var selected by mutableStateOf(false)
         setContent {
             Box(Modifier.size(100.dp).background(Color.Black).testTag("canvas")) {
-                AnimatedContent(
-                    selected,
-                    modifier = Modifier.fillMaxSize(),
-                    transitionSpec = { aliScreenTransition(AliNavigationMotion.Axis) },
-                ) { incoming ->
-                    Box(Modifier.fillMaxSize().background(if (incoming) Color.White else Color(0xFFF8F8F8)))
+                MaterialTheme(colorScheme = androidx.compose.material3.lightColorScheme(background = Color.White)) {
+                    StageNavigation(listOf(selected), {}, { it.toString() }, { StageMotion.Channel }, false) { incoming ->
+                        Box(Modifier.fillMaxSize().background(if (incoming) Color.White else Color(0xFFF8F8F8)))
+                    }
                 }
             }
         }
@@ -234,7 +261,7 @@ class ShellContentTest {
                     onSelect = {},
                     onSearch = {},
                     content = {
-                        AnimatedContent(targetState = target) { page ->
+                        StageNavigation(listOf(target), {}, { it }, { StageMotion.Channel }, false) { page ->
                             Text("page:$page")
                         }
                     },
@@ -265,7 +292,7 @@ class ShellContentTest {
                     onSelect = {},
                     onSearch = {},
                     content = {
-                        AnimatedContent(targetState = target) { page ->
+                        StageNavigation(listOf(target), {}, { it }, { StageMotion.Channel }, false) { page ->
                             Text("page:$page")
                         }
                     },
@@ -317,7 +344,7 @@ class ShellContentTest {
                     onSelect = {},
                     onSearch = {},
                     content = {
-                        AnimatedContent(targetState = target) { page ->
+                        StageNavigation(listOf(target), {}, { it }, { StageMotion.Channel }, false) { page ->
                             Text("page:$page")
                         }
                     },

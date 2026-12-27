@@ -15,6 +15,9 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import app.ailiaili.core.data.TimeNote
 import app.ailiaili.core.designsystem.AliStageDialog
+import app.ailiaili.core.designsystem.BiliFormField
+import app.ailiaili.core.designsystem.BiliPrimaryButton
+import app.ailiaili.core.designsystem.BiliTextButton
 import app.ailiaili.core.model.formatClock
 import kotlin.math.roundToLong
 
@@ -63,12 +66,13 @@ internal fun PlayerJumpDialog(
     val focus = remember { FocusRequester() }
     val submit = { if (target != null) onSeek(target) }
     AliStageDialog(
+        spacious = true,
         onDismissRequest = close,
         title = { Text("跳转到时间") },
         text = {
             Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("当前位置  ${formatClock(origin.position)}  /  ${formatClock(origin.duration)}")
-                OutlinedTextField(
+                BiliFormField(
                     value = input,
                     onValueChange = { if (it.length <= 18) input = it },
                     modifier = Modifier.fillMaxWidth().focusRequester(focus).onPreviewKeyEvent {
@@ -98,7 +102,7 @@ internal fun PlayerJumpDialog(
                 }
             }
         },
-        confirmButton = { Button(onClick = submit, enabled = target != null) { Text("跳转") } },
-        dismissButton = { TextButton(onClick = close) { Text("取消") } },
+        confirmButton = { BiliPrimaryButton(onClick = submit, enabled = target != null) { Text("跳转") } },
+        dismissButton = { BiliTextButton(onClick = close) { Text("取消") } },
     )
 }

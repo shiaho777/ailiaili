@@ -1,31 +1,31 @@
 package app.ailiaili.core.designsystem
 
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Text
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.BasicText
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.foundation.text.InlineTextContent
 import androidx.compose.foundation.text.appendInlineContent
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.Placeholder
 import androidx.compose.ui.text.PlaceholderVerticalAlign
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -83,15 +83,15 @@ fun CommentRichText(
         maxLines = if (expanded) Int.MAX_VALUE else collapseLines ?: Int.MAX_VALUE,
         overflow = if (collapseLines == null) TextOverflow.Clip else TextOverflow.Ellipsis,
         text = text,
-        modifier = clickable,
+        modifier = if (collapseLines == null) clickable else clickable.stageHeight(),
         style = LocalTextStyle.current.merge(MaterialTheme.typography.bodyLarge.copy(color = color)),
         inlineContent = inline,
         onTextLayout = { layout.value = it },
     )
     if (collapseLines != null && (expanded || layout.value?.hasVisualOverflow == true)) {
-        Text(if (expanded) "收起" else "展开全文",
-            Modifier.clickable { expanded = !expanded }.padding(vertical = 5.dp),
-            color = accent, style = MaterialTheme.typography.labelLarge)
+        BiliTextButton({ expanded = !expanded }, contentPadding = PaddingValues(horizontal = 4.dp)) {
+            Text(if (expanded) "收起" else "展开全文", color = accent)
+        }
     }
 }
 

@@ -31,9 +31,9 @@ object AliColors {
 enum class AliMaterial { Panel, Inset, Floating, Playback, Accent }
 
 internal fun ColorScheme.fillFor(material: AliMaterial): Color = when (material) {
-    AliMaterial.Panel -> surface
+    AliMaterial.Panel -> if (surface == background) surfaceContainerLow else surface
     AliMaterial.Inset -> surfaceContainer
-    AliMaterial.Floating -> if (background.luminance() < .36f) surfaceContainerHigh else surfaceBright
+    AliMaterial.Floating -> surfaceContainerHigh
     AliMaterial.Playback -> AliColors.StagePanel
     AliMaterial.Accent -> primaryContainer
 }
@@ -56,14 +56,14 @@ fun Modifier.aliMaterial(
         tinted && media -> aliPlaybackAccent().copy(alpha = .55f)
         tinted -> colors.primary.copy(alpha = .45f)
         media -> AliColors.StageInk.copy(alpha = .10f)
-        floating -> if (dark) Color.White.copy(alpha = .10f) else colors.outlineVariant.copy(alpha = .55f)
+        floating -> colors.outlineVariant.copy(alpha = .28f)
         else -> Color.Transparent
     }
     val drop = if (shadowed && (elevated || floating)) Modifier.dropShadow(
         shape = shape,
         shadow = Shadow(
-            radius = if (floating) 22.dp else 14.dp,
-            offset = DpOffset(0.dp, if (floating) 10.dp else 4.dp),
+            radius = if (floating) 12.dp else 8.dp,
+            offset = DpOffset(0.dp, if (floating) 4.dp else 2.dp),
             color = Color.Black.copy(alpha = if (dark || media) .42f else .10f),
         ),
     ) else Modifier

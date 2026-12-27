@@ -1,221 +1,158 @@
 package app.ailiaili.feature.player
 
-import coil3.compose.AsyncImage
-import androidx.compose.ui.layout.layout
-import androidx.compose.material.icons.filled.CropLandscape
-import androidx.compose.material.icons.automirrored.filled.ViewSidebar
-import app.ailiaili.core.data.TimeNote
-import app.ailiaili.core.data.isDesktopHost
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.foundation.layout.BoxWithConstraints
-import kotlin.math.abs
-import kotlin.math.sin
-import androidx.compose.ui.graphics.Shadow
-import androidx.compose.foundation.layout.requiredSize
-import androidx.compose.ui.draw.dropShadow
-import androidx.compose.ui.graphics.RectangleShape
-import androidx.compose.ui.graphics.shadow.Shadow as DropShadow
-import androidx.compose.ui.unit.DpOffset
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.StrokeJoin
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.withTransform
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.graphics.vector.PathParser
-import androidx.compose.ui.graphics.vector.VectorPath
-import androidx.compose.ui.unit.LayoutDirection
-import androidx.compose.material.icons.filled.HourglassEmpty
-import androidx.compose.material.icons.filled.Headphones
-import androidx.compose.animation.core.Animatable
-import app.ailiaili.core.designsystem.AliColors
-import app.ailiaili.core.designsystem.AliMaterial
-import app.ailiaili.core.designsystem.AliSpring
-import app.ailiaili.core.designsystem.aliAmbient
-import app.ailiaili.core.designsystem.aliSpring
-import app.ailiaili.core.designsystem.aliSpringTo
-import app.ailiaili.core.model.DesktopShortcut
-import app.ailiaili.core.designsystem.AliStageIconButton
-import app.ailiaili.core.designsystem.AliStageSeekBar
-import app.ailiaili.core.designsystem.aliMaterial
-import app.ailiaili.core.designsystem.aliPlaybackAccent
-import app.ailiaili.core.designsystem.AliVideoText
-import app.ailiaili.core.designsystem.decodeImageBytes
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.ExitTransition
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
 import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.snap
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.layout.width
-import app.ailiaili.core.designsystem.secondaryClick
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsHoveredAsState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ViewList
-import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.automirrored.filled.ViewSidebar
+import androidx.compose.material.icons.filled.CropLandscape
 import androidx.compose.material.icons.filled.Fullscreen
 import androidx.compose.material.icons.filled.FullscreenExit
+import androidx.compose.material.icons.filled.Headphones
+import androidx.compose.material.icons.filled.HourglassEmpty
+import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Replay
-import app.ailiaili.core.designsystem.aliControlFeedback
-import app.ailiaili.core.designsystem.biliPressScale
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.input.pointer.PointerEventPass
-import androidx.compose.ui.input.pointer.isPrimaryPressed
-import androidx.compose.ui.input.pointer.PointerEventType
-import androidx.compose.ui.input.pointer.PointerType
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.draw.dropShadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.selected
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.shadow.Shadow as DropShadow
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.PathParser
+import androidx.compose.ui.graphics.vector.VectorPath
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.PointerType
+import androidx.compose.ui.input.pointer.isPrimaryPressed
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
-import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Popup
-import androidx.compose.ui.window.PopupProperties
+import androidx.compose.ui.unit.sp
 import app.ailiaili.core.data.AppGraph
+import app.ailiaili.core.data.TimeNote
+import app.ailiaili.core.data.isDesktopHost
+import app.ailiaili.core.designsystem.AliColors
+import app.ailiaili.core.designsystem.AliSpring
+import app.ailiaili.core.designsystem.AliStageIconButton
+import app.ailiaili.core.designsystem.AliStageMenu
+import app.ailiaili.core.designsystem.AliStageSeekBar
+import app.ailiaili.core.designsystem.AliVideoText
+import app.ailiaili.core.designsystem.BiliMenuItem
+import app.ailiaili.core.designsystem.StageButton
+import app.ailiaili.core.designsystem.StageDraftDot
+import app.ailiaili.core.designsystem.StageReveal
+import app.ailiaili.core.designsystem.StageSwap
+import app.ailiaili.core.designsystem.StageTimelineInset
+import app.ailiaili.core.designsystem.StageValue
+import app.ailiaili.core.designsystem.aliAmbient
+import app.ailiaili.core.designsystem.aliPlaybackAccent
+import app.ailiaili.core.designsystem.aliSpringTo
+import app.ailiaili.core.designsystem.biliControlShape
+import app.ailiaili.core.designsystem.biliPressScale
+import app.ailiaili.core.designsystem.decodeImageBytes
+import app.ailiaili.core.designsystem.secondaryClick
+import app.ailiaili.core.designsystem.stageFadeIn
+import app.ailiaili.core.designsystem.stageFadeOut
+import app.ailiaili.core.designsystem.stagePress
+import app.ailiaili.core.model.DesktopShortcut
 import app.ailiaili.core.model.ShotFrame
 import app.ailiaili.core.model.SponsorSegment
 import app.ailiaili.core.model.USER_AGENT
 import app.ailiaili.core.model.VideoShot
 import app.ailiaili.core.model.ViewChapter
 import app.ailiaili.core.model.formatClock
-import app.ailiaili.core.player.PlayerEngine
 import app.ailiaili.core.model.ioDispatcher
+import app.ailiaili.core.network.get
+import app.ailiaili.core.player.PlayerEngine
+import coil3.compose.AsyncImage
+import kotlin.math.abs
+import kotlin.math.roundToInt
+import kotlin.math.sin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import app.ailiaili.core.network.get
-import kotlin.math.roundToInt
 
 @Composable
-internal fun PlayerGlassMenu(
-    expanded: Boolean,
-    onDismissRequest: () -> Unit,
-    modifier: Modifier = Modifier,
-    above: Boolean = false,
-    gap: Dp = 46.dp,
-    alignStart: Boolean = false,
-    content: @Composable ColumnScope.() -> Unit,
-) {
-    val progress = remember { Animatable(0f) }
-    val scroll = rememberScrollState()
-    var present by remember { mutableStateOf(false) }
-    LaunchedEffect(expanded) {
-        if (expanded) {
-            scroll.scrollTo(0)
-            present = true
-            progress.aliSpringTo(1f, kind = AliSpring.Bouncy)
-        } else if (present) {
-            progress.aliSpringTo(0f, kind = AliSpring.Snappy)
-            present = false
-        }
-    }
-    if (!present) return
-    val gapPx = with(LocalDensity.current) { gap.roundToPx() }
-    Popup(
-        alignment = when {
-            above && alignStart -> Alignment.BottomStart
-            above -> Alignment.BottomEnd
-            alignStart -> Alignment.TopStart
-            else -> Alignment.TopEnd
-        },
-        offset = if (above) IntOffset(0, -gapPx) else IntOffset(0, gapPx),
-        onDismissRequest = onDismissRequest,
-        properties = PopupProperties(focusable = true),
-    ) {
-        CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
-            Column(
-                modifier
-                    .graphicsLayer {
-                        val value = progress.value
-                        alpha = value.coerceIn(0f, 1f)
-                        val scale = .9f + .1f * value
-                        scaleX = scale
-                        scaleY = scale
-                        transformOrigin = TransformOrigin(if (alignStart) 0f else 1f, if (above) 1f else 0f)
-                    }
-                    .widthIn(min = 176.dp, max = 340.dp)
-                    .heightIn(max = 460.dp)
-                    .aliMaterial(AliMaterial.Panel, MaterialTheme.shapes.medium)
-                    .border(1.dp, MaterialTheme.colorScheme.outlineVariant, MaterialTheme.shapes.medium)
-                    .verticalScroll(scroll)
-                    .padding(vertical = 6.dp),
-                content = content,
-            )
-        }
-    }
-}
-
-@Composable
-internal fun PlayerGlassMenuItem(
+internal fun PlayerMenuItem(
     label: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
@@ -224,51 +161,20 @@ internal fun PlayerGlassMenuItem(
     leading: (@Composable () -> Unit)? = null,
     trailing: (@Composable () -> Unit)? = null,
 ) {
-    val interaction = remember { MutableInteractionSource() }
-    val colors = MaterialTheme.colorScheme
-    Row(
-        modifier
-            .fillMaxWidth()
-            .heightIn(min = 44.dp)
-            .padding(horizontal = 6.dp)
-            .clip(MaterialTheme.shapes.small)
-            .aliControlFeedback(interaction, leadingMark = true, focusColor = colors.primary)
-            .clickable(interactionSource = interaction, indication = null, enabled = enabled, role = Role.Button, onClick = onClick)
-            .semantics { this.selected = selected }
-            .padding(horizontal = 10.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        if (leading != null) leading()
-        Text(
-            label,
-            modifier = Modifier.weight(1f),
-            color = when {
-                !enabled -> colors.onSurfaceVariant.copy(alpha = .5f)
-                selected -> colors.primary
-                else -> colors.onSurface
-            },
-            style = MaterialTheme.typography.bodyMedium,
-            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-        )
-        if (trailing != null) trailing()
-    }
+    BiliMenuItem(
+        text = label,
+        modifier = modifier,
+        onClick = onClick,
+        enabled = enabled,
+        selected = selected,
+        leadingIcon = leading,
+        trailingIcon = trailing,
+    )
 }
 
 @Composable
-internal fun PlayerGlassDivider(modifier: Modifier = Modifier) {
-    val line = MaterialTheme.colorScheme.outlineVariant
-    Spacer(
-        modifier
-            .fillMaxWidth()
-            .padding(horizontal = 14.dp, vertical = 5.dp)
-            .height(1.dp)
-            .drawWithCache {
-                onDrawBehind { drawRect(line) }
-            },
-    )
+internal fun PlayerMenuDivider(modifier: Modifier = Modifier) {
+    app.ailiaili.core.designsystem.BiliHorizontalDivider(modifier.padding(horizontal = 14.dp, vertical = 5.dp))
 }
 
 @Composable
@@ -377,9 +283,9 @@ internal fun PlayerChromeEdge(
         val opacity by transition.animateFloat(
             transitionSpec = {
                 when {
-                    targetState == EnterExitState.Visible -> tween(140)
+                    targetState == EnterExitState.Visible -> stageFadeIn
                     hideImmediately -> snap()
-                    else -> tween(110)
+                    else -> stageFadeOut
                 }
             },
             label = "player-controls",
@@ -515,7 +421,7 @@ internal fun DanmakuButton(enabled: Boolean, onSettings: (() -> Unit)? = null, o
     PlayerControlHint(if (onSettings != null) "$label · 右键设置" else label, DesktopShortcut.Danmaku) {
         Box(
             Modifier.size(44.dp).clip(CircleShape)
-                .aliControlFeedback(interaction, focusColor = ink, surfaceFeedback = false)
+                .stagePress(interaction, CircleShape, ink)
                 .semantics { contentDescription = label; selected = enabled }
                 .then(if (onSettings == null) Modifier else Modifier.secondaryClick(onSettings))
                 .combinedClickable(
@@ -526,7 +432,7 @@ internal fun DanmakuButton(enabled: Boolean, onSettings: (() -> Unit)? = null, o
         ) {
             Box(
                 Modifier.size(24.dp, 20.dp).biliPressScale(interaction, .95f)
-                    .border(1.5.dp, ink, RoundedCornerShape(5.dp)),
+                    .border(1.5.dp, ink, biliControlShape(interaction, resting = 5.dp)),
                 contentAlignment = Alignment.Center,
             ) {
                 Text("弹", Modifier.clearAndSetSemantics {}, color = ink, fontSize = 12.sp,
@@ -550,37 +456,25 @@ internal fun PlayerControlLabel(
     compact: Boolean = false,
     draft: Boolean = false,
 ) {
-    val interaction = remember { MutableInteractionSource() }
-    val hovered by interaction.collectIsHoveredAsState()
     val accent = aliPlaybackAccent()
+    val ink = if (active) accent else AliColors.StageInk
     PlayerControlHint(hint) {
-        Box(
-            Modifier.widthIn(min = minWidth).height(44.dp).clip(MaterialTheme.shapes.small)
-                .aliControlFeedback(interaction, focusColor = accent, surfaceFeedback = false)
-                .semantics { contentDescription = hint }
-                .clickable(interaction, indication = null, enabled = enabled, role = Role.Button, onClick = onClick),
-            contentAlignment = Alignment.Center,
-        ) {
-            val style = if (compact) MaterialTheme.typography.labelMedium else MaterialTheme.typography.labelLarge
-            Text(
-                label,
-                modifier = Modifier.padding(horizontal = 4.dp).biliPressScale(interaction, .95f),
-                color = when {
-                    !enabled -> AliColors.StageMuted.copy(alpha = .5f)
-                    active -> accent
-                    hovered -> Color.White
-                    else -> AliColors.StageInk
+        Box(contentAlignment = Alignment.Center) {
+            StageButton(
+                onClick,
+                Modifier.widthIn(min = minWidth).height(44.dp).semantics {
+                    contentDescription = hint
+                    selected = active
                 },
-                style = style.copy(fontFeatureSettings = "tnum"),
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            if (active || hovered) Canvas(Modifier.align(Alignment.BottomCenter).width(16.dp).height(10.dp)) {
-                drawLine(if (active) accent else Color.White, Offset(0f, center.y), Offset(size.width, center.y),
-                    2.dp.toPx(), StrokeCap.Round)
+                enabled = enabled,
+                ink = ink,
+                fill = if (active) accent.copy(alpha = .16f) else Color.Transparent,
+                padding = PaddingValues(horizontal = 4.dp),
+            ) {
+                val style = if (compact) MaterialTheme.typography.labelMedium else MaterialTheme.typography.labelLarge
+                StageValue(label, style.copy(fontFeatureSettings = "tnum", fontWeight = FontWeight.SemiBold))
             }
-            if (draft) Canvas(Modifier.align(Alignment.TopEnd).size(14.dp)) { drawCircle(accent, 2.5.dp.toPx()) }
+            StageDraftDot(draft, Modifier.align(Alignment.TopEnd).padding(4.dp))
         }
     }
 }
@@ -666,6 +560,7 @@ internal fun PlayerTransport(
     }
     fun finishScrub() {
         if (!progress.dragging) return
+        val duration = progress.duration
         if (duration > 0) {
             progress.position = progress.playhead.coerceIn(0L, duration)
             submitSeek(progress.position)
@@ -677,27 +572,29 @@ internal fun PlayerTransport(
         Column(lane) {
             val playhead = progress.playhead
             val buffered = progress.buffered
-            if (returnOrigin != null && !progress.dragging && duration > 0) {
-                SeekReturnPin(returnOrigin, remember(returnOrigin) { MutableInteractionSource() }, onReturn)
+            StageSwap(returnOrigin?.takeIf { !progress.dragging && duration > 0 }, Modifier.fillMaxWidth()) { origin ->
+                if (origin != null) SeekReturnPin(origin, remember { MutableInteractionSource() }, onReturn)
             }
             if (duration > 0 && (notes.isNotEmpty() || chapters.isNotEmpty() || marks.isNotEmpty() || abRange != null)) {
                 TimelineMarks(chapters, marks, abRange, duration, notes)
             }
-            AliStageSeekBar(
-                value = if (duration > 0) (playhead.toFloat() / duration).coerceIn(0f, 1f) else 0f,
-                onValueChange = ::scrub,
-                onValueChangeFinished = ::finishScrub,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(28.dp)
-                    .semantics {
-                        contentDescription = "播放进度"
-                        stateDescription = "${formatClock(playhead)} / ${formatClock(duration)}"
-                    }
-                    .timelineMouse(mediaKey, duration > 0, { hover = it }, ::scrub, ::finishScrub),
-                enabled = duration > 0,
-                buffered = if (duration > 0 && buffered >= 0) (buffered.toDouble() / duration).toFloat() else null,
-            )
+            key(progress, mediaKey) {
+                AliStageSeekBar(
+                    value = if (duration > 0) (playhead.toFloat() / duration).coerceIn(0f, 1f) else 0f,
+                    onValueChange = ::scrub,
+                    onValueChangeFinished = ::finishScrub,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(28.dp)
+                        .semantics {
+                            contentDescription = "播放进度"
+                            stateDescription = "${formatClock(playhead)} / ${formatClock(duration)}"
+                        }
+                        .timelineMouse(mediaKey, duration > 0, { hover = it }, ::scrub, ::finishScrub),
+                    enabled = duration > 0,
+                    buffered = if (duration > 0 && buffered >= 0) (buffered.toDouble() / duration).toFloat() else null,
+                )
+            }
         }
     }
     @Composable
@@ -706,10 +603,8 @@ internal fun PlayerTransport(
         var lastPreview by remember(mediaKey) { mutableFloatStateOf(0f) }
         if (preview >= 0f) SideEffect { lastPreview = preview }
         val fraction = if (preview >= 0f) preview else lastPreview
-        AnimatedVisibility(
+        StageReveal(
             visible = !live && preview >= 0f && duration > 0,
-            enter = fadeIn(aliSpring(AliSpring.Gentle)),
-            exit = fadeOut(aliSpring(AliSpring.Snappy)),
             modifier = Modifier.layout { measurable, constraints ->
                 val child = measurable.measure(constraints.copy(minWidth = 0))
                 val inset = TimelineInset.roundToPx()
@@ -737,7 +632,6 @@ internal fun PlayerTransport(
         )
         @Composable
         fun TimeButton() {
-            val source = remember { MutableInteractionSource() }
             val elapsed by remember(progress) { derivedStateOf { progress.playhead / 1000 } }
             val remaining by remember(progress, speed) {
                 derivedStateOf { remainingTime(progress.playhead, progress.duration, speed) / 1000 }
@@ -745,14 +639,18 @@ internal fun PlayerTransport(
             val playhead = elapsed * 1000
             val hint = if (duration > 0) "还剩 ${formatClock(remaining * 1000)} · 跳转到时间" else "正在读取时长"
             PlayerControlHint(hint, DesktopShortcut.JumpToTime) {
-                Text(
-                    if (compact) formatClock(playhead) else "${formatClock(playhead)} / ${formatClock(duration)}",
-                    modifier = Modifier.clip(MaterialTheme.shapes.small)
-                        .aliControlFeedback(source, focusColor = aliPlaybackAccent())
-                        .clickable(source, null, enabled = duration > 0, role = Role.Button, onClickLabel = "跳转到时间", onClick = onJump)
-                        .padding(horizontal = 6.dp, vertical = if (compact) 6.dp else 12.dp),
-                    color = AliColors.StageInk, style = clockStyle, maxLines = 1,
-                )
+                StageButton(
+                    onJump,
+                    Modifier.semantics { onClick(label = "跳转到时间", action = null) },
+                    enabled = duration > 0,
+                    ink = AliColors.StageInk,
+                    minHeight = if (compact) 28.dp else 44.dp,
+                ) {
+                    Text(
+                        if (compact) formatClock(playhead) else "${formatClock(playhead)} / ${formatClock(duration)}",
+                        style = clockStyle, maxLines = 1,
+                    )
+                }
             }
         }
         if (!live) {
@@ -825,9 +723,9 @@ private fun PlayerChapterMenu(
     }
     Box {
         AliStageIconButton(Icons.AutoMirrored.Filled.ViewList, "章节", { onExpanded(true) }, selected = expanded, overVideo = true)
-        PlayerGlassMenu(expanded = expanded, onDismissRequest = { onExpanded(false) }, above = true) {
+        AliStageMenu(expanded = expanded, onDismissRequest = { onExpanded(false) }) {
             chapters.forEach { chapter ->
-                PlayerGlassMenuItem(
+                PlayerMenuItem(
                     label = chapter.title,
                     selected = chapter == current,
                     onClick = {
@@ -917,7 +815,7 @@ internal fun Modifier.timelineMouse(
     }
 }
 
-internal val TimelineInset = 10.dp
+internal val TimelineInset = StageTimelineInset
 internal val StackedTransportClearance = 100.dp
 internal val InlineTransportClearance = 68.dp
 

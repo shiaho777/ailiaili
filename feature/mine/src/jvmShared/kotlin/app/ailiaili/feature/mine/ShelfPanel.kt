@@ -62,7 +62,7 @@ internal fun ShelfPanel(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 BiliSearchField(query, { query = it }, null, "搜索视频、笔记或收藏夹",
                     Modifier.weight(1f), autoFocus = true, accessibilityLabel = "搜索我的资料库")
-                TextButton(onClick = { search(false); query = "" }) { Text("取消") }
+                BiliTextButton(onClick = { search(false); query = "" }) { Text("取消") }
             }
         } else {
             Row(Modifier.fillMaxWidth().padding(start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -111,7 +111,7 @@ internal fun ShelfPanel(
                         if (type in loading && count == 0) item("loading:$type") {
                             BiliLoadingState(Modifier.fillMaxWidth().padding(12.dp), label = "正在读取$source…")
                         } else if (type in failed && type !in loading) item("error:$type") {
-                            TextButton(onClick = refresh) { Text("${source}加载失败，点此重试") }
+                            BiliTextButton(onClick = refresh) { Text("${source}加载失败，点此重试") }
                         } else if (count == 0 && !filtered) item("empty:$type") {
                             when (type) {
                                 ShelfType.Video -> if (filter != VideoFilter.All) {
@@ -175,21 +175,13 @@ private fun VideoFilters(filter: VideoFilter, select: (VideoFilter) -> Unit) {
         if (maxWidth >= 425.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)) {
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 VideoFilter.entries.forEach { option ->
-                    BiliFilterChip(filter == option, { select(option) }, { Text(option.label) })
+                    BiliFilterChip(filter == option, { select(option) }, option.label)
                 }
             }
         } else {
-            var expanded by remember { mutableStateOf(false) }
-            Box {
-                BiliAssistChip(filter.label, { expanded = true }, leadingIcon = {
-                    Icon(Icons.Filled.Tune, "筛选视频", Modifier.size(16.dp))
-                })
-                AliStageMenu(expanded, { expanded = false }) {
-                    VideoFilter.entries.forEach { option ->
-                        AliStageMenuOption(option.label, option == filter) { select(option); expanded = false }
-                    }
-                }
-            }
+            StageDropdown(
+                "筛选视频", VideoFilter.entries.map { it.label }, filter.ordinal, Icons.Filled.Tune, showLabel = true,
+            ) { select(VideoFilter.entries[it]) }
         }
     }
 }
@@ -288,7 +280,7 @@ private fun ShelfHint(title: String, message: String, label: String, click: () -
         horizontalAlignment = Alignment.CenterHorizontally) {
         Text(title, style = MaterialTheme.typography.titleSmall)
         Text(message, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        TextButton(onClick = click) { Text(label) }
+        BiliTextButton(onClick = click) { Text(label) }
     }
 }
 

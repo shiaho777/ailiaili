@@ -1,24 +1,7 @@
 package app.ailiaili.feature.player
 
-import app.ailiaili.core.designsystem.CommentBlock
-import app.ailiaili.core.designsystem.CommentComposer
-import app.ailiaili.core.designsystem.rememberCommentComposerFocus
+import app.ailiaili.core.designsystem.StageLazyColumn
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Comment
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.ui.Alignment
-import app.ailiaili.core.designsystem.AliStageBody
-import app.ailiaili.core.designsystem.AliStageIconButton
-import app.ailiaili.core.designsystem.AliStagePageHeader
-import app.ailiaili.core.designsystem.AliStagePanel
-import app.ailiaili.core.designsystem.AliStageTabs
-import app.ailiaili.core.designsystem.AliMaterial
-import app.ailiaili.core.designsystem.aliMaterial
-import app.ailiaili.core.designsystem.BiliEmptyState
-import app.ailiaili.core.designsystem.BiliAutoPaginationFooter
-import app.ailiaili.core.designsystem.QuickActions
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -28,8 +11,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Comment
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -42,6 +28,7 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.LayoutBoundsHolder
 import androidx.compose.ui.layout.layoutBounds
@@ -49,18 +36,31 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.ailiaili.core.data.AppGraph
-import app.ailiaili.core.designsystem.rememberExternalLinkOpener
+import app.ailiaili.core.designsystem.AliMaterial
+import app.ailiaili.core.designsystem.AliStageBody
+import app.ailiaili.core.designsystem.AliStageIconButton
+import app.ailiaili.core.designsystem.AliStagePageHeader
+import app.ailiaili.core.designsystem.AliStagePanel
+import app.ailiaili.core.designsystem.AliStageTabs
 import app.ailiaili.core.designsystem.AvatarPreviewDialog
-import app.ailiaili.core.designsystem.smoothWheelScroll
+import app.ailiaili.core.designsystem.BiliAutoPaginationFooter
+import app.ailiaili.core.designsystem.BiliEmptyState
+import app.ailiaili.core.designsystem.CommentBlock
+import app.ailiaili.core.designsystem.CommentComposer
+import app.ailiaili.core.designsystem.QuickActions
 import app.ailiaili.core.designsystem.RegisterPageRefresh
+import app.ailiaili.core.designsystem.aliMaterial
 import app.ailiaili.core.designsystem.pageViewModel
+import app.ailiaili.core.designsystem.rememberCommentComposerFocus
 import app.ailiaili.core.designsystem.rememberCommentDeletion
+import app.ailiaili.core.designsystem.rememberExternalLinkOpener
+import app.ailiaili.core.designsystem.smoothWheelScroll
 import app.ailiaili.core.designsystem.visibleComments
 import app.ailiaili.core.model.Comment
-import app.ailiaili.core.model.toggleReaction
-import app.ailiaili.core.model.withReactionFrom
-import app.ailiaili.core.model.updateReaction
 import app.ailiaili.core.model.VideoItem
+import app.ailiaili.core.model.toggleReaction
+import app.ailiaili.core.model.updateReaction
+import app.ailiaili.core.model.withReactionFrom
 import kotlinx.coroutines.launch
 
 /**
@@ -270,7 +270,7 @@ fun CommentDetailRoute(
         AliStageBody(Modifier.padding(padding).imePadding(), maxWidth = 820.dp) {
             val detailState = androidx.compose.foundation.lazy.rememberLazyListState()
             val viewport = remember { LayoutBoundsHolder() }
-            LazyColumn(
+            StageLazyColumn(
                 Modifier.weight(1f).fillMaxWidth()
                     .layoutBounds(viewport)
                     .smoothWheelScroll(detailState, app.ailiaili.core.designsystem.LocalWheelSpeed.current),
@@ -329,7 +329,7 @@ fun CommentDetailRoute(
                 }
                 itemsIndexed(visibleReplies, key = { _, reply -> reply.rpid }) { _, reply ->
                     Column(
-                        Modifier.fillMaxWidth().animateItem()
+                        Modifier.fillMaxWidth()
                             .aliMaterial(AliMaterial.Panel, MaterialTheme.shapes.medium)
                             .padding(horizontal = 12.dp, vertical = 6.dp),
                     ) {

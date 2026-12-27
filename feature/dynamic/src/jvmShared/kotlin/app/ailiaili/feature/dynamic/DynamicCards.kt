@@ -1,32 +1,32 @@
 package app.ailiaili.feature.dynamic
 
-import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.RadioButtonUnchecked
-import androidx.compose.material.icons.filled.WatchLater
-import androidx.compose.material.icons.filled.MoreHoriz
-import androidx.compose.material3.DropdownMenuItem
-import app.ailiaili.core.designsystem.AliStageIconButton
-import app.ailiaili.core.designsystem.AliStageMenu
-import app.ailiaili.core.designsystem.LocalWatchLaterAids
+import androidx.compose.foundation.layout.PaddingValues
+import app.ailiaili.core.designsystem.browsePress
+import app.ailiaili.core.designsystem.BrowseCard
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Comment
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.ThumbUp
+import androidx.compose.material.icons.filled.WatchLater
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -44,17 +44,22 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.ailiaili.core.designsystem.AliMaterial
+import app.ailiaili.core.designsystem.AliSpring
+import app.ailiaili.core.designsystem.AliStageIconButton
 import app.ailiaili.core.designsystem.AvatarPreviewDialog
 import app.ailiaili.core.designsystem.BiliBadge
 import app.ailiaili.core.designsystem.BiliBadgeStyle
 import app.ailiaili.core.designsystem.BiliBadgeTone
 import app.ailiaili.core.designsystem.ContentFilter
+import app.ailiaili.core.designsystem.LocalWatchLaterAids
 import app.ailiaili.core.designsystem.MetaRow
 import app.ailiaili.core.designsystem.MetaSpec
 import app.ailiaili.core.designsystem.MetricTone
 import app.ailiaili.core.designsystem.QuickActions
+import app.ailiaili.core.designsystem.StageDropdown
 import app.ailiaili.core.designsystem.aliControlFeedback
 import app.ailiaili.core.designsystem.aliMaterial
+import app.ailiaili.core.designsystem.aliSpring
 import app.ailiaili.core.designsystem.biliPressScale
 import app.ailiaili.core.model.DynamicEntry
 import app.ailiaili.core.model.VideoItem
@@ -80,11 +85,13 @@ internal fun DynamicEntryCard(
 ) {
     val interaction = remember { MutableInteractionSource() }
     var preview by remember { mutableStateOf<Triple<List<String>, Int, String>?>(null) }
-    Column(
-        modifier = modifier.fillMaxWidth()
-            .biliPressScale(interaction, pressedScale = 0.98f)
-            .aliMaterial(AliMaterial.Panel, MaterialTheme.shapes.large)
-            .aliControlFeedback(interaction, leadingMark = true)
+    val colors = MaterialTheme.colorScheme
+    val surface by animateColorAsState(
+        if (opened == false) colors.surfaceContainerLow else colors.surface,
+        aliSpring(AliSpring.Snappy),
+    )
+    BrowseCard(
+        modifier = modifier.fillMaxWidth().browsePress(interaction)
             .combinedClickable(
                 interactionSource = interaction,
                 indication = null,
@@ -101,8 +108,8 @@ internal fun DynamicEntryCard(
                         preview = Triple(pics, 0, entry.authorName)
                     }
                 },
-            )
-            .padding(14.dp),
+            ),
+        color = surface, padding = PaddingValues(14.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         if (showAuthor) {
@@ -119,9 +126,9 @@ internal fun DynamicEntryCard(
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
                     Text(
                         entry.authorName,
-                        style = MaterialTheme.typography.labelLarge,
+                        style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurface,
+                        color = if (opened == false) colors.primary else colors.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -143,23 +150,13 @@ internal fun DynamicEntryCard(
                     }
                     AliStageIconButton(if (opened) Icons.Filled.CheckCircle else Icons.Filled.RadioButtonUnchecked,
                         if (opened) "标为未读" else "标为已读", onToggleRead, selected = opened)
-                    var menu by remember { mutableStateOf(false) }
-                    Box {
-                        AliStageIconButton(Icons.Filled.MoreHoriz, "动态选项", { menu = true })
-                        AliStageMenu(menu, { menu = false }) {
-                            if (onFocus != null) DropdownMenuItem(text = { Text("只看这位 UP 主") }, onClick = {
-                                menu = false
-                                onFocus()
-                            })
-                            DropdownMenuItem(text = { Text("查看动态详情") }, onClick = {
-                                menu = false
-                                onPost(entry)
-                            })
-                            DropdownMenuItem(text = { Text("打开 UP 主主页") }, onClick = {
-                                menu = false
-                                onAuthor(VideoItem(ownerMid = entry.authorMid, author = entry.authorName))
-                            })
-                        }
+                    val actions = buildList<Pair<String, () -> Unit>> {
+                        if (onFocus != null) add("只看这位 UP 主" to onFocus)
+                        add("查看动态详情" to { onPost(entry) })
+                        add("打开 UP 主主页" to { onAuthor(VideoItem(ownerMid = entry.authorMid, author = entry.authorName)) })
+                    }
+                    StageDropdown("动态选项", actions.map { it.first }, icon = Icons.Filled.MoreHoriz) { index ->
+                        actions[index].second()
                     }
                 }
             }

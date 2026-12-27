@@ -22,8 +22,15 @@ class HttpStream(
     val cacheUntilMillis: Long,
 ) : java.io.FilterInputStream(input)
 
+internal enum class ReadPriority { Normal, Playback, Recovery }
+
 expect class HttpEngine(connectTimeoutMs: Long, readTimeoutMs: Long) {
-    internal suspend fun read(url: String, headers: Map<String, String>): HttpResponse
+    internal suspend fun read(
+        url: String,
+        headers: Map<String, String>,
+        maxBytes: Int? = null,
+        priority: ReadPriority = ReadPriority.Normal,
+    ): HttpResponse
 
     fun redirectLocation(url: String): String?
 
@@ -69,7 +76,7 @@ expect class HttpEngine(connectTimeoutMs: Long, readTimeoutMs: Long) {
     )
 
     /** 打开一个流式响应。调用方负责 close；关闭流会同时释放底层响应。 */
-    fun openStream(url: String, headers: Map<String, String>): HttpStream
+    suspend fun openStream(url: String, headers: Map<String, String>, readAheadBytes: Int = 0): HttpStream
 }
 
 class DownloadCancellation {

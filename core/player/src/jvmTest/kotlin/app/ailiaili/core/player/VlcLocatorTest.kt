@@ -4,6 +4,7 @@ import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
+import kotlin.test.assertSame
 
 class VlcLocatorTest {
     @Test
@@ -25,9 +26,18 @@ class VlcLocatorTest {
         val engine = PlayerEngine()
         try {
             worker.contextClassLoader = ClassLoader.getPlatformClassLoader()
+            val runtime = DesktopPlayback.acquire(false)
+            DesktopPlayback.drop(runtime)
             engine.prepare()
             engine.prepare()
-            assertNull(VlcLocator.prepareDiscovery())
+            engine.release()
+            val reused = DesktopPlayback.acquire(true)
+            try {
+                assertSame(runtime, reused)
+                assertNull(VlcLocator.prepareDiscovery())
+            } finally {
+                DesktopPlayback.drop(reused)
+            }
         } finally {
             worker.contextClassLoader = original
             engine.release()

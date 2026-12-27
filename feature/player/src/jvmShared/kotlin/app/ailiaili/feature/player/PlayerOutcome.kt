@@ -48,8 +48,7 @@ internal fun PlayerOutcome(
         Column(
             Modifier.widthIn(max = 480.dp)
                 .padding(horizontal = 12.dp)
-                .padding(top = if (mini) 44.dp else 0.dp, bottom = if (mini) 0.dp else if (compact) 38.dp else 12.dp)
-                .feedbackEntrance(),
+                .padding(top = if (mini) 44.dp else 0.dp, bottom = if (mini) 0.dp else if (compact) 38.dp else 12.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(if (compact) 2.dp else 10.dp),
         ) {

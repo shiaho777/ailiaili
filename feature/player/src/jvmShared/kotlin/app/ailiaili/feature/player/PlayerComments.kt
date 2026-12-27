@@ -1,13 +1,10 @@
 package app.ailiaili.feature.player
 
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
@@ -16,10 +13,8 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.LayoutBoundsHolder
 import androidx.compose.ui.layout.layoutBounds
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -91,9 +86,9 @@ internal fun PlayerComments(
                 }, onSearchFocus, { state.back() })
                 Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically) {
-                    BiliFilterChip(filter.up, { state.changeFilter(filter.copy(up = !filter.up)) }, { Text("只看 UP") })
-                    BiliFilterChip(filter.images, { state.changeFilter(filter.copy(images = !filter.images)) }, { Text("有图") })
-                    BiliFilterChip(filter.moments, { state.changeFilter(filter.copy(moments = !filter.moments)) }, { Text("时间点") })
+                    BiliFilterChip(filter.up, { state.changeFilter(filter.copy(up = !filter.up)) }, "只看 UP")
+                    BiliFilterChip(filter.images, { state.changeFilter(filter.copy(images = !filter.images)) }, "有图")
+                    BiliFilterChip(filter.moments, { state.changeFilter(filter.copy(moments = !filter.moments)) }, "时间点")
                     if (filtered) Text("${rows.size} 条", style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
                 }
             } else {
@@ -102,7 +97,7 @@ internal fun PlayerComments(
                     AliStageTabs(listOf("热门", "最新"), state.sort, {
                         if (state.sort == it) scroll.requestScrollToItem(0) else state.sort = it
                     })
-                    BiliFilterChip(filter.up, { state.changeFilter(filter.copy(up = !filter.up)) }, { Text("只看 UP") })
+                    BiliFilterChip(filter.up, { state.changeFilter(filter.copy(up = !filter.up)) }, "只看 UP")
                     AliStageIconButton(Icons.Filled.Search, "搜索和筛选评论", { state.searching = true })
                     CommentPosition(stream, scrolled, { scroll.requestScrollToItem(0) })
                 }
@@ -111,40 +106,42 @@ internal fun PlayerComments(
         stream.refreshFailure?.let { BiliPaginationFooter(false, it, stream::retry, retryLabel = "重新加载") }
         key(stream, filtered) {
             val viewport = remember { LayoutBoundsHolder() }
-            LazyColumn(
+            StageLazyColumn(
                 Modifier.fillMaxSize().layoutBounds(viewport).smoothWheelScroll(scroll, LocalWheelSpeed.current),
                 state = scroll, contentPadding = PaddingValues(start = 12.dp, end = 12.dp, bottom = 8.dp),
             ) {
                 itemsIndexed(rows, key = { _, row -> row.comment.rpid }) { index, row ->
-                    val comment = row.comment
-                    if (index > 0) HorizontalDivider(Modifier.padding(vertical = 6.dp),
-                        color = colors.outlineVariant.copy(alpha = .42f))
-                    CommentBlock(
-                        comment, emptyList(), row.root.rpid, onSpace,
-                        onLike = { onReaction(it, true) },
-                        onDislike = { onReaction(it, false) },
-                        onReply = onReply, onExpand = null, onPreviewImage = onPreview,
-                        onOpenLink = onLink, deletion = deletion, compact = true,
-                        messageActions = {
-                            val marks = remember(comment.message, duration) { commentMoments(comment.message, duration) }
-                            if (marks.isNotEmpty()) FlowRow(Modifier.padding(top = 5.dp),
-                                horizontalArrangement = Arrangement.spacedBy(5.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                marks.forEach { time ->
-                                    BiliAssistChip(formatClock(time), { onSeek(time) },
-                                        leadingIcon = { Icon(Icons.Filled.PlayArrow, null, Modifier.size(16.dp)) })
+                    Column {
+                        val comment = row.comment
+                        if (index > 0) BiliHorizontalDivider(Modifier.padding(vertical = 6.dp),
+                            color = colors.outlineVariant.copy(alpha = .42f))
+                        CommentBlock(
+                            comment, emptyList(), row.root.rpid, onSpace,
+                            onLike = { onReaction(it, true) },
+                            onDislike = { onReaction(it, false) },
+                            onReply = onReply, onExpand = null, onPreviewImage = onPreview,
+                            onOpenLink = onLink, deletion = deletion, compact = true,
+                            messageActions = {
+                                val marks = remember(comment.message, duration) { commentMoments(comment.message, duration) }
+                                if (marks.isNotEmpty()) FlowRow(Modifier.padding(top = 5.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    marks.forEach { time ->
+                                        BiliAssistChip(formatClock(time), { onSeek(time) },
+                                            leadingIcon = { Icon(Icons.Filled.PlayArrow, null, Modifier.size(16.dp)) })
+                                    }
                                 }
-                            }
-                        },
-                    )
-                    if (thread == null && (row.root.replyCount > 0 || row.root.rpid != comment.rpid)) {
-                        ThreadPreview(row) { state.open(row.root) }
+                            },
+                        )
+                        if (thread == null && (row.root.replyCount > 0 || row.root.rpid != comment.rpid)) {
+                            ThreadPreview(row) { state.open(row.root) }
+                        }
                     }
                 }
                 if (rows.isEmpty() && stream.failure == null && !stream.busy && !stream.initializing) item {
                     BiliEmptyState(
                         if (filtered) "已加载的讨论中没有匹配项" else "还没有评论",
                         modifier = Modifier.fillMaxWidth(),
-                        action = if (filtered) ({ TextButton({ state.changeFilter(CommentFilter()) }) { Text("清除筛选") } }) else null,
+                        action = if (filtered) ({ BiliTextButton({ state.changeFilter(CommentFilter()) }) { Text("清除筛选") } }) else null,
                     )
                 }
                 if (stream.refreshFailure == null) item {
@@ -174,25 +171,27 @@ private fun CommentPosition(stream: CommentStream, scrolled: Boolean, toTop: () 
 
 @Composable
 private fun ThreadPreview(row: DiscussionRow, open: () -> Unit) {
-    val interaction = remember { MutableInteractionSource() }
     val colors = MaterialTheme.colorScheme
     val replyHit = row.root.rpid != row.comment.rpid
     val sample = if (replyHit) row.root else row.preview
-    Row(Modifier.fillMaxWidth().padding(start = 42.dp, bottom = 5.dp)
-        .aliMaterial(AliMaterial.Inset, MaterialTheme.shapes.small)
-        .clip(MaterialTheme.shapes.small).aliControlFeedback(interaction)
-        .clickable(interaction, null, role = Role.Button, onClick = open)
-        .padding(horizontal = 10.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            if (sample != null) {
-                val author = if (sample.up) "UP 主" else sample.name
-                Text("${author}：${sample.message.ifBlank { "图片" }}", style = MaterialTheme.typography.bodySmall,
-                    color = colors.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+    StageSurface(
+        Modifier.fillMaxWidth().padding(start = 42.dp, bottom = 5.dp),
+        shape = MaterialTheme.shapes.small,
+        color = colors.surfaceContainerHigh,
+        onClick = open,
+    ) {
+        Row(Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                if (sample != null) {
+                    val author = if (sample.up) "UP 主" else sample.name
+                    Text("${author}：${sample.message.ifBlank { "图片" }}", style = MaterialTheme.typography.bodySmall,
+                        color = colors.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                }
+                Text(if (replyHit) "查看上下文" else "查看 ${row.root.replyCount} 条回复",
+                    style = MaterialTheme.typography.labelLarge, color = colors.primary, fontWeight = FontWeight.SemiBold)
             }
-            Text(if (replyHit) "查看上下文" else "查看 ${row.root.replyCount} 条回复",
-                style = MaterialTheme.typography.labelLarge, color = colors.primary, fontWeight = FontWeight.SemiBold)
+            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, Modifier.size(18.dp), tint = colors.onSurfaceVariant)
         }
-        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, Modifier.size(18.dp), tint = colors.onSurfaceVariant)
     }
 }

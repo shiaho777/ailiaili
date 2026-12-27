@@ -106,7 +106,7 @@ class OfflineLibraryTest {
                 }
             }
         }
-        onNodeWithContentDescription("搜索离线缓存").performTextInput("P23")
+        onNode(hasSetTextAction() and hasAnyAncestor(hasContentDescription("搜索离线缓存"))).performTextInput("P23")
         onNodeWithText("下载任务 · 20").performClick()
         onNodeWithTag("download-tasks").assertIsDisplayed()
         onNodeWithText("已缓存").performClick()

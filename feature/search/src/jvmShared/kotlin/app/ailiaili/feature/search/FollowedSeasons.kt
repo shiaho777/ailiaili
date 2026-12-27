@@ -1,16 +1,11 @@
 package app.ailiaili.feature.search
 
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Tv
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -20,14 +15,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -38,11 +29,10 @@ import app.ailiaili.core.designsystem.AliStageNotice
 import app.ailiaili.core.designsystem.AliStagePageHeader
 import app.ailiaili.core.designsystem.AliStageTabs
 import app.ailiaili.core.designsystem.BiliPaginationFooter
+import app.ailiaili.core.designsystem.BiliTextButton
 import app.ailiaili.core.designsystem.LoadBox
 import app.ailiaili.core.designsystem.RegisterPageRefresh
 import app.ailiaili.core.designsystem.accountViewModel
-import app.ailiaili.core.designsystem.aliControlFeedback
-import app.ailiaili.core.designsystem.biliPressScale
 import app.ailiaili.core.designsystem.shellBottomClearance
 import app.ailiaili.core.model.BangumiItem
 import kotlinx.coroutines.Job
@@ -99,20 +89,7 @@ internal class FollowedSeasonsViewModel(private val type: Int) : ViewModel() {
 
 @Composable
 private fun FollowedRetryAction(label: String, onClick: () -> Unit) {
-    val interaction = remember { MutableInteractionSource() }
-    Box(
-        Modifier
-            .padding(horizontal = 12.dp)
-            .heightIn(min = 40.dp)
-            .biliPressScale(interaction)
-            .clip(MaterialTheme.shapes.small)
-            .aliControlFeedback(interaction, leadingMark = true)
-            .clickable(interaction, indication = null, role = Role.Button, onClick = onClick)
-            .padding(horizontal = 12.dp),
-        contentAlignment = Alignment.CenterStart,
-    ) {
-        Text(label, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)
-    }
+    BiliTextButton(onClick, Modifier.padding(horizontal = 12.dp)) { Text(label) }
 }
 
 @Composable
@@ -146,7 +123,8 @@ fun FollowedSeasonsRoute(onBack: () -> Unit, onSeason: (BangumiItem) -> Unit, on
                 }
                 positions.SaveableStateProvider(type) {
                     LoadBox(vm.loading && firstPage, vm.error, vm.items.isEmpty(),
-                        if (type == 1) "还没有追看的番剧" else "还没有追看的影视", vm::retry) {
+                        if (type == 1) "还没有追看的番剧" else "还没有追看的影视", vm::retry,
+                        onRefresh = vm::refresh, refreshEnabled = !vm.loading) {
                         val more = vm.hasMore && vm.error == null && !vm.loading
                         BangumiGrid(vm.items, onSeason, onLoadMore = if (more) vm::more else null,
                             footer = if (vm.hasMore && !(firstPage && (vm.loading || vm.error != null))) {

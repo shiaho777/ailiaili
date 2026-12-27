@@ -23,7 +23,7 @@ internal fun SettingsPane.NetworkSettings() {
             update { it.copy(cdnMode = modes[index]) }
             repo.invalidateCdn()
         }
-        if (prefs.cdnMode == CdnMode.Manual) {
+        StageReveal(prefs.cdnMode == CdnMode.Manual) {
             ChoicePicker("指定线路", prefs.cdnManualId, CdnLine.all.map { it.id },
                 { id -> CdnLine.all.find { it.id == id }?.name ?: "选择线路" }) { id ->
                 update { it.copy(cdnManualId = id) }
@@ -31,7 +31,6 @@ internal fun SettingsPane.NetworkSettings() {
             }
         }
         if (report.isNotBlank()) BiliSettingsNote(report)
-        SettingsDivider()
         BiliSwitchRow("屏蔽 PCDN", prefs.blockPcdn, { on ->
             update { it.copy(blockPcdn = on) }
             repo.invalidateCdn()
@@ -42,7 +41,7 @@ internal fun SettingsPane.NetworkSettings() {
             hint = if (prefs.bufferAuto) "根据最近一次测速调整预读深度" else "缓冲越长，开始播放时可能等得越久") { index ->
             update { it.copy(bufferAuto = index == 0) }
         }
-        if (!prefs.bufferAuto) {
+        StageReveal(!prefs.bufferAuto) {
             PrecisionSlider("缓冲时长", prefs.networkCachingMs, NETWORK_CACHING_MIN_MS..NETWORK_CACHING_MAX_MS,
                 " ms", step = 100) { ms -> update { it.copy(networkCachingMs = ms) } }
         }
@@ -55,7 +54,6 @@ internal fun SettingsPane.NetworkSettings() {
             update { it.copy(httpProxy = text) }
             repo.invalidateCdn()
         }
-        SettingsDivider()
         EditSetting("User-Agent", prefs.customUserAgent, if (prefs.customUserAgent.isBlank()) "浏览器默认" else "自定义",
             "重新播放时使用新的请求头。留空恢复默认。", anchor(SettingTarget.Agent),
             validate = { text -> if (text.any { it.isISOControl() }) "请使用单行文本" else null }) { text ->

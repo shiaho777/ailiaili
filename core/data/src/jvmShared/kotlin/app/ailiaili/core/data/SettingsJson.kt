@@ -1,6 +1,11 @@
 package app.ailiaili.core.data
 
 import app.ailiaili.core.model.AppSettings
+import app.ailiaili.core.model.AppearanceOptions
+import app.ailiaili.core.model.HeaderStyle
+import app.ailiaili.core.model.LayoutMode
+import app.ailiaili.core.model.NavigationStyle
+import app.ailiaili.core.model.ThemePalette
 import app.ailiaili.core.model.BackgroundTint
 import app.ailiaili.core.model.BlockedUp
 import app.ailiaili.core.model.CdnMode
@@ -82,6 +87,18 @@ internal fun decodeAppSettings(o: JSONObject): AppSettings = AppSettings(
     bufferAuto = o.optBoolean("bufferAuto", true),
     networkCachingMs = o.optInt("networkCachingMs", NETWORK_CACHING_DEFAULT_MS)
         .coerceIn(NETWORK_CACHING_MIN_MS, NETWORK_CACHING_MAX_MS),
+    appearance = AppearanceOptions(
+        palette = ThemePalette.entries.firstOrNull { it.name == o.optString("themePalette") } ?: ThemePalette.TonalSpot,
+        pureBlack = o.optBoolean("pureBlackDark", false),
+        nothingPalette = o.optBoolean("nothingPalette", false),
+        serifTitles = o.optBoolean("serifTitles", false),
+        layout = LayoutMode.entries.firstOrNull { it.name == o.optString("layoutMode") } ?: LayoutMode.Automatic,
+        smallestWidth = o.optInt("smallestWidthDp", 0).takeIf { it in 320..1920 } ?: 0,
+        headerStyle = HeaderStyle.entries.firstOrNull { it.name == o.optString("headerStyle") } ?: HeaderStyle.SolidFade,
+        predictiveBack = o.optBoolean("predictiveBack", true),
+        replayGuide = o.optBoolean("replayAppearanceGuide", false),
+        navigation = NavigationStyle.entries.firstOrNull { it.name == o.optString("navigationStyle") } ?: NavigationStyle.Automatic,
+    ),
     accentHex = o.optString("accentHex").takeUnless {
         o.optInt("accentPaletteVersion", 0) == 0 && it.equals("6F85AC", ignoreCase = true)
     }.orEmpty(),
@@ -187,6 +204,16 @@ internal fun encodeAppSettings(next: AppSettings): JSONObject = JSONObject()
     .put("blockPcdn", next.blockPcdn)
     .put("bufferAuto", next.bufferAuto)
     .put("networkCachingMs", next.networkCachingMs.coerceIn(NETWORK_CACHING_MIN_MS, NETWORK_CACHING_MAX_MS))
+    .put("themePalette", next.appearance.palette.name)
+    .put("pureBlackDark", next.appearance.pureBlack)
+    .put("nothingPalette", next.appearance.nothingPalette)
+    .put("serifTitles", next.appearance.serifTitles)
+    .put("navigationStyle", next.appearance.navigation.name)
+    .put("layoutMode", next.appearance.layout.name)
+    .put("smallestWidthDp", next.appearance.smallestWidth)
+    .put("headerStyle", next.appearance.headerStyle.name)
+    .put("predictiveBack", next.appearance.predictiveBack)
+    .put("replayAppearanceGuide", next.appearance.replayGuide)
     .put("accentHex", next.accentHex)
     .put("customAccentHex", next.customAccentHex)
     .put("backgroundTint", next.backgroundTint.name)

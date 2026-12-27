@@ -1,25 +1,18 @@
 package app.ailiaili.feature.settings
 
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.material3.TextButton
-import app.ailiaili.core.designsystem.AliStageDialog
-import app.ailiaili.core.designsystem.ExternalLinkDialog
-import app.ailiaili.core.designsystem.BiliPrimaryButton
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Article
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.Code
@@ -27,7 +20,6 @@ import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.FontDownload
-import androidx.compose.material.icons.filled.Article
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Refresh
@@ -36,6 +28,10 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -51,13 +47,19 @@ import app.ailiaili.core.data.APP_RELEASES_URL
 import app.ailiaili.core.data.AppRelease
 import app.ailiaili.core.data.Diagnostics
 import app.ailiaili.core.data.openUrl
+import app.ailiaili.core.designsystem.AliStageDialog
 import app.ailiaili.core.designsystem.AliStageIconButton
-import app.ailiaili.core.designsystem.BiliBusyIndicator
+import app.ailiaili.core.designsystem.BiliPrimaryButton
 import app.ailiaili.core.designsystem.BiliSettingsRow
 import app.ailiaili.core.designsystem.BiliSwitchRow
+import app.ailiaili.core.designsystem.BiliTextButton
+import app.ailiaili.core.designsystem.ExternalLinkDialog
 import app.ailiaili.core.designsystem.MetricTone
 import app.ailiaili.core.designsystem.QuickActions
+import app.ailiaili.core.designsystem.StageOverlay
+import app.ailiaili.core.designsystem.StageOverlayWhen
 import app.ailiaili.core.designsystem.appIconPainter
+import app.ailiaili.core.designsystem.appearanceFlingBehavior
 import app.ailiaili.core.model.APP_VERSION
 import app.ailiaili.core.model.isNewerVersion
 
@@ -117,11 +119,10 @@ internal fun AboutSettings(
                 QuickActions.showToast("版本号已复制")
             })
         }
-        SettingsDivider()
         BiliSettingsRow(
             title = "首次启动说明",
             supporting = "重读欢迎页和完整使用声明",
-            icon = Icons.Filled.Article,
+            icon = Icons.AutoMirrored.Filled.Article,
             onClick = onOpenGuide,
         )
     }
@@ -134,11 +135,7 @@ internal fun AboutSettings(
             icon = Icons.Filled.Refresh,
             tone = MetricTone.Danmaku,
             onClick = onCheckUpdate.takeUnless { checkingUpdate },
-            trailing = if (checkingUpdate) {
-                { BiliBusyIndicator(Modifier.size(18.dp)) }
-            } else {
-                null
-            },
+            loading = checkingUpdate,
         )
         ExternalLinkRow(
             title = if (newerRelease == null) "发布记录" else "下载新版本",
@@ -202,17 +199,18 @@ internal fun AboutSettings(
             onClick = { onOpenAuthor(APP_AUTHOR_MID) },
         )
     }
-    report?.let { detail ->
+    StageOverlay(report) { detail ->
         AliStageDialog(
+            spacious = true,
             onDismissRequest = { report = null },
             title = { Text("诊断信息") },
             text = {
                 SelectionContainer {
-                    Text(detail, Modifier.heightIn(max = 320.dp).verticalScroll(rememberScrollState()),
+                    Text(detail, Modifier.heightIn(max = 320.dp).verticalScroll(rememberScrollState(), flingBehavior = appearanceFlingBehavior()),
                         style = MaterialTheme.typography.bodySmall)
                 }
             },
-            dismissButton = { TextButton(onClick = { report = null }) { Text("关闭") } },
+            dismissButton = { BiliTextButton(onClick = { report = null }) { Text("关闭") } },
             confirmButton = {
                 BiliPrimaryButton({
                     clipboard.setText(AnnotatedString(detail))
@@ -236,5 +234,7 @@ private fun ExternalLinkRow(
     BiliSettingsRow(title, supporting = supporting, icon = icon, onClick = { confirming = true }) {
         Icon(Icons.AutoMirrored.Filled.OpenInNew, "外部链接", Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
     }
-    if (confirming) ExternalLinkDialog(title, url, { confirming = false }, onOpen)
+    StageOverlayWhen(confirming) {
+        ExternalLinkDialog(title, url, { confirming = false }, onOpen)
+    }
 }

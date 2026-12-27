@@ -1,80 +1,59 @@
 package app.ailiaili
 
-import app.ailiaili.core.model.watchLaterStartMs
-import app.ailiaili.core.designsystem.ChannelGroup
-import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.foundation.background
-import androidx.compose.ui.semantics.liveRegion
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.backhandler.BackHandler
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.core.MutableTransitionState
+import app.ailiaili.core.designsystem.StageSwap
+import app.ailiaili.core.designsystem.StageOverlayWhen
+import app.ailiaili.core.designsystem.StageOverlay
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
+import androidx.compose.animation.core.MutableTransitionState
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ViewList
 import androidx.compose.material.icons.automirrored.outlined.ViewList
-import androidx.compose.material.icons.filled.Star
-import androidx.compose.material.icons.outlined.StarOutline
-import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Email
+import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.outlined.Download
+import androidx.compose.material.icons.outlined.Email
 import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.History
-import androidx.compose.material.icons.outlined.Schedule
-import androidx.compose.material.icons.filled.Email
-import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.outlined.Email
 import androidx.compose.material.icons.outlined.Home
-import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.outlined.Person
-import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.Settings
-import app.ailiaili.core.designsystem.AccountViewModels
-import app.ailiaili.core.designsystem.AliChannel
-import app.ailiaili.core.designsystem.AliMaterial
-import app.ailiaili.core.designsystem.AliNavigationMotion
-import app.ailiaili.core.designsystem.AliSpring
-import app.ailiaili.core.designsystem.AliStageBody
-import app.ailiaili.core.designsystem.AliStageDialog
-import app.ailiaili.core.designsystem.AliStageNotice
-import app.ailiaili.core.designsystem.AliStagePageHeader
-import app.ailiaili.core.designsystem.aliAxisPressDrag
-import app.ailiaili.core.designsystem.aliMaterial
-import app.ailiaili.core.designsystem.aliScreenTransition
-import app.ailiaili.core.designsystem.aliSpring
-import app.ailiaili.core.designsystem.aliTransitionBlur
-import app.ailiaili.core.designsystem.shellBottomClearance
+import androidx.compose.material.icons.outlined.StarOutline
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import app.ailiaili.core.designsystem.BiliChrome
-import app.ailiaili.core.designsystem.BiliLoadingState
-import app.ailiaili.core.designsystem.BiliShell
-import app.ailiaili.core.designsystem.LocalDesktopShortcuts
-import app.ailiaili.core.designsystem.LocalVideoCardPreview
-import app.ailiaili.core.designsystem.LocalWatchLaterAids
-import app.ailiaili.core.designsystem.ContentFilter
-import app.ailiaili.core.designsystem.LocalAliChannelPage
-import app.ailiaili.core.designsystem.LocalWheelSpeed
-import app.ailiaili.core.designsystem.PageRefresh
-import app.ailiaili.core.designsystem.ProvideWindowForm
-import app.ailiaili.core.designsystem.QuickActions
-import androidx.compose.foundation.focusable
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.ui.draw.alpha
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.backhandler.BackHandler
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
@@ -86,63 +65,65 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
-import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.SideEffect
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.produceState
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.saveable.rememberSaveableStateHolder
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.LayoutDirection
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.zIndex
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.isActive
-import kotlinx.coroutines.withContext
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import app.ailiaili.core.data.AppGraph
 import app.ailiaili.core.data.exitApp
 import app.ailiaili.core.data.isDesktopHost
+import app.ailiaili.core.designsystem.AccountViewModels
+import app.ailiaili.core.designsystem.AliChannel
+import app.ailiaili.core.designsystem.AliStageBody
+import app.ailiaili.core.designsystem.AliStageDialog
+import app.ailiaili.core.designsystem.AliStageNotice
+import app.ailiaili.core.designsystem.AliStagePageHeader
+import app.ailiaili.core.designsystem.BiliChrome
+import app.ailiaili.core.designsystem.BiliLoadingState
+import app.ailiaili.core.designsystem.BiliShell
+import app.ailiaili.core.designsystem.BiliShellPage
+import app.ailiaili.core.designsystem.BiliTaskProgress
+import app.ailiaili.core.designsystem.BiliTextButton
+import app.ailiaili.core.designsystem.BiliToastHost
+import app.ailiaili.core.designsystem.ChannelGroup
+import app.ailiaili.core.designsystem.ContentFilter
+import app.ailiaili.core.designsystem.LocalAliChannelPage
+import app.ailiaili.core.designsystem.LocalDesktopShortcuts
+import app.ailiaili.core.designsystem.LocalVideoCardPreview
+import app.ailiaili.core.designsystem.LocalVideoIntent
+import app.ailiaili.core.designsystem.LocalVideoPress
+import app.ailiaili.core.designsystem.LocalVisibleVideos
+import app.ailiaili.core.designsystem.LocalWatchLaterAids
+import app.ailiaili.core.designsystem.LocalWheelSpeed
+import app.ailiaili.core.designsystem.PageRefresh
+import app.ailiaili.core.designsystem.PlatformThemeEffects
+import app.ailiaili.core.designsystem.ProvideWindowForm
+import app.ailiaili.core.designsystem.QuickActions
+import app.ailiaili.core.designsystem.StageNavigation
+import app.ailiaili.core.designsystem.aliAxisPressDrag
 import app.ailiaili.core.designsystem.desktopShortcut
-import app.ailiaili.core.model.DesktopShortcut
-import app.ailiaili.core.model.DISCLAIMER_VERSION
-import app.ailiaili.feature.settings.StartupGuide
+import app.ailiaili.core.designsystem.stagePlayback
+import app.ailiaili.core.designsystem.stagePlayerEnter
+import app.ailiaili.core.designsystem.stagePlayerExit
 import app.ailiaili.core.model.CacheEntry
+import app.ailiaili.core.model.DISCLAIMER_VERSION
+import app.ailiaili.core.model.DesktopShortcut
 import app.ailiaili.core.model.MessageCounts
+import app.ailiaili.core.model.Session
 import app.ailiaili.core.model.UrlHit
 import app.ailiaili.core.model.VideoItem
 import app.ailiaili.core.model.bangumiPlayTitle
-import app.ailiaili.core.model.Session
 import app.ailiaili.core.model.ioDispatcher
+import app.ailiaili.core.model.watchLaterStartMs
 import app.ailiaili.feature.dynamic.DynamicRoute
-import app.ailiaili.core.designsystem.PlatformThemeEffects
+import app.ailiaili.feature.home.FeedCommand
 import app.ailiaili.feature.home.HomeRoute
 import app.ailiaili.feature.home.HoverVideoPreview
-import app.ailiaili.feature.home.FeedCommand
 import app.ailiaili.feature.home.LocalFeedPaging
-import app.ailiaili.feature.search.SearchEntry
 import app.ailiaili.feature.library.CacheRoute
 import app.ailiaili.feature.library.FavVideosRoute
 import app.ailiaili.feature.library.FavoritesRoute
-import app.ailiaili.feature.library.rememberOpenFavoriteFolder
 import app.ailiaili.feature.library.HistoryRoute
 import app.ailiaili.feature.library.WatchLaterRoute
+import app.ailiaili.feature.library.rememberOpenFavoriteFolder
 import app.ailiaili.feature.login.LoginRoute
 import app.ailiaili.feature.messages.ChatRoute
 import app.ailiaili.feature.messages.MessagesRoute
@@ -150,36 +131,72 @@ import app.ailiaili.feature.mine.MineRoute
 import app.ailiaili.feature.player.NewDownloadDialog
 import app.ailiaili.feature.player.PlayerHistoryButtons
 import app.ailiaili.feature.player.PlayerHistoryControls
+import app.ailiaili.feature.player.PlaybackLaunch
 import app.ailiaili.feature.player.PlayerRoute
 import app.ailiaili.feature.region.RegionRoute
+import app.ailiaili.feature.search.SearchEntry
 import app.ailiaili.feature.search.SearchRoute
 import app.ailiaili.feature.search.SeasonRoute
+import app.ailiaili.feature.settings.AppearanceGuide
 import app.ailiaili.feature.settings.SettingsRoute
+import app.ailiaili.feature.settings.StartupGuide
 import app.ailiaili.feature.space.SpaceRoute
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.withContext
+
+private enum class LaunchPage { Disclaimer, Appearance, Shell }
 
 @Composable
 fun AppRoot(openDownloads: Boolean = false, onDownloadsOpened: () -> Unit = {}) {
     ProvideWindowForm {
         PlatformThemeEffects(MaterialTheme.colorScheme.surface.luminance() < .5f)
         val settings by AppGraph.repo.settings.collectAsState()
-        if (!settings.disclaimerAccepted) {
-            StartupGuide(DISCLAIMER, onDismiss = ::exitApp, onAccept = {
-                AppGraph.repo.updateSettings { it.copy(acceptedDisclaimerVersion = DISCLAIMER_VERSION) }
-            })
-            return@ProvideWindowForm
+        var showAppearance by rememberSaveable { mutableStateOf(settings.appearance.replayGuide) }
+        val page = when {
+            !settings.disclaimerAccepted -> LaunchPage.Disclaimer
+            showAppearance -> LaunchPage.Appearance
+            else -> LaunchPage.Shell
         }
-        val session by AppGraph.repo.session.collectAsState()
-        val membership by AppGraph.repo.watchLaterMembership.collectAsState()
-        val aids = membership.aids.takeIf { session.loggedIn && membership.accountKey == session.accountKey }.orEmpty()
-        androidx.compose.runtime.CompositionLocalProvider(LocalWatchLaterAids provides aids) {
-            AccountViewModels(session.accountKey) { AppShell(session, openDownloads, onDownloadsOpened) }
+        StageSwap(page, Modifier.fillMaxSize()) { current ->
+            when (current) {
+                LaunchPage.Disclaimer -> StartupGuide(DISCLAIMER, onDismiss = ::exitApp, onAccept = {
+                    if (settings.acceptedDisclaimerVersion == 0) showAppearance = true
+                    AppGraph.repo.updateSettings { it.copy(acceptedDisclaimerVersion = DISCLAIMER_VERSION) }
+                })
+                LaunchPage.Appearance -> AppearanceGuide(settings, AppGraph.repo::updateSettings) {
+                    showAppearance = false
+                    if (settings.appearance.replayGuide) {
+                        AppGraph.repo.updateSettings { it.copy(appearance = it.appearance.copy(replayGuide = false)) }
+                    }
+                }
+                LaunchPage.Shell -> {
+                    val session by AppGraph.repo.session.collectAsState()
+                    val membership by AppGraph.repo.watchLaterMembership.collectAsState()
+                    val aids = membership.aids.takeIf { session.loggedIn && membership.accountKey == session.accountKey }.orEmpty()
+                    androidx.compose.runtime.CompositionLocalProvider(LocalWatchLaterAids provides aids) {
+                        AccountViewModels(session.accountKey) { AppShell(session, openDownloads, onDownloadsOpened) }
+                    }
+                }
+            }
         }
     }
 }
 
 @Composable
+@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 private fun AppShell(session: Session, openDownloads: Boolean, onDownloadsOpened: () -> Unit) {
     val vm = rememberShellViewModel()
+    val scope = rememberCoroutineScope()
+    val playbackLaunch = remember(session.accountKey) {
+        if (isDesktopHost()) PlaybackLaunch(AppGraph.repo, scope) else null
+    }
+    val push: (Dest) -> Unit = remember(vm, playbackLaunch) {
+        { dest ->
+            if (dest is Dest.Play) playbackLaunch?.start(dest.bvid, dest.cid, dest.epId, dest.startPage)
+            vm.push(dest)
+        }
+    }
     LaunchedEffect(openDownloads) {
         if (openDownloads) {
             if (vm.current != Dest.Downloads) vm.push(Dest.Downloads)
@@ -218,13 +235,6 @@ private fun AppShell(session: Session, openDownloads: Boolean, onDownloadsOpened
         AliChannel("设置", Icons.Filled.Settings, Icons.Outlined.Settings, ChannelGroup.Personal, inDock = false),
     )
     val axisIndex = axisSelection(base)
-    val motion = MaterialTheme.motionScheme
-    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
-    val routeOffset = with(LocalDensity.current) {
-        if (isDesktopHost()) IntOffset(0, 10.dp.roundToPx())
-        else IntOffset((if (rtl) -26.dp else 26.dp).roundToPx(), 0)
-    }
-    val axisOffset = with(LocalDensity.current) { (if (rtl) -18.dp else 18.dp).roundToPx() }
     var heldOverlay by remember { mutableStateOf<Dest?>(null) }
     SideEffect { if (overlay != null) heldOverlay = overlay }
     // 播放层保活：栈内还有播放层但用户已进别的页面时，播放器继续组合（引擎不断、
@@ -232,7 +242,9 @@ private fun AppShell(session: Session, openDownloads: Boolean, onDownloadsOpened
     val playerAlive = overlay != null
     val baseSemantics = if (playerVisible) Modifier.clearAndSetSemantics {} else Modifier
 
-    BackHandler(enabled = vm.stack.size > 1 && !playerVisible) { vm.pop() }
+    val pages = remember(vm.stack) { shellPages(vm.stack) }
+    val predictive = settings.appearance.predictiveBack && !playerVisible && !stageVisible && !guideOpen &&
+        vm.stack.getOrNull(vm.stack.lastIndex - 1)?.isPlayerLayer() != true
     BackHandler(enabled = stageVisible && !playerAlive && !guideOpen) { immersiveHome = false }
 
     val sectionState = key(session.accountKey) { rememberSaveableStateHolder() }
@@ -242,31 +254,18 @@ private fun AppShell(session: Session, openDownloads: Boolean, onDownloadsOpened
     }
     val body: @Composable () -> Unit = {
         Box(Modifier.fillMaxSize().then(baseSemantics)) {
-            AnimatedContent(
-                targetState = base,
-                modifier = Modifier.fillMaxSize().clipToBounds(),
-                transitionSpec = {
-                    val direction = when {
-                        vm.kind != NavKind.Tab -> 0
-                        axisSelection(targetState) >= axisSelection(initialState) -> 1
-                        else -> -1
-                    }
-                    val transition = when (vm.kind) {
-                        NavKind.Push -> AliNavigationMotion.Open
-                        NavKind.Pop -> AliNavigationMotion.Back
-                        NavKind.Tab -> AliNavigationMotion.Axis
-                    }
-                    aliScreenTransition(
-                        transition,
-                        if (direction == 0) routeOffset else IntOffset(axisOffset * direction, 0),
-                    )
-                },
-                label = "route",
-            ) { dest ->
+            StageNavigation(
+                pages = pages,
+                onBack = { if (!playerVisible && !guideOpen) vm.pop() },
+                id = { it.key },
+                motion = { it.motion },
+                predictiveBack = predictive,
+            ) { page ->
+                val dest = page.dest
                 val content: @Composable () -> Unit = {
                     Route(
                         dest,
-                        onPush = vm::push,
+                        onPush = push,
                         onPop = vm::pop,
                         onChannel = vm::channel,
                         onOpenGuide = { guideOpen = true },
@@ -279,13 +278,7 @@ private fun AppShell(session: Session, openDownloads: Boolean, onDownloadsOpened
                         homeActive = dest == base && !playerAlive && heldOverlay == null && !guideOpen,
                     )
                 }
-                val blur = aliTransitionBlur(max = 3.dp)
-                Box(
-                    Modifier.fillMaxSize()
-                        .then(blur)
-                        .background(MaterialTheme.colorScheme.background)
-                        .then(if (dest != base) Modifier.clearAndSetSemantics {} else Modifier),
-                ) {
+                BiliShellPage(dest.showsShellChrome() && !(dest == Dest.Home && immersiveHome)) {
                     val fromFeed = dest == Dest.Messages && immersiveHome && vm.stack.getOrNull(vm.stack.lastIndex - 1) == Dest.Home
                     CompositionLocalProvider(LocalAliChannelPage provides (dest.isChannel() && !fromFeed)) {
                         if (dest.isChannel() || dest is Dest.Space || dest is Dest.Search || dest is Dest.Bangumi ||
@@ -293,7 +286,7 @@ private fun AppShell(session: Session, openDownloads: Boolean, onDownloadsOpened
                             dest == Dest.Downloads
                         ) {
                             key(session.accountKey) {
-                                sectionState.SaveableStateProvider(encodeDestination(dest), content)
+                                sectionState.SaveableStateProvider(page.key, content)
                             }
                         } else content()
                     }
@@ -305,7 +298,6 @@ private fun AppShell(session: Session, openDownloads: Boolean, onDownloadsOpened
     val overlayLayer: @Composable () -> Unit = {
         Box(Modifier.fillMaxSize()) {
             if (composeOverlayLayer(overlay, heldOverlay)) {
-                val effect = motion.fastEffectsSpec<Float>()
                 val visibility = remember { MutableTransitionState(false) }
                 visibility.targetState = overlay != null
                 LaunchedEffect(visibility.isIdle, overlay) {
@@ -313,8 +305,8 @@ private fun AppShell(session: Session, openDownloads: Boolean, onDownloadsOpened
                 }
                 AnimatedVisibility(
                     visibleState = visibility,
-                    enter = fadeIn(effect),
-                    exit = fadeOut(effect),
+                    enter = stagePlayerEnter(),
+                    exit = stagePlayerExit(),
                 ) {
                     // 播放器只挂一份组合：栈内存在播放层就一直保留（引擎不断、音频继续）。
                     // 栈顶时可见可交互；用户进了别的页面时降到内容下层并透明、屏蔽输入，
@@ -323,18 +315,19 @@ private fun AppShell(session: Session, openDownloads: Boolean, onDownloadsOpened
                     Box(
                         Modifier
                             .fillMaxSize()
-                            .alpha(if (keepAlive) 0f else 1f)
-                            .then(if (keepAlive) Modifier.clearAndSetSemantics {} else Modifier),
+                            .stagePlayback(covered = keepAlive, active = playerVisible),
                     ) {
                         (overlay ?: heldOverlay)?.let { dest ->
                             key(dest) {
                                 Route(
                                     dest,
-                                    onPush = vm::push,
+                                    onPush = push,
                                     onPop = vm::pop,
                                     onChannel = vm::channel,
                                     onOpenGuide = { guideOpen = true },
                                     onOpenDynamic = { vm.channel(Dest.Dynamic) },
+                                    contentVisible = playerVisible,
+                                    playbackLaunch = playbackLaunch,
                                     playbackHistory = if (playerVisible && overlay === dest) PlayerHistoryControls(
                                         canGoBack = vm.canMovePlayback(dest, -1),
                                         canGoForward = vm.canMovePlayback(dest, 1),
@@ -373,18 +366,15 @@ private fun AppShell(session: Session, openDownloads: Boolean, onDownloadsOpened
     fun isRefreshShortcut(event: KeyEvent): Boolean =
         event.type == KeyEventType.KeyDown &&
             event.desktopShortcut(if (isDesktopHost()) settings.desktopShortcuts else emptyMap()) == DesktopShortcut.Refresh
-    LaunchedEffect(quickToast) {
-        if (quickToast != null) {
-            delay(1800)
-            QuickActions.dismissToast(quickToast)
-        }
-    }
     val cardPreview: (@Composable (VideoItem, Modifier) -> Unit)? =
         if (isDesktopHost() && !playerAlive && heldOverlay == null && !stageVisible && !guideOpen) {
             { item, modifier -> HoverVideoPreview(item, modifier) }
         } else null
     CompositionLocalProvider(
         LocalVideoCardPreview provides cardPreview,
+        LocalVisibleVideos provides if (cardPreview != null) playbackLaunch?.let { it::stage } else null,
+        LocalVideoIntent provides if (cardPreview != null) playbackLaunch?.let { it::anticipate } else null,
+        LocalVideoPress provides if (cardPreview != null) playbackLaunch?.let { it::press } else null,
         LocalDesktopShortcuts provides settings.desktopShortcuts,
         LocalWheelSpeed provides settings.wheelSpeedPercent,
         LocalFeedPaging provides registerFeedPaging,
@@ -451,8 +441,6 @@ private fun AppShell(session: Session, openDownloads: Boolean, onDownloadsOpened
                 .focusRequester(shellFocus)
                 .focusable(),
         ) {
-            val toastText = remember { mutableStateOf("") }
-            SideEffect { quickToast?.let { toastText.value = it } }
             BiliShell(
                 chrome = chrome,
                 channels = channels,
@@ -462,41 +450,17 @@ private fun AppShell(session: Session, openDownloads: Boolean, onDownloadsOpened
                     SearchEntry.fresh = true
                     vm.push(Dest.Search(""))
                 },
-                reserveRail = base.showsShellChrome() && !stageVisible,
+                insetPerPage = true,
                 overlay = overlayLayer,
                 overlayBelowContent = playerAlive && !playerVisible,
-                floating = {
-                    AnimatedVisibility(
-                        visible = quickToast != null,
-                        modifier = Modifier
-                            .align(Alignment.BottomCenter)
-                            .padding(start = 16.dp, end = 16.dp, bottom = shellBottomClearance() + 16.dp),
-                        enter = fadeIn(aliSpring(AliSpring.Gentle)) + scaleIn(aliSpring(AliSpring.Bouncy), initialScale = .92f),
-                        exit = fadeOut(aliSpring(AliSpring.Gentle)) + scaleOut(aliSpring(AliSpring.Spatial), targetScale = .94f),
-                    ) {
-                        Box(
-                            Modifier
-                                .widthIn(max = 420.dp)
-                                .aliMaterial(AliMaterial.Floating, MaterialTheme.shapes.large)
-                                .semantics { liveRegion = LiveRegionMode.Polite }
-                                .padding(horizontal = 18.dp, vertical = 12.dp),
-                        ) {
-                            Text(
-                                toastText.value,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                style = MaterialTheme.typography.bodyMedium,
-                                textAlign = TextAlign.Center,
-                            )
-                        }
-                    }
-                },
+                floating = { BiliToastHost(quickToast, QuickActions::dismissToast) },
                 content = body,
             )
         }
     }
 
     UpdatePrompt(settings.autoCheckUpdate, settings.skippedVersion, defer = guideOpen)
-    if (guideOpen) {
+    StageOverlayWhen(guideOpen) {
         StartupGuide(DISCLAIMER, onDismiss = { guideOpen = false })
     }
 }
@@ -515,13 +479,13 @@ private fun ShortLinkDialog(link: UrlHit.ShortLink, onDismiss: () -> Unit, onRes
         title = { Text(if (error == null) "正在打开短链接" else "短链接打开失败") },
         text = {
             val message = error
-            if (message == null) androidx.compose.material3.LinearProgressIndicator(Modifier.fillMaxWidth())
+            if (message == null) BiliTaskProgress(Modifier.fillMaxWidth())
             else Text(message)
         },
         confirmButton = {
-            if (error != null) TextButton(onClick = { error = null; attempt++ }) { Text("重试") }
+            if (error != null) BiliTextButton(onClick = { error = null; attempt++ }) { Text("重试") }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } },
+        dismissButton = { BiliTextButton(onClick = onDismiss) { Text("取消") } },
     )
 }
 
@@ -540,6 +504,7 @@ private fun Route(
     homeActive: Boolean = false,
     contentVisible: Boolean = true,
     playbackHistory: PlayerHistoryControls? = null,
+    playbackLaunch: PlaybackLaunch? = null,
     onPlaybackStarted: (Dest) -> Unit = {},
 ) {
     fun savedStart(item: VideoItem): Long? {
@@ -593,7 +558,7 @@ private fun Route(
             is UrlHit.ShortLink -> shortLink = hit
         }
     }
-    shortLink?.let { link ->
+    StageOverlay(shortLink) { link ->
         ShortLinkDialog(link, onDismiss = { shortLink = null }, onResolved = {
             shortLink = null
             openLink(it)
@@ -766,6 +731,7 @@ private fun Route(
         Dest.Login -> LoginRoute(onBack = onPop, onSuccess = onPop)
         is Dest.Play -> PlayerRoute(
             seed = remember(dest) { dest.videoItem() },
+            playbackLaunch = playbackLaunch,
             onBack = onPop,
             onSpace = { onPush(Dest.Space(it)) },
             seedEpId = dest.epId,
@@ -778,6 +744,7 @@ private fun Route(
             onTag = { onPush(Dest.Search(it)) },
             onOpenCommentDetail = { aid, comment -> onPush(Dest.CommentDetail(aid, comment.rpid)) },
             onOpenDownloads = { onPush(Dest.Downloads) },
+            foreground = contentVisible,
             playbackHistory = playbackHistory,
             onPlaybackStarted = { played -> played?.let { onPlaybackStarted(dest.played(it)) } },
         )
@@ -786,6 +753,7 @@ private fun Route(
             liveTitle = dest.title,
             onBack = onPop,
             onSpace = { onPush(Dest.Space(it)) },
+            foreground = contentVisible,
             playbackHistory = playbackHistory,
             onPlaybackStarted = { onPlaybackStarted(dest) },
         )
@@ -800,6 +768,7 @@ private fun Route(
                     queueIndex = entries.indexOfFirst { it.bvid == dest.bvid && it.cid == dest.cid }.coerceAtLeast(0),
                     onBack = onPop,
                     onSpace = { onPush(Dest.Space(it)) },
+                    foreground = contentVisible,
                     playbackHistory = playbackHistory,
                     onLocalStarted = { onPlaybackStarted(dest.copy(bvid = it.bvid, cid = it.cid)) },
                     onOpenOriginal = { entry, position ->

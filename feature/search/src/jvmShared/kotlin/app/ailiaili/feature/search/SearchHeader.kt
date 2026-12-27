@@ -1,6 +1,5 @@
 package app.ailiaili.feature.search
 
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
@@ -22,7 +21,6 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextRange
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
@@ -58,33 +56,15 @@ internal fun SearchHeader(
     val keyboard = LocalSoftwareKeyboardController.current
     val draft = editor.value.text
     var focused by remember { mutableStateOf(false) }
-    val shape = MaterialTheme.shapes.large
     val kinds = ContentKind.entries
     AliStageHeader {
         BoxWithConstraints(Modifier.align(Alignment.CenterHorizontally).widthIn(max = 1100.dp)
             .fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp)) {
             val wide = maxWidth >= 820.dp
-            val withIcons = wide || maxWidth >= 390.dp
             val showSearchIcon = maxWidth > 360.dp
             val tabs: @Composable RowScope.() -> Unit = {
-                AliLinkedTabs(kinds.size, kinds.indexOf(kind), { selectKind(kinds[it]) },
-                    modifier = (if (wide) Modifier.width(366.dp) else Modifier.weight(1f))
-                        .aliMaterial(AliMaterial.Inset, shape).padding(3.dp),
-                    indicatorCorner = 14.dp, itemMinHeight = 42.dp, itemShape = MaterialTheme.shapes.medium,
-                ) { index, active ->
-                    val tab = kinds[index]
-                    val tint = if (active) colors.onPrimaryContainer else colors.onSurfaceVariant
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                        if (withIcons) Icon(when (tab) {
-                            ContentKind.Video -> Icons.Filled.SmartDisplay
-                            ContentKind.Live -> Icons.Filled.Sensors
-                            ContentKind.Bangumi -> Icons.Filled.LiveTv
-                            ContentKind.User -> Icons.Filled.Person
-                        }, null, Modifier.size(17.dp), tint = tint)
-                        Text(tab.searchLabel, color = tint, style = MaterialTheme.typography.labelLarge,
-                            fontWeight = if (active) FontWeight.Bold else FontWeight.Medium, maxLines = 1)
-                    }
-                }
+                StageSegments(kinds.map { it.searchLabel }, kinds.indexOf(kind), { selectKind(kinds[it]) },
+                    modifier = if (wide) Modifier.width(366.dp) else Modifier.weight(1f))
                 if (saved != null) AliStageIconButton(Icons.Filled.PushPin,
                     if (saved) "取消固定搜索" else "固定当前搜索", togglePin, selected = saved)
             }
@@ -105,8 +85,7 @@ internal fun SearchHeader(
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                         keyboardActions = KeyboardActions(onSearch = { submit() }),
                         decorationBox = { inner ->
-                            Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).aliMaterial(AliMaterial.Panel, shape)
-                                .then(if (focused) Modifier.border(1.5.dp, colors.primary.copy(alpha = .55f), shape) else Modifier)
+                            Row(Modifier.fillMaxWidth().heightIn(min = 52.dp).biliSearchSurface(focused)
                                 .padding(start = 14.dp, end = 5.dp),
                                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                 if (showSearchIcon || draft.isEmpty()) Icon(when {
@@ -138,8 +117,8 @@ internal fun SearchHeader(
                                         requester.requestFocus()
                                         keyboard?.show()
                                     })
-                                    if (draft.isNotBlank()) Button(submit, contentPadding = PaddingValues(horizontal = 14.dp),
-                                        shape = MaterialTheme.shapes.medium, modifier = Modifier.height(38.dp)) {
+                                    if (draft.isNotBlank()) BiliPrimaryButton(submit, contentPadding = PaddingValues(horizontal = 14.dp),
+                                        modifier = Modifier.height(40.dp)) {
                                         Text(if (link) "打开" else "搜索")
                                     }
                                 }

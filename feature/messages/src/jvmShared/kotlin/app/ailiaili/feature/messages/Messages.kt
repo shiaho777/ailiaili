@@ -1,5 +1,10 @@
 package app.ailiaili.feature.messages
 
+import app.ailiaili.core.designsystem.BrowseRow
+import app.ailiaili.core.designsystem.StageLazyColumn
+import app.ailiaili.core.designsystem.StageOverlay
+import app.ailiaili.core.designsystem.StageAction
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -17,8 +22,6 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -33,7 +36,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -68,6 +70,8 @@ import androidx.lifecycle.viewModelScope
 import app.ailiaili.core.data.AppGraph
 import app.ailiaili.core.data.BiliRepository
 import app.ailiaili.core.data.ImportTooLarge
+import app.ailiaili.core.designsystem.AliSpring
+import app.ailiaili.core.designsystem.BiliTextButton
 import app.ailiaili.core.designsystem.QuickActions
 import app.ailiaili.core.designsystem.AliMaterial
 import app.ailiaili.core.designsystem.AliStageBody
@@ -94,7 +98,7 @@ import app.ailiaili.core.designsystem.LocalWindowForm
 import app.ailiaili.core.designsystem.RegisterPageRefresh
 import app.ailiaili.core.designsystem.aliControlFeedback
 import app.ailiaili.core.designsystem.aliMaterial
-import app.ailiaili.core.designsystem.biliPressScale
+import app.ailiaili.core.designsystem.aliSpring
 import app.ailiaili.core.designsystem.smoothWheelScroll
 import app.ailiaili.core.model.MessageCounts
 import app.ailiaili.core.model.MsgItem
@@ -270,12 +274,12 @@ fun MessagesRoute(
         opened = null
         notice = null
     }
-    external?.let { destination -> ConfirmNoticeLink(destination) { external = null } }
-    if (composing) AliStageDialog(
+    StageOverlay(external) { destination -> ConfirmNoticeLink(destination) { external = null } }
+    AliStageDialog(visible = composing,
         onDismissRequest = { composing = false },
-        title = { Text("发起私信") },
+        heading = "发起私信",
         text = { NewConversation(vm) { composing = false; onOpen(it) } },
-        confirmButton = { TextButton({ composing = false }) { Text("取消") } },
+        primary = StageAction("取消") { composing = false },
     )
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val wide = LocalWindowForm.current.useRail && maxWidth >= 740.dp
@@ -404,8 +408,9 @@ private fun InboxList(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
         )
         AliTabContent(filter, Modifier.weight(1f)) {
-            LoadBox(inbox.loading, inbox.error, sessions.isEmpty() && inbox.next == null, "暂无私信", { inbox.refresh() }) {
-                LazyColumn(
+            LoadBox(inbox.loading, inbox.error, sessions.isEmpty() && inbox.next == null, "暂无私信", { inbox.refresh() },
+                onRefresh = { inbox.refresh() }, refreshEnabled = !inbox.paging) {
+                StageLazyColumn(
                     state = state,
                     modifier = Modifier.fillMaxSize().smoothWheelScroll(state, LocalWheelSpeed.current),
                     contentPadding = PaddingValues(start = 8.dp, end = 8.dp, bottom = 10.dp + dock),
@@ -418,12 +423,12 @@ private fun InboxList(
                             else -> "没有未读私信"
                         }
                         BiliEmptyState(label, Modifier.fillParentMaxWidth(), action = {
-                            if (query.isNotEmpty()) TextButton({ onQuery("") }) { Text("清空搜索") }
-                            else TextButton({ onFilter(InboxFilter.All) }) { Text("查看全部私信") }
+                            if (query.isNotEmpty()) BiliTextButton({ onQuery("") }) { Text("清空搜索") }
+                            else BiliTextButton({ onFilter(InboxFilter.All) }) { Text("查看全部私信") }
                         })
                     }
                     items(shown, key = { it.talkerId }) { item ->
-                        SessionRow(item, { onOpen(item) }, Modifier.animateItem(), selected == item.talkerId, drafts[item.talkerId])
+                        SessionRow(item, { onOpen(item) }, Modifier, selected == item.talkerId, drafts[item.talkerId])
                     }
                     if (inbox.error != null) item { BiliPaginationFooter(inbox.loading, inbox.error, { inbox.refresh() }, retryLabel = "刷新私信") }
                     if (inbox.next != null && filter != InboxFilter.Drafts) item {
@@ -443,23 +448,17 @@ private fun SessionRow(
     selected: Boolean = false,
     draft: String? = null,
 ) {
-    val interaction = remember { MutableInteractionSource() }
     val unread = session.unread > 0
     val colors = MaterialTheme.colorScheme
+    val fill by animateColorAsState(if (selected) colors.secondaryContainer else colors.surface, aliSpring(AliSpring.Snappy))
     val name = session.name.ifBlank { "UID ${session.talkerId}" }
-    Row(
-        modifier
-            .fillMaxWidth()
-            .biliPressScale(interaction, .985f)
-            .aliMaterial(if (selected) AliMaterial.Accent else AliMaterial.Panel, MaterialTheme.shapes.medium)
-            .aliControlFeedback(interaction, leadingMark = true)
-            .semantics {
-                if (selected) this.selected = true
-                if (unread) stateDescription = "${session.unread} 条未读"
-            }
-            .clickable(interaction, indication = null, role = Role.Button, onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
+    BrowseRow(
+        modifier.fillMaxWidth().semantics {
+            if (selected) this.selected = true
+            if (unread) stateDescription = "${session.unread} 条未读"
+        },
+        onClick = onClick, color = fill, shape = MaterialTheme.shapes.large,
+        padding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Avatar(session.face, name, 42.dp)
@@ -583,7 +582,7 @@ fun ChatRoute(
         topBar = {
             AliStagePageHeader(
                 name.ifBlank { "私信" }, onBack = onBack,
-                subtitle = { Text("UID $talkerId") },
+                subtitle = "UID $talkerId",
             ) {
                 if (vm.items.isNotEmpty()) AliStageIconButton(
                     if (searching) Icons.Filled.Close else Icons.Filled.Search,
@@ -631,7 +630,7 @@ fun ChatRoute(
                 BiliPaginationFooter(vm.loading, vm.error, vm::reload, retryLabel = "重新加载记录")
             }
             if (vm.failures.isNotEmpty()) {
-                LazyColumn(Modifier.fillMaxWidth().heightIn(max = 160.dp)) {
+                StageLazyColumn(Modifier.fillMaxWidth().heightIn(max = 160.dp)) {
                     items(vm.failures) { failure ->
                         val label = when (val message = failure.message) {
                             is OutgoingMessage.Text -> message.value
@@ -642,8 +641,8 @@ fun ChatRoute(
                                 "发送失败 · $label\n${failure.reason}", Modifier.weight(1f), maxLines = 2,
                                 overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.error,
                             )
-                            TextButton(onClick = { vm.retry(failure) }, enabled = !vm.sending && !vm.uploading) { Text("重新发送") }
-                            TextButton(onClick = { vm.dismiss(failure) }) { Text("移除") }
+                            BiliTextButton(onClick = { vm.retry(failure) }, enabled = !vm.sending && !vm.uploading) { Text("重新发送") }
+                            BiliTextButton(onClick = { vm.dismiss(failure) }) { Text("移除") }
                         }
                     }
                 }

@@ -19,16 +19,10 @@ internal fun LaterSearch(query: String, change: (String) -> Unit, order: LaterOr
         val label = maxWidth >= 420.dp
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             BiliSearchField(query, change, null, "搜索标题、UP 主或 BV 号", Modifier.weight(1f), accessibilityLabel = "搜索稍后再看")
-            Box {
-                var menu by remember { mutableStateOf(false) }
-                if (label) LibraryChip(Icons.Filled.Sort, order.label, { menu = true })
-                else AliStageIconButton(Icons.Filled.Sort, "排序 · ${order.label}", { menu = true }, selected = order != LaterOrder.Recent)
-                AliStageMenu(menu, { menu = false }) {
-                    LaterOrder.entries.forEach { option ->
-                        AliStageMenuOption(option.label, order == option) { menu = false; select(option) }
-                    }
-                }
-            }
+            StageDropdown(
+                "排序 · ${order.label}", LaterOrder.entries.map { it.label }, order.ordinal,
+                Icons.Filled.Sort, showLabel = label, active = order != LaterOrder.Recent,
+            ) { select(LaterOrder.entries[it]) }
         }
     }
 }
@@ -42,7 +36,7 @@ internal fun LaterActions(
         horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         LibraryChip(Icons.Filled.PlayArrow, if (filtered) "播放结果 · ${items.size}" else "播放全部 · ${items.size}", play)
         Spacer(Modifier.weight(1f))
-        if (completed > 0) TextButton(clean, enabled = !busy) {
+        if (completed > 0) BiliTextButton(clean, enabled = !busy) {
             Icon(Icons.Filled.DoneAll, null, Modifier.size(16.dp))
             Spacer(Modifier.width(4.dp))
             Text("整理已看完 · $completed")
@@ -63,20 +57,21 @@ internal fun LaterRow(
         val progress = item.historyProgress()?.takeIf { item.historyProgressSec != 0 }
         VideoListRow(
             item.title, item.cover, if (checked == null) open else toggle, badge = duration,
+            playback = item,
             coverWidth = if (compact) 82.dp else 116.dp, panel = true, checked = checked, selected = manual,
             author = item.author, ownerMid = item.ownerMid, coverProgress = progress?.fraction,
             onLongClick = if (checked == null) toggle else null, videoActions = checked == null,
             stackActions = compact, menuButtonLabel = if (checked == null) "更多操作 · ${item.title}" else null,
             extraMenuItems = if (checked != null) null else ({ close ->
-                DropdownMenuItem(text = { Text(if (pinned) "取消置顶" else "置顶") },
+                BiliMenuItem(text = if (pinned) "取消置顶" else "置顶",
                     leadingIcon = { Icon(Icons.Filled.PushPin, null) }, onClick = { close(); pin() })
-                DropdownMenuItem(text = { Text("从这里连播") }, leadingIcon = { Icon(Icons.Filled.PlayArrow, null) },
+                BiliMenuItem(text = "从这里连播", leadingIcon = { Icon(Icons.Filled.PlayArrow, null) },
                     onClick = { close(); fromHere() })
-                if (item.ownerMid > 0) DropdownMenuItem(text = { Text("查看 UP 主") }, leadingIcon = { Icon(Icons.Filled.Person, null) },
+                if (item.ownerMid > 0) BiliMenuItem(text = "查看 UP 主", leadingIcon = { Icon(Icons.Filled.Person, null) },
                     onClick = { close(); author() })
-                if (item.cid > 0) DropdownMenuItem(text = { Text("加入随身片单") }, leadingIcon = { Icon(Icons.Filled.Download, null) },
+                if (item.cid > 0) BiliMenuItem(text = "加入随身片单", leadingIcon = { Icon(Icons.Filled.Download, null) },
                     onClick = { close(); offline() })
-                DropdownMenuItem(text = { Text("移出稍后再看", color = colors.error) },
+                BiliMenuItem(text = "移出稍后再看", destructive = true,
                     leadingIcon = { Icon(Icons.Filled.RemoveCircleOutline, null, tint = colors.error) },
                     enabled = item.aid > 0, onClick = { close(); remove() })
             }),
@@ -135,7 +130,7 @@ internal fun LaterRemovalDialog(request: LaterRemoval, cancel: () -> Unit, confi
             else -> "移出所选 ${request.items.size} 条？"
         }) },
         text = {
-            LazyColumn(Modifier.fillMaxWidth().heightIn(max = 320.dp).smoothWheelScroll(list, LocalWheelSpeed.current),
+            StageLazyColumn(Modifier.fillMaxWidth().heightIn(max = 320.dp).smoothWheelScroll(list, LocalWheelSpeed.current),
                 state = list, verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 item {
                     Text(when {
@@ -150,7 +145,7 @@ internal fun LaterRemovalDialog(request: LaterRemoval, cancel: () -> Unit, confi
                 }
             }
         },
-        confirmButton = { TextButton(confirm) { Text(if (request.all) "清空全部" else "确认移出", color = MaterialTheme.colorScheme.error) } },
-        dismissButton = { TextButton(cancel) { Text("取消") } },
+        primary = StageAction(if (request.all) "清空全部" else "确认移出", destructive = true, onClick = confirm),
+        secondary = StageAction("取消", onClick = cancel),
     )
 }

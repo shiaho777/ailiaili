@@ -15,5 +15,6 @@ expect fun currentHourOfDay(): Int
 expect fun epochMs(): Long
 
 expect val ioDispatcher: kotlinx.coroutines.CoroutineDispatcher
+expect val playbackDispatcher: kotlinx.coroutines.CoroutineDispatcher
 
 internal fun pad2(n: Int): String = n.toString().padStart(2, '0')

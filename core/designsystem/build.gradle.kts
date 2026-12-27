@@ -87,6 +87,8 @@ kotlin {
                 implementation(libs.compose.runtime)
                 implementation(libs.compose.foundation)
                 implementation(libs.material3)
+                implementation(libs.mochi.material3)
+                implementation(libs.mochi.nothing)
                 implementation(libs.compose.ui)
                 implementation(libs.compose.material.icons.extended)
                 implementation(libs.lifecycle.viewmodel)

@@ -1,9 +1,9 @@
 package app.ailiaili.core.designsystem
 
+import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -13,11 +13,9 @@ import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Reply
-import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CloseFullscreen
 import androidx.compose.material.icons.filled.OpenInFull
@@ -32,6 +30,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.key.*
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -39,7 +38,6 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.SoftwareKeyboardController
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextRange
@@ -50,6 +48,7 @@ import app.ailiaili.core.model.COMMENT_MAX_LENGTH
 import app.ailiaili.core.model.formatClock
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
+import ui.feice.mochi.shape.rememberMochiAnimatedCornerShape
 
 class CommentComposerFocus internal constructor(
     private val scope: CoroutineScope,
@@ -166,14 +165,19 @@ fun CommentComposer(
                 },
                 modifier = tool, iconSize = 17.dp,
             )
-            CommentSendButton(sendEnabled, sending, send)
+            BiliSendButton(sendEnabled, sending, send)
         }
-        Column(Modifier.fillMaxWidth().padding(horizontal = 6.dp)) {
-            HorizontalDivider(Modifier.padding(horizontal = 5.dp), color = when {
-                tooLong -> colors.error
-                focused -> colors.primary.copy(alpha = .65f)
-                else -> colors.outlineVariant.copy(alpha = .62f)
-            })
+        val shape = rememberMochiAnimatedCornerShape(if (expanded || emotes) 16.dp else 26.dp)
+        val edge = when {
+            tooLong -> colors.error
+            focused -> colors.primary
+            else -> Color.Transparent
+        }
+        Column(
+            Modifier.fillMaxWidth().padding(horizontal = 6.dp)
+                .clip(shape).background(if (focused || expanded) colors.surfaceContainer else Color.Transparent)
+                .then(if (edge != Color.Transparent) Modifier.border(1.dp, edge, shape) else Modifier),
+        ) {
             if (replyingTo != null && !short) {
                 Row(Modifier.fillMaxWidth().padding(start = 8.dp, top = 4.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
@@ -219,7 +223,7 @@ fun CommentComposer(
                         }
                     },
                 )
-                if (short) CommentSendButton(sendEnabled, sending, send)
+                if (short) BiliSendButton(sendEnabled, sending, send)
                 else if (!separateTools) tools()
             }
             if (separateTools) {
@@ -259,23 +263,5 @@ internal fun TextFieldValue.momentText(time: Long): String {
         if (before != null && !before.isWhitespace()) append(' ')
         append(formatClock(time))
         if (after == null || !after.isWhitespace()) append(' ')
-    }
-}
-
-@Composable
-private fun CommentSendButton(enabled: Boolean, sending: Boolean, send: () -> Unit) {
-    val colors = MaterialTheme.colorScheme
-    val interaction = remember { MutableInteractionSource() }
-    Box(Modifier.size(44.dp).clickable(interaction, indication = null, enabled = enabled, role = Role.Button, onClick = send)
-        .semantics { contentDescription = if (sending) "正在发送" else "发送" },
-        contentAlignment = Alignment.Center) {
-        Box(Modifier.size(32.dp).biliPressScale(interaction, .93f).clip(CircleShape)
-            .background(if (enabled) colors.primary else colors.onSurface.copy(alpha = .075f))
-            .aliControlFeedback(interaction, focusColor = colors.onPrimary, surfaceFeedback = enabled),
-            contentAlignment = Alignment.Center) {
-            if (sending) BiliBusyIndicator(Modifier.size(17.dp))
-            else Icon(Icons.Filled.ArrowUpward, null, Modifier.size(19.dp),
-                tint = if (enabled) colors.onPrimary else colors.onSurfaceVariant.copy(alpha = .62f))
-        }
     }
 }

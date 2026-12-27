@@ -1,7 +1,5 @@
 package app.ailiaili.feature.player
 
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
@@ -11,10 +9,7 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.ailiaili.core.designsystem.*
 import app.ailiaili.core.model.*
@@ -85,17 +80,17 @@ internal fun VideoDescription(
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text("简介", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                 if (parts.links.isNotEmpty()) {
-                    TextButton(onClick = { original = !original; onExpand(false) }) {
+                    BiliTextButton(onClick = { original = !original; onExpand(false) }) {
                         Text(if (original) "整理链接" else "看原文")
                     }
                 }
-                if (canExpand) TextButton(onClick = { onExpand(!expanded) }) { Text(if (expanded) "收起" else "展开") }
+                if (canExpand) BiliTextButton(onClick = { onExpand(!expanded) }) { Text(if (expanded) "收起" else "展开") }
                 if (raw.isNotBlank()) PlayerControlHint("复制完整简介") {
                     AliStageIconButton(Icons.Filled.ContentCopy, "复制完整简介", { onCopy(raw, "简介") }, iconSize = 17.dp)
                 }
             }
-            if (failed) TextButton(onRetry) { Text("简介加载失败，点击重试") }
-            else if (!ready && raw.isBlank()) LinearProgressIndicator(Modifier.fillMaxWidth())
+            if (failed) BiliTextButton(onRetry) { Text("简介加载失败，点击重试") }
+            else if (!ready && raw.isBlank()) BiliTaskProgress(Modifier.fillMaxWidth())
             if (body.isNotBlank()) {
                 SelectionContainer {
                     LinkifiedText(body, { url, _ -> open(url) }, Modifier.fillMaxWidth().padding(bottom = 8.dp),
@@ -133,31 +128,24 @@ internal fun VideoDescription(
             topics.forEach { topic -> BiliAssistChip("#$topic", { onTag(topic) }) }
         }
     }
-    pending?.let { url ->
+    StageOverlay(pending) { url ->
         ExternalLinkDialog("视频简介", url, { pending = null }, onExternal)
     }
 }
 
 @Composable
 private fun ResourceRow(link: VideoResource, open: () -> Unit, copy: () -> Unit, modifier: Modifier) {
-    val interaction = remember { MutableInteractionSource() }
-    val colors = MaterialTheme.colorScheme
-    Row(modifier.aliMaterial(AliMaterial.Inset, MaterialTheme.shapes.small), verticalAlignment = Alignment.CenterVertically) {
-        Row(Modifier.weight(1f).clip(MaterialTheme.shapes.small).aliControlFeedback(interaction, leadingMark = true)
-            .clickable(interaction, null, role = Role.Button, onClick = open)
-            .padding(start = 10.dp, top = 7.dp, bottom = 7.dp),
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            val video = linkedVideo(link.url) != null
-            Icon(if (video) Icons.Filled.PlayCircle else Icons.Filled.OpenInNew, null, Modifier.size(18.dp), tint = colors.primary)
-            Column(Modifier.weight(1f)) {
-                Text(link.label, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodyMedium,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text(link.host, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+    val video = linkedVideo(link.url) != null
+    StageOptionRow(
+        label = link.label,
+        detail = link.host,
+        modifier = modifier,
+        onClick = open,
+        leading = { StageGlyph(if (video) Icons.Filled.PlayCircle else Icons.Filled.OpenInNew, 18.dp, MaterialTheme.colorScheme.primary) },
+        trailing = {
+            PlayerControlHint("复制链接") {
+                AliStageIconButton(Icons.Filled.ContentCopy, "复制链接 · ${link.label}", copy, iconSize = 16.dp)
             }
-        }
-        PlayerControlHint("复制链接") {
-            AliStageIconButton(Icons.Filled.ContentCopy, "复制链接 · ${link.label}", copy, iconSize = 16.dp)
-        }
-    }
+        },
+    )
 }

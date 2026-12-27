@@ -1,18 +1,9 @@
 package app.ailiaili.feature.library
 
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.layout.Arrangement
+import app.ailiaili.core.designsystem.BrowseChip
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
-import app.ailiaili.core.designsystem.AliMaterial
 import app.ailiaili.core.designsystem.AliStageBody
 import app.ailiaili.core.designsystem.AliStageNotice
 import app.ailiaili.core.designsystem.AliStagePageHeader
@@ -22,25 +13,17 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import app.ailiaili.core.designsystem.aliControlFeedback
-import app.ailiaili.core.designsystem.aliMaterial
-import app.ailiaili.core.designsystem.biliPressScale
 import app.ailiaili.core.model.VideoItem
 import kotlinx.coroutines.launch
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.filled.FilterList
 import app.ailiaili.core.designsystem.QuickActions
-import androidx.compose.ui.text.style.TextOverflow
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.isActive
 import androidx.compose.runtime.derivedStateOf
@@ -156,42 +139,7 @@ internal fun LibraryChip(
     selected: Boolean = false,
     danger: Boolean = false,
 ) {
-    val interaction = remember { MutableInteractionSource() }
-    val colors = MaterialTheme.colorScheme
-    val ink = when {
-        !enabled -> colors.onSurface.copy(alpha = .38f)
-        danger -> colors.error
-        selected -> colors.onPrimaryContainer
-        else -> colors.onSurface
-    }
-    val material = if (selected) AliMaterial.Accent else AliMaterial.Inset
-    Row(
-        modifier
-            .heightIn(min = 38.dp)
-            .biliPressScale(interaction, .96f)
-            .clip(MaterialTheme.shapes.small)
-            .aliMaterial(material, MaterialTheme.shapes.small)
-            .aliControlFeedback(interaction)
-            .clickable(
-                interactionSource = interaction,
-                indication = null,
-                enabled = enabled,
-                role = Role.Button,
-                onClick = onClick,
-            )
-            .padding(horizontal = 12.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        if (icon != null) Icon(icon, null, Modifier.size(17.dp), tint = ink)
-        Text(
-            label,
-            color = ink,
-            style = MaterialTheme.typography.labelLarge,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-    }
+    BrowseChip(label, selected, enabled, onClick, modifier, icon, danger)
 }
 
 @Composable

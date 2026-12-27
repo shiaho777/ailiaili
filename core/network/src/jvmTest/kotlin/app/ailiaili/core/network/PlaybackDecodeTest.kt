@@ -1,10 +1,12 @@
 package app.ailiaili.core.network
 
 import app.ailiaili.core.model.AppSettings
+import app.ailiaili.core.model.CdnMode
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 
 class PlaybackDecodeTest {
     private val host = "https://upos-sz-mirrorcos.bilivideo.com"
@@ -68,6 +70,57 @@ class PlaybackDecodeTest {
         )
         assertEquals("$host/high", info.audioUrl)
         assertEquals("flac", info.audioCodecs)
+    }
+
+    @Test
+    fun directRouteWinsWithinTheRequestedQualityWithoutRewritingHostBoundUrls() {
+        val pinned = "https://a.mcdn.bilivideo.cn/h?os=mcdn"
+        val dash = JSONObject("""{"video":[
+            {"id":80,"codecs":"hev1","base_url":"$pinned"},
+            {"id":80,"codecs":"avc1","base_url":"$host/avc","backup_url":["$pinned"]},
+            {"id":64,"codecs":"hev1","base_url":"$host/720"}
+        ]}""")
+        val settings = AppSettings(blockPcdn = true)
+        val info = assertNotNull(decodeDash(dash, 20000, 80, settings))
+        assertEquals("$host/avc", info.videoUrl)
+        assertEquals(80, info.actualQn)
+        assertEquals(emptyList(), info.backupUrls)
+        assertNull(info.videoStandby)
+        assertEquals(pinned, decodeDash(dash, 20000, 80, settings.copy(blockPcdn = false))?.videoUrl)
+        val onlyHevc = decodeDash(dash, 20000, 80, settings) { setOf(it[1]) }
+        assertEquals(pinned, onlyHevc?.videoUrl)
+    }
+
+    @Test
+    fun selectingAnotherCodecCannotInflateTheStreamAtTheSameQuality() {
+        val pinned = "https://a.mcdn.bilivideo.cn/h?os=mcdn"
+        fun stream(rate: Int) = decodeDash(JSONObject("""{"video":[
+            {"id":80,"codecs":"hev1","bandwidth":820000,"base_url":"$pinned"},
+            {"id":80,"codecs":"avc1","bandwidth":$rate,"base_url":"$host/avc"}
+        ]}"""), 20000, 80, AppSettings(blockPcdn = true))
+        assertEquals(pinned, stream(1700000)?.videoUrl)
+        assertEquals(pinned, stream(0)?.videoUrl)
+        assertEquals("$host/avc", stream(820000)?.videoUrl)
+        assertEquals("$host/avc", stream(720000)?.videoUrl)
+    }
+
+    @Test
+    fun standbyRespectsModeTrackSignaturesAndDesktopRangePolicy() {
+        val primary = "$host/main?token=primary"
+        val pinned = "https://a.mcdn.bilivideo.cn/one?os=mcdn"
+        val conditional = "https://upos-sz-mirrorhw.bilivideo.com/two"
+        val direct = "https://upos-sz-mirrorali.bilivideo.com/another?token=second"
+        val auto = AppSettings(cdnMode = CdnMode.Auto, blockPcdn = true)
+        val backups = listOf(pinned, conditional, direct)
+        assertEquals(direct, CdnPicker.startupAlternative(primary, backups, auto))
+        assertNull(CdnPicker.startupAlternative(pinned, emptyList(), auto))
+        assertNull(CdnPicker.startupAlternative(primary, backups, auto.copy(cdnMode = CdnMode.Manual)))
+        assertNull(CdnPicker.startupAlternative(primary, backups, auto.copy(cdnMode = CdnMode.Server)))
+        assertEquals("https://upos-sz-mirrorali.bilivideo.com/main?token=primary",
+            CdnPicker.startupAlternative(primary, emptyList(), auto))
+        val info = decodeDurl(JSONObject("""{"durl":[{"url":"$primary","backup_url":["$pinned","$direct"]}]}"""), auto)
+        assertEquals(direct, info?.videoStandby)
+        assertEquals(listOf(direct), info?.backupUrls)
     }
 
     private fun live(codecs: String) = decodeLivePlay(

@@ -277,7 +277,7 @@ internal class DynamicDetailTest {
         }
         waitForIdle()
         onNodeWithContentDescription("搜索和筛选评论").performClick()
-        onNodeWithContentDescription("搜索评论或用户名").performTextInput("用户11")
+        onNode(hasSetTextAction() and hasAnyAncestor(hasContentDescription("搜索评论或用户名"))).performTextInput("用户11")
         onNodeWithText("留言11").assertIsDisplayed()
         onNodeWithText("留言2").assertDoesNotExist()
         onNodeWithText("只看此楼").performClick()

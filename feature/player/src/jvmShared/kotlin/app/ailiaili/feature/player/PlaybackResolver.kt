@@ -8,6 +8,12 @@ import kotlinx.coroutines.ensureActive
 
 internal data class PlaybackSelection(val detail: VideoDetail, val startMs: Long?)
 
+internal fun List<VideoPage>.openingPage(page: Int?, requested: Long, default: Long?): VideoPage? =
+    firstOrNull { it.page == page }
+        ?: firstOrNull { it.cid == requested }
+        ?: firstOrNull { it.cid == default }
+        ?: firstOrNull()
+
 internal class PlaybackResolver(
     private val loadVideo: suspend (String) -> Result<VideoDetail>,
     private val loadPages: suspend (String) -> Result<List<VideoPage>>,
@@ -17,8 +23,9 @@ internal class PlaybackResolver(
         startPage: Int? = null,
         startMs: Long? = null,
         loadPartsOnFailure: Boolean = true,
+        preparedDetail: Result<VideoDetail>? = null,
     ): Result<PlaybackSelection> {
-        val result = loadVideo(video.bvid)
+        val result = preparedDetail ?: loadVideo(video.bvid)
         currentCoroutineContext().ensureActive()
         val loaded = result.getOrNull()
         val pages = when {
@@ -27,10 +34,7 @@ internal class PlaybackResolver(
             else -> emptyList()
         }.filter { it.cid > 0 }
         currentCoroutineContext().ensureActive()
-        val page = pages.firstOrNull { it.page == startPage }
-            ?: pages.firstOrNull { it.cid == video.cid }
-            ?: pages.firstOrNull { it.cid == loaded?.cid }
-            ?: pages.firstOrNull()
+        val page = pages.openingPage(startPage, video.cid, loaded?.cid)
         val cid = page?.cid ?: video.cid.takeIf { it > 0 } ?: loaded?.cid?.takeIf { it > 0 }
             ?: return Result.failure(result.exceptionOrNull() ?: IllegalStateException("没有可播放的分P"))
         val detail = loaded?.copy(cid = cid, pages = pages) ?: video.fallbackDetail(cid, page, pages)

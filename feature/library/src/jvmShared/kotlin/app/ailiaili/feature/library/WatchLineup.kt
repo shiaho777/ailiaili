@@ -1,9 +1,8 @@
 package app.ailiaili.feature.library
 
+import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
 import androidx.compose.foundation.shape.CircleShape
@@ -46,17 +45,17 @@ private fun WatchTimeDialog(minutes: Int, close: () -> Unit, choose: (Int) -> Un
     }
     val budget = timeBudget(text, now)
     AliStageDialog(
-        onDismissRequest = close, title = { Text("有多少时间？") },
+        onDismissRequest = close, heading = "有多少时间？",
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(text, { if (it.length <= 5) text = it }, Modifier.fillMaxWidth(),
+                BiliFormField(text, { if (it.length <= 5) text = it }, Modifier.fillMaxWidth(),
                     label = { Text("分钟数或结束时间") }, singleLine = true, isError = budget == null)
                 Text("输入 1–180 分钟，或输入 22:30 这样的时间。", style = MaterialTheme.typography.bodySmall)
                 if (budget != null) Text("本次按 $budget 分钟搭配", color = MaterialTheme.colorScheme.primary)
             }
         },
-        confirmButton = { TextButton({ budget?.let(choose) }, enabled = budget != null) { Text("确定") } },
-        dismissButton = { TextButton(close) { Text("取消") } },
+        primary = StageAction("确定", enabled = budget != null) { budget?.let(choose) },
+        secondary = StageAction("取消", onClick = close),
     )
 }
 
@@ -69,32 +68,36 @@ internal fun WatchLineupPanel(
     val colors = MaterialTheme.colorScheme
     val presets = listOf(10, 20, 30, 45, 60)
     var custom by remember { mutableStateOf(false) }
-    if (custom) WatchTimeDialog(mix.minutes, { custom = false }) {
-        change(mix.copy(minutes = it))
-        custom = false
+    StageOverlayWhen(custom) {
+        WatchTimeDialog(mix.minutes, { custom = false }) {
+            change(mix.copy(minutes = it))
+            custom = false
+        }
     }
     val suggestions = plan.videos.filterNot { it.stableKey in mix.fixed }
     val action = if (plan.remaining < 0 || plan.unknown) "仍然播放" else "播放片单"
     Column(modifier.testTag("later-lineup"), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text("这次看", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-            if (mix.fixed.isNotEmpty()) TextButton({ change(mix.copy(fixed = emptyList(), skipped = emptySet())) }) { Text("清除手选") }
+            if (mix.fixed.isNotEmpty()) BiliTextButton({ change(mix.copy(fixed = emptyList(), skipped = emptySet())) }) { Text("清除手选") }
             AliStageIconButton(Icons.Filled.EditCalendar, "自定义可用时间", { custom = true })
             if (close != null) AliStageIconButton(Icons.Filled.Close, "收起片单", close)
         }
-        LazyColumn(Modifier.weight(1f).fillMaxWidth().smoothWheelScroll(list, LocalWheelSpeed.current).testTag("later-plan-list"),
+        StageLazyColumn(Modifier.weight(1f).fillMaxWidth().smoothWheelScroll(list, LocalWheelSpeed.current).testTag("later-plan-list"),
             state = list, verticalArrangement = Arrangement.spacedBy(4.dp)) {
             item {
-                AliStageTabs(presets.map { "$it 分" }, presets.indexOf(mix.minutes),
-                    { change(mix.copy(minutes = presets[it])) }, Modifier.fillMaxWidth(), drag = AliTabDrag.None)
-                WatchTimeSummary(plan)
+                Column {
+                    AliStageTabs(presets.map { "$it 分" }, presets.indexOf(mix.minutes),
+                        { change(mix.copy(minutes = presets[it])) }, Modifier.fillMaxWidth(), drag = AliTabDrag.None)
+                    WatchTimeSummary(plan)
+                }
             }
             item {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    BiliFilterChip(mix.fill, { change(mix.copy(fill = !mix.fill)) }, { Text("自动补齐") })
+                    BiliFilterChip(mix.fill, { change(mix.copy(fill = !mix.fill)) }, "自动补齐")
                     Spacer(Modifier.weight(1f))
-                    if (mix.skipped.isNotEmpty()) TextButton({ change(mix.copy(skipped = emptySet())) }) { Text("重置排除") }
-                    if (suggestions.isNotEmpty()) TextButton({
+                    if (mix.skipped.isNotEmpty()) BiliTextButton({ change(mix.copy(skipped = emptySet())) }) { Text("重置排除") }
+                    if (suggestions.isNotEmpty()) BiliTextButton({
                         replace(mix.copy(skipped = mix.skipped + suggestions.map { it.stableKey }))
                     }) { Text("换一组") }
                 }
@@ -110,13 +113,9 @@ internal fun WatchLineupPanel(
             itemsIndexed(plan.videos, key = { _, item -> item.stableKey }) { index, video ->
                 val manual = video.stableKey in mix.fixed
                 val time = if (video.durationSec > 0) formatClock(video.watchSeconds(plan.speed) * 1000L) else "时长未知"
-                val interaction = remember { MutableInteractionSource() }
-                Row(Modifier.fillMaxWidth().animateItem().clip(MaterialTheme.shapes.small)
-                    .aliControlFeedback(interaction, leadingMark = true)
-                    .clickable(interactionSource = interaction, indication = null, onClickLabel = "从这里播放") {
-                        start(plan.videos.drop(index))
-                    }.padding(vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                BrowseRow(Modifier.fillMaxWidth(), onClick = { start(plan.videos.drop(index)) },
+                    label = "从这里播放", color = Color.Transparent, shape = MaterialTheme.shapes.small,
+                    padding = PaddingValues(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Box(Modifier.size(26.dp).background(if (manual) colors.primary else colors.surfaceContainerHighest, CircleShape),
                         contentAlignment = Alignment.Center) {
                         Text("${index + 1}", color = if (manual) colors.onPrimary else colors.onSurfaceVariant, style = MaterialTheme.typography.labelMedium)

@@ -1,6 +1,7 @@
 package app.ailiaili.core.network
 
 import app.ailiaili.core.model.AppSettings
+import app.ailiaili.core.model.CdnMode
 import app.ailiaili.core.model.AudioQuality
 import app.ailiaili.core.model.LivePlayInfo
 import app.ailiaili.core.model.LiveQuality
@@ -12,7 +13,7 @@ import app.ailiaili.core.model.filterAllowedMediaUrls
 import app.ailiaili.core.model.isAllowedMediaUrl
 import app.ailiaili.core.model.qnLabel
 
-private data class VideoStream(val probe: StreamProbe, val urls: List<String>)
+private data class VideoStream(val probe: StreamProbe, val urls: List<String>, val bandwidth: Long)
 
 internal fun decodeDash(
     dash: JSONObject,
@@ -25,22 +26,35 @@ internal fun decodeDash(
         val id = track.int("id")
         val urls = urlsOf(track)
         if (id <= 0 || urls.isEmpty()) return@mapNotNull null
-        VideoStream(StreamProbe(id, track.str("codecs"), track.int("width"), track.int("height")), urls)
+        VideoStream(
+            StreamProbe(id, track.str("codecs"), track.int("width"), track.int("height")),
+            urls, track.lng("bandwidth").coerceAtLeast(0),
+        )
     }
     if (streams.isEmpty()) return null
     val excluded = unsupported(streams.map { it.probe })
     val playable = streams.filterNot { it.probe in excluded }.ifEmpty { streams }
     val available = playable.map { it.probe.qn }.distinct().sortedDescending()
     val target = clampPlayableQn(qn, available)
-    val chosen = playable.filter { it.probe.qn == target }.maxBy { codecRank(it.probe.codecs) }
+    val atQuality = playable.filter { it.probe.qn == target }
+    val bestCodec = atQuality.maxBy { codecRank(it.probe.codecs) }
+    val chosen = if (settings.blockPcdn && bestCodec.urls.all(CdnPicker::isPcdn)) {
+        atQuality.filter { other ->
+            val comparable = other.bandwidth == bestCodec.bandwidth || other.bandwidth in 1..bestCodec.bandwidth
+            comparable && other.urls.any { !CdnPicker.isPcdn(it) }
+        }.maxByOrNull { codecRank(it.probe.codecs) } ?: bestCodec
+    } else bestCodec
     val videoUrl = CdnPicker.pickVideo(chosen.urls, settings)
+    val backups = CdnPicker.poolOf(chosen.urls, settings).filter { it != videoUrl }
     val audio = decodeAudioTracks(dash, videoUrl, settings)
     val preferred = audio.filter { it.id == 30216 || it.id == 30232 || it.id == 30280 }
     val selected = preferred.ifEmpty { audio }.maxByOrNull { it.bandwidth }
     return PlayInfo(
         videoUrl = videoUrl,
         audioUrl = selected?.url,
-        backupUrls = CdnPicker.retryOrder(chosen.urls.filter { it != videoUrl }),
+        backupUrls = backups,
+        videoStandby = CdnPicker.startupAlternative(videoUrl, backups, settings),
+        retrySlowConnection = usesLibVlc && settings.cdnMode == CdnMode.Auto,
         durationMs = durationMs,
         qualities = available.map { Quality(it, qnLabel(it)) },
         actualQn = target,
@@ -66,10 +80,12 @@ private fun decodeAudioTracks(dash: JSONObject, videoUrl: String, settings: AppS
         val id = track.int("id")
         val urls = urlsOf(track)
         if (id <= 0 || urls.isEmpty()) return@mapNotNull null
+        val url = CdnPicker.pickAudio(urls, videoUrl, settings)
         AudioQuality(
             id = id,
             label = audioQnLabel(id),
-            url = CdnPicker.pickAudio(urls, videoUrl, settings),
+            url = url,
+            standby = CdnPicker.startupAlternative(url, urls, settings, audio = true),
             bandwidth = track.lng("bandwidth"),
             codecs = track.str("codecs"),
         )

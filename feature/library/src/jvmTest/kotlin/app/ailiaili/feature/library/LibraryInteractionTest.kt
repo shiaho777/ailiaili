@@ -69,7 +69,7 @@ class LibraryInteractionTest {
                 onNodeWithText("保存").performClick()
                 waitUntil(timeoutMillis = 5000) { library.notes.value.single().text == "街角的早餐" }
                 waitForIdle()
-                onNodeWithContentDescription("搜索时间笔记").performTextInput("早餐 序章")
+                onNode(hasSetTextAction() and hasAnyAncestor(hasContentDescription("搜索时间笔记"))).performTextInput("早餐 序章")
                 onNodeWithContentDescription("编辑 1:21 的笔记").performClick()
                 onNodeWithContentDescription("删除笔记").performClick()
                 onNodeWithText("取消").performClick()

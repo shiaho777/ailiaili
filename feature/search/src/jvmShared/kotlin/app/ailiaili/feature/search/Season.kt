@@ -1,20 +1,17 @@
 package app.ailiaili.feature.search
 
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
+import app.ailiaili.core.designsystem.BrowseChip
+import app.ailiaili.core.designsystem.StageLazyColumn
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -25,10 +22,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.filled.FormatListNumbered
-import androidx.compose.material3.DropdownMenuItem
 import app.ailiaili.core.designsystem.AliStageIconButton
 import app.ailiaili.core.designsystem.AliStageMenu
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.layout.onSizeChanged
@@ -39,8 +34,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
@@ -52,15 +47,15 @@ import app.ailiaili.core.designsystem.AliStageBody
 import app.ailiaili.core.designsystem.AliStageNotice
 import app.ailiaili.core.designsystem.AliStagePageHeader
 import app.ailiaili.core.designsystem.BiliFilterChip
+import app.ailiaili.core.designsystem.BiliMenuItem
+import app.ailiaili.core.designsystem.BiliTextButton
 import app.ailiaili.core.designsystem.LoadBox
 import app.ailiaili.core.designsystem.LocalWheelSpeed
 import app.ailiaili.core.designsystem.QuickActions
 import app.ailiaili.core.designsystem.RegisterPageRefresh
 import app.ailiaili.core.designsystem.VideoListRow
 import app.ailiaili.core.designsystem.pageViewModel
-import app.ailiaili.core.designsystem.aliControlFeedback
 import app.ailiaili.core.designsystem.aliMaterial
-import app.ailiaili.core.designsystem.biliPressScale
 import app.ailiaili.core.designsystem.smoothWheelScroll
 import app.ailiaili.core.model.BangumiDetail
 import app.ailiaili.core.model.BangumiEpisode
@@ -197,8 +192,8 @@ fun SeasonRoute(
                         },
                     )
                     AliStageMenu(menu && knownFollow, onDismissRequest = { menu = false }) {
-                        DropdownMenuItem(
-                            text = { Text("取消$action") },
+                        BiliMenuItem(
+                            text = "取消$action",
                             onClick = {
                                 menu = false
                                 if (vm.followed == true) vm.toggleFollow()
@@ -213,7 +208,8 @@ fun SeasonRoute(
             if (detail != null && vm.error != null) {
                 SeasonRetryAction("刷新失败，点此重试", vm::reload)
             }
-            LoadBox(vm.loading, vm.error, detail == null, "暂无选集", vm::reload) {
+            LoadBox(vm.loading, vm.error, detail == null, "暂无选集", vm::reload,
+                onRefresh = vm::reload, refreshEnabled = !vm.updating) {
                 if (detail == null) return@LoadBox
                 val episodes = detail.episodes
                 val memory = AppGraph.playbackMemory
@@ -225,7 +221,7 @@ fun SeasonRoute(
                 val state = rememberLazyListState()
                 val scope = rememberCoroutineScope()
                 var episodeHeaderHeight by remember { mutableIntStateOf(0) }
-                LazyColumn(Modifier.fillMaxSize().smoothWheelScroll(state, LocalWheelSpeed.current), state = state,
+                StageLazyColumn(Modifier.fillMaxSize().smoothWheelScroll(state, LocalWheelSpeed.current), state = state,
                     contentPadding = PaddingValues(bottom = 24.dp)) {
                     item(key = "header") {
                         SeasonHeader(detail, playback?.label.orEmpty(), playback?.let { { onPlay(it.episode, detail.title, episodes, it.startAtMs) } })
@@ -259,7 +255,7 @@ fun SeasonRoute(
                                         }
                                     }
                                     if (episodes.size > 1) BiliFilterChip(
-                                        selected = reversed, label = { Text(if (reversed) "倒序" else "正序") },
+                                        selected = reversed, label = if (reversed) "倒序" else "正序",
                                         leadingIcon = { Icon(Icons.Filled.SwapVert, null, Modifier.size(16.dp)) },
                                         onClick = {
                                             reversed = !reversed
@@ -279,7 +275,7 @@ fun SeasonRoute(
                             title = ep.longTitle.ifBlank { label },
                             cover = ep.cover,
                             onClick = { onPlay(ep, detail.title, episodes, null) },
-                            modifier = Modifier.animateItem().padding(horizontal = 4.dp),
+                            modifier = Modifier.padding(horizontal = 4.dp),
                             coverWidth = 88.dp, coverPlaceholder = false, panel = false, videoActions = false,
                             selected = marks.isNotEmpty() && playback?.episode == ep,
                             coverProgress = progress,
@@ -306,45 +302,12 @@ fun SeasonRoute(
 
 @Composable
 private fun FollowPill(label: String, checked: Boolean, enabled: Boolean, onClick: () -> Unit) {
-    val interaction = remember { MutableInteractionSource() }
-    val ink = if (checked) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface
-    Row(
-        Modifier
-            .heightIn(min = 36.dp)
-            .biliPressScale(interaction)
-            .aliMaterial(if (checked) AliMaterial.Accent else AliMaterial.Inset, MaterialTheme.shapes.small)
-            .aliControlFeedback(interaction)
-            .clickable(interaction, indication = null, enabled = enabled, role = Role.Button, onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        if (checked) Icon(Icons.Filled.Check, null, Modifier.size(16.dp), tint = ink)
-        Text(
-            label,
-            color = ink.copy(alpha = if (enabled) 1f else .38f),
-            style = MaterialTheme.typography.labelLarge,
-            maxLines = 1,
-        )
-    }
+    BrowseChip(label, checked, enabled, onClick)
 }
 
 @Composable
 private fun SeasonRetryAction(label: String, onClick: () -> Unit) {
-    val interaction = remember { MutableInteractionSource() }
-    Box(
-        Modifier
-            .padding(horizontal = 12.dp)
-            .heightIn(min = 40.dp)
-            .biliPressScale(interaction)
-            .clip(MaterialTheme.shapes.small)
-            .aliControlFeedback(interaction, leadingMark = true)
-            .clickable(interaction, indication = null, role = Role.Button, onClick = onClick)
-            .padding(horizontal = 12.dp),
-        contentAlignment = Alignment.CenterStart,
-    ) {
-        Text(label, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)
-    }
+    BiliTextButton(onClick, Modifier.padding(horizontal = 12.dp)) { Text(label) }
 }
 
 @Composable
@@ -354,8 +317,8 @@ private fun EpisodeJumpMenu(ordered: List<BangumiEpisode>, resume: BangumiEpisod
         AliStageIconButton(Icons.Filled.FormatListNumbered, "快速定位选集", { open = true })
         AliStageMenu(open, onDismissRequest = { open = false }) {
             val index = resume?.let(ordered::indexOf) ?: -1
-            if (index >= 0) DropdownMenuItem(
-                text = { Text("定位续看 · ${ordered[index].episodeLabel}") },
+            if (index >= 0) BiliMenuItem(
+                text = "定位续看 · ${ordered[index].episodeLabel}",
                 onClick = {
                     open = false
                     onJump(index)
@@ -363,8 +326,8 @@ private fun EpisodeJumpMenu(ordered: List<BangumiEpisode>, resume: BangumiEpisod
             )
             for (start in ordered.indices step 30) {
                 val end = (start + 29).coerceAtMost(ordered.lastIndex)
-                DropdownMenuItem(
-                    text = { Text(if (end == start) ordered[start].episodeLabel else "${ordered[start].episodeLabel} – ${ordered[end].episodeLabel}") },
+                BiliMenuItem(
+                    text = if (end == start) ordered[start].episodeLabel else "${ordered[start].episodeLabel} – ${ordered[end].episodeLabel}",
                     onClick = {
                         open = false
                         onJump(start)

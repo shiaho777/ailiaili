@@ -1,6 +1,5 @@
 package app.ailiaili.feature.library
 
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
@@ -63,23 +62,23 @@ internal fun OfflinePlanner(
         undo = if (reversible) plan else null
         save(next)
     }
-    if (custom) {
+    StageOverlayWhen(custom) {
         var text by remember { mutableStateOf(plan.minutes.toString()) }
         val target = text.toIntOrNull()?.takeIf { it in 1..360 }
         AliStageDialog(
-            onDismissRequest = { custom = false }, title = { Text("可用时间") },
+            onDismissRequest = { custom = false }, heading = "可用时间",
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(text, { if (it.length <= 3 && it.all(Char::isDigit)) text = it },
+                    BiliFormField(text, { if (it.length <= 3 && it.all(Char::isDigit)) text = it },
                         label = { Text("分钟 · 1 至 360") }, singleLine = true, isError = target == null)
                     TripPresets(target, { text = it.toString() }, Modifier.fillMaxWidth())
                 }
             },
-            dismissButton = { TextButton({ custom = false }) { Text("取消") } },
-            confirmButton = { TextButton({
+            secondary = StageAction("取消") { custom = false },
+            primary = StageAction("确定", enabled = target != null) {
                 target?.let { change(plan.copy(minutes = it)) }
                 custom = false
-            }, enabled = target != null) { Text("确定") } },
+            },
         )
     }
     LaunchedEffect(importCount) {
@@ -112,14 +111,14 @@ internal fun OfflinePlanner(
                             if (wide || !review) Column(Modifier.weight(1f).fillMaxHeight().testTag("trip-sources"),
                                 verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                    LazyRow(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                                    StageLazyRow(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                                         items(3) { index ->
                                             BiliFilterChip(source == index, {
                                                 source = index
                                                 query = ""
                                                 list.requestScrollToItem(0)
                                                 if (index == 2 && !loaded) onLater()
-                                            }, { Text(listOf("已缓存", "最近在看", "稍后再看")[index]) })
+                                            }, listOf("已缓存", "最近在看", "稍后再看")[index])
                                         }
                                     }
                                     AliStageIconButton(Icons.Filled.PlaylistAdd, "批量粘贴链接", onImport, enabled = !saving)
@@ -142,12 +141,12 @@ internal fun OfflinePlanner(
                                                 verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                                 Text(reason, color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.bodyMedium)
                                                 if (source == 2 && signedIn && query.isEmpty())
-                                                    TextButton(onLater) { Text("重新读取") }
-                                                else if (query.isNotEmpty()) TextButton({ query = "" }) { Text("清除搜索") }
+                                                    BiliTextButton(onLater) { Text("重新读取") }
+                                                else if (query.isNotEmpty()) BiliTextButton({ query = "" }) { Text("清除搜索") }
                                                 else LibraryChip(Icons.Filled.PlaylistAdd, "批量粘贴链接", onImport)
                                             }
                                         }
-                                        else -> LazyColumn(Modifier.fillMaxSize().smoothWheelScroll(list, LocalWheelSpeed.current)
+                                        else -> StageLazyColumn(Modifier.fillMaxSize().smoothWheelScroll(list, LocalWheelSpeed.current)
                                             .testTag("trip-candidates"), state = list) {
                                             items(items, key = { it.key }) { row ->
                                                 val picked = row.key in keys
@@ -191,8 +190,8 @@ internal fun OfflinePlanner(
                                             if (!wide) review = true
                                         }
                                     }, enabled = !saving && !unknown && remaining > 0)
-                                    if (!wide) TextButton({ review = true }) { Text("查看片单 (${selected.size})") }
-                                    else if (source == 2) TextButton(onLater) { Text("刷新") }
+                                    if (!wide) BiliTextButton({ review = true }) { Text("查看片单 (${selected.size})") }
+                                    else if (source == 2) BiliTextButton(onLater) { Text("刷新") }
                                 }
                             }
                             if (wide || review) AliStagePanel(
@@ -201,8 +200,8 @@ internal fun OfflinePlanner(
                             ) {
                                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                                     Text("播放顺序 · ${selected.size}", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-                                    undo?.let { previous -> TextButton({ change(previous) }, enabled = !saving) { Text("撤销") } }
-                                    if (selected.isNotEmpty()) TextButton({ change(plan.copy(items = emptyList()), true) },
+                                    undo?.let { previous -> BiliTextButton({ change(previous) }, enabled = !saving) { Text("撤销") } }
+                                    if (selected.isNotEmpty()) BiliTextButton({ change(plan.copy(items = emptyList()), true) },
                                         enabled = !saving) { Text("清空") }
                                 }
                                 if (selected.isEmpty()) {
@@ -211,14 +210,14 @@ internal fun OfflinePlanner(
                                         Icon(Icons.Filled.PlaylistPlay, null, Modifier.size(38.dp), tint = MaterialTheme.colorScheme.primary)
                                         Text("先挑最想看的", style = MaterialTheme.typography.titleMedium)
                                         Text("按剩余时间补齐，手选顺序会保留。", style = MaterialTheme.typography.bodySmall)
-                                        if (!wide) TextButton({ review = false }) { Text("去选片") }
+                                        if (!wide) BiliTextButton({ review = false }) { Text("去选片") }
                                     }
                                 } else {
                                     TripTimeline(selected, remaining)
-                                    LazyColumn(Modifier.weight(1f).fillMaxWidth().smoothWheelScroll(queue, LocalWheelSpeed.current)
+                                    StageLazyColumn(Modifier.weight(1f).fillMaxWidth().smoothWheelScroll(queue, LocalWheelSpeed.current)
                                         .testTag("trip-order"), state = queue) {
                                         itemsIndexed(selected, key = { _, v -> v.key }) { index, item ->
-                                            Row(Modifier.animateItem().fillMaxWidth().padding(vertical = 7.dp),
+                                            Row(Modifier.fillMaxWidth().padding(vertical = 7.dp),
                                                 verticalAlignment = Alignment.CenterVertically) {
                                                 Box(Modifier.size(26.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primaryContainer),
                                                     contentAlignment = Alignment.Center) {
@@ -275,10 +274,7 @@ private fun TripTimeControls(
         else -> "还可选 ${formatClock(remaining * 1000L)}"
     }
     val accent = if (over) colors.error else colors.primary
-    val progress by animateFloatAsState(
-        (1f - remaining / (minutes * 60f)).coerceIn(0f, 1f),
-        animationSpec = aliSpring(AliSpring.Snappy),
-    )
+    val progress = (1f - remaining / (minutes * 60f)).coerceIn(0f, 1f)
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         val fontScale = LocalDensity.current.fontScale.coerceAtLeast(1f)
         val singleRow = maxWidth >= 600.dp * fontScale
@@ -287,11 +283,9 @@ private fun TripTimeControls(
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(5.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Box(Modifier.size(if (small) 38.dp else 46.dp), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator(
-                        progress = { progress }, modifier = Modifier.fillMaxSize().testTag("trip-time-progress"),
-                        color = accent, trackColor = colors.surfaceContainerHighest, strokeWidth = 4.dp,
-                    )
+                BiliTaskProgressRing(
+                    progress, Modifier.size(if (small) 38.dp else 46.dp).testTag("trip-time-progress"), accent,
+                ) {
                     Icon(when {
                         over -> Icons.Filled.PriorityHigh
                         full -> Icons.Filled.Check
@@ -360,7 +354,7 @@ private fun TripTimeline(items: List<PlanVideo>, remaining: Int) {
 private fun EmptyTrip(importLinks: () -> Unit, later: () -> Unit, single: () -> Unit) {
     val list = rememberLazyListState()
     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
-        LazyColumn(Modifier.widthIn(max = 720.dp).fillMaxSize().smoothWheelScroll(list, LocalWheelSpeed.current),
+        StageLazyColumn(Modifier.widthIn(max = 720.dp).fillMaxSize().smoothWheelScroll(list, LocalWheelSpeed.current),
             state = list, verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(vertical = 12.dp)) {
             item {
                 Text("从哪里选片？", style = MaterialTheme.typography.titleMedium,

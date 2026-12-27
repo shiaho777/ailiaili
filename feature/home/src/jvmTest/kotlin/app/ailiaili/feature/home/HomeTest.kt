@@ -59,6 +59,24 @@ internal class HomeFixture : BiliRepository by unsupported {
 
 @OptIn(ExperimentalTestApi::class)
 internal class HomeTest {
+    @Test
+    fun startupRecommendationsAreUsedOnceAndOnlyForTheOriginalAccountAndSource() = runBlocking {
+        val repo = HomeFixture()
+        StartupRecommendations.start(repo)
+        assertNull(StartupRecommendations.take(repo))
+        repo.updateSettings { it.copy(acceptedDisclaimerVersion = DISCLAIMER_VERSION, startupPage = StartupPage.Home) }
+        StartupRecommendations.start(repo)
+        assertEquals("推荐1 视频 1", StartupRecommendations.take(repo)?.getOrThrow()?.first()?.title)
+        assertNull(StartupRecommendations.take(repo))
+        assertEquals(listOf(1), repo.calls)
+        StartupRecommendations.start(repo)
+        repo.session.value = Session(sessData = "test", dedeUserId = "1")
+        assertNull(StartupRecommendations.take(repo))
+        StartupRecommendations.start(repo)
+        repo.updateSettings { it.copy(recommendSource = RecommendSource.App) }
+        assertNull(StartupRecommendations.take(repo))
+    }
+
     private fun main(block: () -> Unit) = runBlocking { withContext(Dispatchers.Main) { block() } }
 
     @Test
@@ -219,7 +237,7 @@ internal class HomeTest {
         width = 355
         waitForIdle()
         onNodeWithContentDescription("在本页查找").performClick()
-        onNodeWithContentDescription("查找已加载内容").performTextInput("123")
+        onNode(hasSetTextAction() and hasAnyAncestor(hasContentDescription("查找已加载内容"))).performTextInput("123")
         onNodeWithText("晨间电台").assertIsDisplayed()
         assertEquals(2, vm.queue.items.size)
     }
@@ -243,7 +261,7 @@ internal class HomeTest {
             onNodeWithText("粘贴链接").assertDoesNotExist()
             onNodeWithText("内容筛选").assertDoesNotExist()
             onNodeWithContentDescription("在本页查找").performClick()
-            onNodeWithContentDescription("查找已加载内容").performTextInput("作者3")
+            onNode(hasSetTextAction() and hasAnyAncestor(hasContentDescription("查找已加载内容"))).performTextInput("作者3")
             onNodeWithText("匹配 8 条").assertExists()
             onNodeWithContentDescription("选择查找范围").performClick()
             onNodeWithText("标题").performClick()
@@ -341,7 +359,7 @@ internal class HomeTest {
         waitForIdle()
         onNodeWithText("推荐1 视频 16").assertIsDisplayed()
         onNodeWithContentDescription("在本页查找").performClick()
-        onNodeWithContentDescription("查找已加载内容").performTextInput("作者35")
+        onNode(hasSetTextAction() and hasAnyAncestor(hasContentDescription("查找已加载内容"))).performTextInput("作者35")
         onNodeWithText("推荐1 视频 35").assertIsDisplayed()
         onNodeWithContentDescription("退出本页查找").performClick()
         waitForIdle()
@@ -476,7 +494,7 @@ internal class HomeTest {
         assertEquals(calls, repo.calls.size)
         onNodeWithContentDescription("在本页查找").performClick()
         onNodeWithContentDescription("搜索").assertDoesNotExist()
-        val input = onNodeWithContentDescription("查找已加载内容")
+        val input = onNode(hasSetTextAction() and hasAnyAncestor(hasContentDescription("查找已加载内容")))
         input.assertIsFocused().performTextInput("作者30")
         onNodeWithText("推荐1 视频 30").assertIsDisplayed()
         input.performKeyInput { pressKey(Key.Escape) }

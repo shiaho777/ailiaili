@@ -30,11 +30,7 @@ import androidx.compose.material.icons.outlined.Forum
 import androidx.compose.material.icons.outlined.Videocam
 import androidx.compose.material.icons.outlined.Interests
 import androidx.compose.material.icons.outlined.Lightbulb
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
@@ -45,11 +41,10 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import app.ailiaili.core.designsystem.*
 import app.ailiaili.core.model.Partition
@@ -118,6 +113,7 @@ internal fun RegionDirectory(
     select: (Int) -> Unit,
     pin: (Int, Boolean) -> Unit,
     modifier: Modifier = Modifier,
+    inSheet: Boolean = false,
 ) {
     var query by rememberSaveable { mutableStateOf("") }
     val matches = remember(query) { findRegions(query) }
@@ -136,7 +132,7 @@ internal fun RegionDirectory(
     }
     val colors = MaterialTheme.colorScheme
     val wheel = LocalWheelSpeed.current
-    AliStagePanel(modifier, contentPadding = PaddingValues(8.dp)) {
+    val directory: @Composable ColumnScope.() -> Unit = {
         BiliSearchField(query, { query = it; state.requestScrollToItem(0) },
             null,
             "查找分区", Modifier.fillMaxWidth(), accessibilityLabel = "查找分区")
@@ -145,7 +141,7 @@ internal fun RegionDirectory(
             Text("未找到分区", Modifier.padding(10.dp), style = MaterialTheme.typography.bodyMedium)
             BiliAssistChip("清除搜索", { query = "" })
         }
-        LazyColumn(
+        StageLazyColumn(
             state = state,
             modifier = Modifier.weight(1f).fillMaxWidth().testTag("region-directory").smoothWheelScroll(state, wheel),
             verticalArrangement = Arrangement.spacedBy(2.dp),
@@ -179,6 +175,11 @@ internal fun RegionDirectory(
                 style = MaterialTheme.typography.labelSmall, color = colors.onSurfaceVariant)
         }
     }
+    if (inSheet) {
+        Column(modifier.padding(horizontal = 14.dp, vertical = 6.dp), content = directory)
+    } else {
+        AliStagePanel(modifier, contentPadding = PaddingValues(8.dp), content = directory)
+    }
 }
 
 @Composable
@@ -190,29 +191,24 @@ private fun DirectoryHeading(label: String) {
 @Composable
 private fun DirectoryRow(part: Partition, active: Boolean, pinned: Boolean?, select: () -> Unit, toggle: () -> Unit) {
     val colors = MaterialTheme.colorScheme
-    val interaction = remember { MutableInteractionSource() }
-    val ink = if (active) colors.onPrimaryContainer else colors.onSurface
-    Row(
-        Modifier.fillMaxWidth().testTag("region-${part.tid}").heightIn(min = 44.dp)
-            .background(if (active) colors.primaryContainer else Color.Transparent, MaterialTheme.shapes.small)
-            .aliControlFeedback(interaction, leadingMark = true)
-            .clickable(interaction, null, role = Role.Button, onClick = select)
-            .padding(start = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(9.dp),
-    ) {
-        Icon(if (part.tid == 0) Icons.Filled.Shuffle else partitionIcon(part.tid),
-            null, Modifier.size(20.dp), tint = if (active || part.tid == 0) ink else colors.onSurfaceVariant)
-        Text(part.name, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall,
-            color = ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        if (pinned != null) {
-            val control = remember { MutableInteractionSource() }
-            Box(Modifier.size(40.dp).aliControlFeedback(control)
-                .clickable(control, null, role = Role.Button, onClick = toggle), contentAlignment = Alignment.Center) {
-                Icon(if (pinned) Icons.Filled.PushPin else Icons.Outlined.PushPin,
-                    if (pinned) "取消置顶${part.name}" else "置顶${part.name}", Modifier.size(17.dp),
-                    tint = if (pinned) colors.primary else colors.onSurfaceVariant.copy(alpha = .62f))
+    val ink = if (active) colors.onSecondaryContainer else colors.onSurface
+    StageOptionRow(
+        label = part.name,
+        modifier = Modifier.fillMaxWidth().testTag("region-${part.tid}"),
+        selected = active,
+        onClick = select,
+        leading = {
+            Icon(if (part.tid == 0) Icons.Filled.Shuffle else partitionIcon(part.tid),
+                null, Modifier.size(20.dp), tint = if (active || part.tid == 0) ink else colors.onSurfaceVariant)
+        },
+        trailing = pinned?.let { pinned ->
+            {
+                AliStageIconButton(
+                    if (pinned) Icons.Filled.PushPin else Icons.Outlined.PushPin,
+                    if (pinned) "取消置顶${part.name}" else "置顶${part.name}",
+                    toggle, modifier = Modifier.size(42.dp), selected = pinned, iconSize = 18.dp,
+                )
             }
-        }
-    }
+        },
+    )
 }

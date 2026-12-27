@@ -2,7 +2,6 @@ package app.ailiaili.feature.mine
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
@@ -49,11 +48,12 @@ internal fun CreatorPicker(
     var query by rememberSaveable { mutableStateOf("") }
     val rows = remember(creators, query) { creators.filter { it.name.contains(query.trim(), ignoreCase = true) } }
     AliStageDialog(
+        spacious = true,
         onDismissRequest = close,
         title = { Text("按 UP 主回看") },
         text = {
             BoxWithConstraints {
-                LazyColumn(Modifier.fillMaxWidth().heightIn(max = (maxHeight - 64.dp).coerceIn(80.dp, 440.dp))) {
+                StageLazyColumn(Modifier.fillMaxWidth().heightIn(max = (maxHeight - 64.dp).coerceIn(80.dp, 440.dp))) {
                     if (creators.size > 6) item {
                         BiliSearchField(query, { query = it }, null, "输入 UP 主名称", accessibilityLabel = "查找 UP 主")
                     }
@@ -62,6 +62,6 @@ internal fun CreatorPicker(
                 }
             }
         },
-        confirmButton = { TextButton(close) { Text("关闭") } },
+        confirmButton = { BiliTextButton(close) { Text("关闭") } },
     )
 }

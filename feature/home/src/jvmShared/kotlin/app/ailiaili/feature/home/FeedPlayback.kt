@@ -15,8 +15,9 @@ import app.ailiaili.core.player.PlaybackListener
 import app.ailiaili.core.player.PlayerEngine
 import app.ailiaili.core.player.ReleasePlayerOnDispose
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.withContext
 
 internal fun togglePreviewMute() {
     AppGraph.repo.updateSettings { it.copy(previewMuted = !it.previewMuted) }
@@ -65,22 +66,26 @@ internal class FeedPlayback {
         engine.configureCompatibility(settings.desktopHardwareDecoding, settings.desktopHighQualityAudio)
         engine.networkCachingMs = settings.networkCachingMs
         try {
-            withContext(ioDispatcher) { engine.prepare() }
-            if (item.isLive) {
-                val stream = repository.livePlay(item.roomId).getOrThrow()
-                check(stream.url.isNotBlank())
-                if (released || failed) return
-                engine.playLive(stream.url)
-            } else {
-                cid = item.cid.takeIf { it > 0 } ?: repository.video(item.bvid).getOrThrow().cid
-                check(cid > 0)
-                val stream = repository.playAt(item.bvid, cid, qn = 64, forceDash = false).getOrThrow()
-                check(stream.videoUrl.isNotBlank())
-                if (released || failed) return
-                if (stream.width > 0 && stream.height > 0) aspectRatio = stream.width.toFloat() / stream.height
-                engine.play(stream)
+            coroutineScope {
+                val prepared = async(ioDispatcher) { engine.prepare() }
+                if (item.isLive) {
+                    val stream = repository.livePlay(item.roomId).getOrThrow()
+                    check(stream.url.isNotBlank())
+                    prepared.await()
+                    if (released || failed) return@coroutineScope
+                    engine.playLive(stream.url)
+                } else {
+                    cid = item.cid.takeIf { it > 0 } ?: repository.video(item.bvid).getOrThrow().cid
+                    check(cid > 0)
+                    val stream = repository.playAt(item.bvid, cid, qn = 64, forceDash = false).getOrThrow()
+                    check(stream.videoUrl.isNotBlank())
+                    prepared.await()
+                    if (released || failed) return@coroutineScope
+                    if (stream.width > 0 && stream.height > 0) aspectRatio = stream.width.toFloat() / stream.height
+                    engine.play(stream)
+                }
+                ready = true
             }
-            ready = true
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {

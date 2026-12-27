@@ -182,7 +182,7 @@ internal class RegionTest {
         }
         waitForIdle()
         onNodeWithContentDescription("筛选分区视频").performClick()
-        onNodeWithContentDescription("查找分区视频").performTextInput("作者11")
+        onNode(hasSetTextAction() and hasAnyAncestor(hasContentDescription("查找分区视频"))).performTextInput("作者11")
         onNodeWithText("已加载的视频中没有匹配项").assertIsDisplayed()
         onNodeWithText("全站搜").performClick()
         assertEquals("作者11", keyword)
@@ -208,7 +208,7 @@ internal class RegionTest {
         onNodeWithContentDescription("置顶动画").performClick()
         runOnIdle { pins = listOf(pending) }
         onNodeWithContentDescription("取消置顶动画").assertIsDisplayed()
-        onNodeWithContentDescription("查找分区").performTextInput("AI")
+        onNode(hasSetTextAction() and hasAnyAncestor(hasContentDescription("查找分区"))).performTextInput("AI")
         onNodeWithContentDescription("置顶人工智能").performClick()
         runOnIdle { pins = listOf(pending) + pins }
         onNodeWithTag("region-0").assertIsDisplayed()

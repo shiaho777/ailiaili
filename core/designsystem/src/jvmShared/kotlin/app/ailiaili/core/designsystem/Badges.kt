@@ -1,9 +1,10 @@
 package app.ailiaili.core.designsystem
 
+import ui.feice.mochi.basic.MochiSurface
+import androidx.compose.foundation.border
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -95,12 +96,12 @@ fun BiliBadge(
     if (text.isBlank()) return
     val palette = badgePalette(tone, style)
     val small = size == BiliBadgeSize.Small
-    Surface(
-        modifier = modifier,
-        shape = MaterialTheme.shapes.extraSmall,
+    val shape = MaterialTheme.shapes.extraSmall
+    MochiSurface(
+        modifier = if (palette.border == null) modifier else modifier.border(palette.border, shape),
+        shape = shape,
         color = palette.container,
         contentColor = palette.content,
-        border = palette.border,
     ) {
         Text(
             text = text,
