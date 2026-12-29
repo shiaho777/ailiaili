@@ -29,9 +29,8 @@ internal fun PlayerShortcutButton(
             DesktopShortcut.Fullscreen -> 24.dp
             else -> 22.dp
         }
-        val button = if (topControl) modifier.playerTopContrast(icon, size, enabled) else modifier
-        AliStageIconButton(icon, label, onClick, button, enabled = enabled, selected = selected,
-            overVideo = overVideo, iconSize = size)
+        AliStageIconButton(icon, label, onClick, modifier, enabled = enabled, selected = selected,
+            overVideo = overVideo, iconSize = size, iconShadow = topControl)
     }
 }
 

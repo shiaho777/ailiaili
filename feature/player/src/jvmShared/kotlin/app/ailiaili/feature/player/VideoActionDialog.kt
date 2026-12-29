@@ -4,8 +4,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -43,7 +41,7 @@ internal fun VideoActionDialog(
                     if (video.isNotBlank()) Text(video, style = MaterialTheme.typography.bodySmall,
                         maxLines = 1, overflow = TextOverflow.Ellipsis, color = colors.onSurfaceVariant)
                 }
-                AliStageIconButton(Icons.Filled.Close, "关闭$title", onDismiss, enabled = !busy)
+                AliStageIconButton(stageIcon("x"), "关闭$title", onDismiss, enabled = !busy)
             }
         },
         text = content,

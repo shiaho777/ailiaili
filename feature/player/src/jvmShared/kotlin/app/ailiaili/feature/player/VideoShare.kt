@@ -6,9 +6,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.OpenInNew
-import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -36,8 +33,8 @@ internal fun shareQr(url: String) = QRCodeWriter().encode(url, BarcodeFormat.QR_
 @Composable
 internal fun VideoShareButton(modifier: Modifier, labeled: Boolean, show: () -> Unit) {
     Box(modifier) {
-        if (labeled) BiliActionPill(Icons.Filled.Share, "分享", onClick = show)
-        else PlayerControlHint("分享") { AliStageIconButton(Icons.Filled.Share, "分享", show) }
+        if (labeled) BiliActionPill(stageIcon("forward"), "分享", onClick = show)
+        else PlayerControlHint("分享") { AliStageIconButton(stageIcon("forward"), "分享", show) }
     }
 }
 
@@ -65,9 +62,9 @@ internal fun rememberVideoShareAction(
             onCopy(value, label)
             open = false
         }
-        VideoActionDialog(Icons.Filled.Share, "分享视频", title, { open = false }, footer = {
+        VideoActionDialog(stageIcon("forward"), "分享视频", title, { open = false }, footer = {
             BiliTextButton({ if (url != null) { share(url); open = false } }, enabled = url != null) {
-                Icon(if (isDesktopHost()) Icons.AutoMirrored.Filled.OpenInNew else Icons.Filled.Share, null, Modifier.size(17.dp))
+                Icon(if (isDesktopHost()) stageIcon("external-link") else stageIcon("forward"), null, Modifier.size(17.dp))
                 Spacer(Modifier.width(5.dp))
                 Text(if (isDesktopHost()) "浏览器打开" else "系统分享")
             }
@@ -103,7 +100,7 @@ internal fun rememberVideoShareAction(
                 }
                 if (clock != null) {
                     if (duration > 0) {
-                        BiliSwitchRow("指定起播时间", useTime, { useTime = it }, icon = Icons.Filled.Schedule)
+                        BiliSwitchRow("指定起播时间", useTime, { useTime = it }, icon = stageIcon("clock"))
                         if (useTime) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             BiliFormField(input, { input = it.take(12) }, Modifier.weight(1f), singleLine = true,
                                 label = { Text("起播时间") }, isError = time == null,
@@ -111,13 +108,13 @@ internal fun rememberVideoShareAction(
                             BiliTextButton({ input = clock }, enabled = input != clock) { Text("还原 $clock") }
                         }
                     }
-                    if (!useTime) BiliActionPill(Icons.Filled.Schedule, "复制此刻 · $clock") {
+                    if (!useTime) BiliActionPill(stageIcon("clock"), "复制此刻 · $clock") {
                         copy(shareAddress(bvid, page, point), "时间链接")
                     }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    BiliActionPill(Icons.Filled.ContentCopy, "复制 BV 号", Modifier.weight(1f)) { copy(bvid, "BV 号") }
-                    if (title.isNotBlank() && url != null) BiliActionPill(Icons.Filled.Link, "标题和链接", Modifier.weight(1f)) {
+                    BiliActionPill(stageIcon("copy"), "复制 BV 号", Modifier.weight(1f)) { copy(bvid, "BV 号") }
+                    if (title.isNotBlank() && url != null) BiliActionPill(stageIcon("link"), "标题和链接", Modifier.weight(1f)) {
                         copy("$title\n$url", "标题和链接")
                     }
                 }
@@ -131,7 +128,7 @@ internal fun rememberVideoShareAction(
 private fun ShareCode(url: String?) {
     if (url == null) {
         Box(Modifier.size(144.dp), contentAlignment = Alignment.Center) {
-            Icon(Icons.Filled.QrCode, null, Modifier.size(64.dp), tint = MaterialTheme.colorScheme.outline)
+            Icon(stageIcon("qr-code"), null, Modifier.size(64.dp), tint = MaterialTheme.colorScheme.outline)
         }
         return
     }

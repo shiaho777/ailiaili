@@ -11,11 +11,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.Replay
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -26,6 +21,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import app.ailiaili.core.designsystem.AliVideoAction
 import app.ailiaili.core.designsystem.AliVideoText
+import app.ailiaili.core.designsystem.stageIcon
 import app.ailiaili.core.model.QUEUE_COUNTDOWN_SECONDS
 
 @Composable
@@ -55,7 +51,7 @@ internal fun PlayerOutcome(
             when {
                 error != null -> {
                     AliVideoText(error, style = MaterialTheme.typography.bodyMedium, maxLines = if (short) 1 else 3)
-                    AliVideoAction("重试", Icons.Rounded.Refresh, onRetry, compact = compact, primary = true)
+                    AliVideoAction("重试", stageIcon("refresh-cw"), onRetry, compact = compact, primary = true)
                 }
                 nextTitle != null -> {
                     val remaining = remember(nextTitle) { Animatable(seconds.toFloat()) }
@@ -73,14 +69,14 @@ internal fun PlayerOutcome(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(if (compact) 2.dp else 16.dp),
                     ) {
-                        AliVideoAction("重播", Icons.Rounded.Replay, onReplay, compact = compact)
-                        AliVideoAction("立即播放", Icons.Rounded.PlayArrow, onAdvance, compact = compact, primary = true) {
+                        AliVideoAction("重播", stageIcon("rotate-ccw"), onReplay, compact = compact)
+                        AliVideoAction("立即播放", stageIcon("play", filled = true), onAdvance, compact = compact, primary = true) {
                             remaining.value / QUEUE_COUNTDOWN_SECONDS
                         }
-                        AliVideoAction("取消", Icons.Rounded.Close, onCancel, compact = compact)
+                        AliVideoAction("取消", stageIcon("x"), onCancel, compact = compact)
                     }
                 }
-                else -> AliVideoAction("重播", Icons.Rounded.Replay, onReplay, primary = true, compact = short)
+                else -> AliVideoAction("重播", stageIcon("rotate-ccw"), onReplay, primary = true, compact = short)
             }
         }
     }

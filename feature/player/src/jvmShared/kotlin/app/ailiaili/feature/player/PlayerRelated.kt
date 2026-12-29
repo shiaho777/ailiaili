@@ -4,8 +4,6 @@ import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -120,7 +118,7 @@ internal fun PlayerRelated(
                         browser.order = RelatedOrder.entries[it]
                         list.requestScrollToItem(first)
                     }, Modifier.weight(1f))
-                    AliStageIconButton(Icons.Filled.Search, "查找和筛选推荐", {
+                    AliStageIconButton(stageIcon("search"), "查找和筛选推荐", {
                         browser.searchScroll.requestScrollToItem(0)
                         browser.searching = true
                     })

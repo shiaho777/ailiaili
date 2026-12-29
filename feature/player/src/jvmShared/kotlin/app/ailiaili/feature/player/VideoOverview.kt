@@ -6,10 +6,6 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Comment
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -41,10 +37,10 @@ internal fun VideoHeader(
                 Text(title, color = colors.onSurface, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
             }
             if (onMark != null) PlayerControlHint("记下此刻") {
-                AliStageIconButton(Icons.Filled.BookmarkAdd, "记下此刻", onMark)
+                AliStageIconButton(stageIcon("bookmark-plus"), "记下此刻", onMark)
             }
             PlayerControlHint("复制标题") {
-                AliStageIconButton(Icons.Filled.ContentCopy, "复制标题", { onCopy(title, "标题") }, iconSize = 18.dp)
+                AliStageIconButton(stageIcon("copy"), "复制标题", { onCopy(title, "标题") }, iconSize = 18.dp)
             }
         }
         if (detail == null) return@Column
@@ -56,13 +52,13 @@ internal fun VideoHeader(
             .clickable(interaction, null, role = Role.Button, onClickLabel = "查看视频数据") { stats = true }
             .padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(10.dp),
             itemVerticalAlignment = Alignment.CenterVertically) {
-            MetaRow(listOf(MetaSpec(Icons.Filled.PlayArrow, "${total(detail.viewCount)} 播放", MetricTone.Play)))
-            MetaRow(listOf(MetaSpec(Icons.AutoMirrored.Filled.Comment, "${total(detail.danmakuCount)} 弹幕", MetricTone.Danmaku)))
-            if (!watching.isNullOrBlank()) MetaRow(listOf(MetaSpec(Icons.Filled.Visibility, "$watching 人在看", MetricTone.Online)))
-            if (day.isNotBlank()) MetaRow(listOf(MetaSpec(Icons.Filled.CalendarMonth, "$day 发布", MetricTone.Date)))
+            MetaRow(listOf(MetaSpec(stageIcon("play", filled = true), "${total(detail.viewCount)} 播放", MetricTone.Play)))
+            MetaRow(listOf(MetaSpec(stageIcon("message-circle"), "${total(detail.danmakuCount)} 弹幕", MetricTone.Danmaku)))
+            if (!watching.isNullOrBlank()) MetaRow(listOf(MetaSpec(stageIcon("eye"), "$watching 人在看", MetricTone.Online)))
+            if (day.isNotBlank()) MetaRow(listOf(MetaSpec(stageIcon("calendar-days"), "$day 发布", MetricTone.Date)))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("数据", style = MaterialTheme.typography.labelMedium, color = colors.primary)
-                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, Modifier.size(15.dp), tint = colors.primary)
+                Icon(stageIcon("chevron-right"), null, Modifier.size(15.dp), tint = colors.primary)
             }
         }
         StageOverlayWhen(stats) {
@@ -104,7 +100,7 @@ internal fun VideoCreator(
             BiliTonalButton(onClick = { if (followed) confirm = true else onFollow() },
                 enabled = !busy, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)) {
                 if (busy) BiliBusyIndicator(Modifier.size(15.dp))
-                else StageGlyph(if (followed) Icons.Filled.Check else Icons.Filled.Add, 16.dp)
+                else StageGlyph(stageIcon(if (followed) "check" else "plus"), 16.dp)
                 Spacer(Modifier.width(3.dp))
                 Text(if (followed) "已关注" else "关注", maxLines = 1)
             }
@@ -204,10 +200,10 @@ internal fun RowScope.VideoDownloadAction(bvid: String, cid: Long, labeled: Bool
         else -> "缓存中"
     }
     val icon = when (phase) {
-        null -> if (cached == null) Icons.Filled.Download else Icons.Filled.DownloadDone
-        DownloadPhase.Failed -> Icons.Filled.ErrorOutline
-        DownloadPhase.Paused -> Icons.Filled.PauseCircle
-        else -> Icons.Filled.Downloading
+        null -> stageIcon(if (cached == null) "download" else "circle-check")
+        DownloadPhase.Failed -> stageIcon("circle-exclamation-point")
+        DownloadPhase.Paused -> stageIcon("circle-pause")
+        else -> stageIcon("circle-arrow-down")
     }
     val active = phase != null || cached != null
     VideoTool(icon, label, if (active) "$label · 管理缓存" else label, labeled, active, click = download)

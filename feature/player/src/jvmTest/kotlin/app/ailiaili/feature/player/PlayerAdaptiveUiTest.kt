@@ -2,8 +2,6 @@ package app.ailiaili.feature.player
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -36,9 +34,9 @@ class PlayerAdaptiveUiTest {
         var visible by mutableStateOf(false)
         setContent {
             Box(Modifier.size(240.dp, 200.dp).background(Color.White).testTag("stage")) {
-                PlayerChromeEdge(visible, top = true, shadeHeight = 70.dp, feathered = true,
+                PlayerChromeEdge(visible, top = true, shadeHeight = 70.dp,
                     hideImmediately = false, modifier = Modifier.align(Alignment.TopCenter)) {}
-                PlayerChromeEdge(visible, top = false, shadeHeight = 100.dp, feathered = true,
+                PlayerChromeEdge(visible, top = false, shadeHeight = 100.dp,
                     hideImmediately = false, modifier = Modifier.align(Alignment.BottomCenter)) {}
             }
         }
@@ -56,6 +54,49 @@ class PlayerAdaptiveUiTest {
     }
 
     @Test
+    fun landscapeControlsAlignOnBothSidesAndKeepActionsReachable() = runComposeUiTest {
+        var compact by mutableStateOf(false)
+        val progress = TransportProgress()
+        setContent {
+            MaterialTheme {
+                val width = if (compact) 480.dp else 820.dp
+                Box(Modifier.width(width).height(260.dp).padding(start = 42.dp, end = 12.dp)) {
+                    PlayerTopControls(onBack = {}, compact = compact, heading = {
+                        PlayerLandscapeHeader("视频标题", PlayerBattery(100, true), Modifier.weight(1f)) { showCounts ->
+                            PlayerCountAction("thumbs-up", "点赞", 123L, showCounts, active = true) {}
+                            PlayerCountAction("message-circle", "评论", 456L, showCounts) {}
+                            PlayerCountAction("star", "收藏", 789L, showCounts) {}
+                            PlayerCountAction("forward", "转发", 321L, showCounts) {}
+                        }
+                    }) {}
+                    PlayerTransport(
+                        progress, live = false, playing = true, ended = false,
+                        onScrubbing = {}, onSeek = {}, returnOrigin = null, onReturn = {}, onTogglePlay = {},
+                        volumeControl = {}, fullscreen = true, compact = compact,
+                        mediaKey = "video", speed = 1f, notes = emptyList(), onJump = {}, theater = false,
+                        onTheater = null, actions = {}, onToggleFullscreen = {}, modifier = Modifier.align(Alignment.BottomCenter),
+                    )
+                }
+            }
+        }
+        fun centerX(label: String) = onNodeWithContentDescription(label, useUnmergedTree = true)
+            .assertIsDisplayed().getUnclippedBoundsInRoot().let { (it.left + it.right) / 2 }
+        for (narrow in listOf(false, true)) {
+            compact = narrow
+            assertEquals(centerX("暂停"), centerX("返回"))
+            assertEquals(centerX("退出全屏"), centerX("充电中"))
+            for (action in listOf("点赞", "评论", "收藏", "转发")) {
+                onNodeWithContentDescription(action).assertIsDisplayed().assertHasClickAction()
+                    .assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(48.dp)
+            }
+            if (narrow) {
+                onNodeWithText("123").assertDoesNotExist()
+                onNodeWithContentDescription("点赞").assert(hasStateDescription("123"))
+            } else onNodeWithText("123").assertIsDisplayed()
+        }
+    }
+
+    @Test
     fun landscapeActionsScrollAndBatteryStaysPinnedWhileSharing() = runComposeUiTest {
         var battery by mutableStateOf(PlayerBattery(72, false))
         var controls by mutableStateOf(true)
@@ -64,9 +105,9 @@ class PlayerAdaptiveUiTest {
                 CompositionLocalProvider(LocalDensity provides Density(1f, 1.55f)) {
                     val show = rememberVideoShareAction("BVfirst", "BVcurrent", position = { 43000L },
                         onCopy = { _, _ -> }, share = {})
-                    if (controls) PlayerLandscapeHeader("视频", battery, Modifier.width(304.dp)) {
+                    if (controls) PlayerLandscapeHeader("视频", battery, Modifier.width(304.dp)) { showCounts ->
                         repeat(4) { index ->
-                            PlayerCountAction(Icons.Rounded.Share, "操作$index", 123456L, onClick = show)
+                            PlayerCountAction("forward", "操作$index", 123456L, showCounts, onClick = show)
                         }
                     }
                 }

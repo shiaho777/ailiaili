@@ -4,8 +4,6 @@ import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -127,7 +125,7 @@ internal fun PlayerParts(
                                 )
                             }
                         }
-                        if (playing) Icon(Icons.Filled.PlayArrow, null, Modifier.size(20.dp), tint = ink)
+                        if (playing) Icon(stageIcon("play", filled = true), null, Modifier.size(20.dp), tint = ink)
                     }
                 }
             }

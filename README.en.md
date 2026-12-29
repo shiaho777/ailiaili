@@ -154,7 +154,7 @@ Run the command in the download folder, replacing the example filename with your
 - Select the bookmark beside an online video title or use More playback options to save a timestamp with an optional note. Select a note below the video to jump back. Search by note, video, part or creator in History → Notes. Guests can use notes too. Notes and pinned searches stay on the device, separate for each account.
 - Danmaku uses outlined text with the background off by default. Open Danmaku settings in More playback options to add a translucent black background, adjust coverage and opacity, or change timing for on-demand videos. On-demand videos also offer audio-only listening in this menu.
 - Temporarily clear on-screen danmaku from the player menu while keeping subtitles.
-- Click 弹 to toggle danmaku, or right-click or long-press it to open settings. Choose a position and color in the danmaku composer. Tap the swatch to reveal the palette in narrow windows. Press Enter to send or Esc to keep a draft for this video. On narrow screens, find additional actions under More playback options.
+- Click the square speech bubble in the playback bar to toggle danmaku. A slash means danmaku is off. Right-click or long-press the icon to open settings. Choose a position and color in the danmaku composer. Tap the swatch to reveal the palette in narrow windows. Press Enter to send or Esc to keep a draft for this video. On narrow screens, find additional actions under More playback options.
 
 </details>
 
@@ -188,7 +188,7 @@ Run the command in the download folder, replacing the example filename with your
 <summary>Android picture-in-picture and landscape controls</summary>
 
 - On Android devices that allow picture-in-picture, go Home while a video is playing to keep watching in a small window. Paused videos and audio-only playback stay out of picture-in-picture. If Android closes the app in the background, a paused video stays paused when you restore the player from Recents.
-- In landscape on Android, tap the video to see the battery level and the title. Long titles scroll automatically. On regular online videos you can like, read comments, save to favorites, or share without leaving the player. Swipe in from an edge to reveal the system bars in fullscreen.
+- In landscape on Android, tap the video to see the battery level and title. Long titles scroll automatically. On regular online videos, the top right buttons are Like, Comments, Favorites and Share, from left to right. When space is tight, the counts disappear. Swipe across the row to reach any buttons that are out of view. In fullscreen, swipe in from an edge to reveal the system bars.
 - On Android, the danmaku editor sits above the keyboard. Tap the swatch to change position and color, or close the editor to keep the draft. Swipe horizontally to reach additional filters and actions in fullscreen comments.
 
 </details>
@@ -198,7 +198,8 @@ Run the command in the download folder, replacing the example filename with your
 
 - Press T on desktop to fill the window with video. Use the player controls to open comments or select a part in theater mode or full screen. Longer part lists support search by number or title and show local progress. On wide screens the side panel sits beside the video.
 - On desktop, select the mini-player button or press P to keep the current video in a draggable, always-on-top window. Press Escape to restore the player.
-- During desktop playback, move the pointer to reveal the bottom bar and move near the top edge for the corner buttons. Controls hide after about 1.2 seconds of inactivity. You can click Back as soon as you reach the top-left button. It stays visible while the pointer is over it.
+- During desktop playback, move the pointer to reveal the bottom bar. Move near the top edge for the corner buttons. You can click Back as soon as you reach it. Theater and fullscreen modes also show the video title at the top when space allows.
+- Controls stay visible while you hover over a button or the timeline. Move away and leave the pointer still for about 1.2 seconds to hide them. In the always-on-top mini player, move the pointer to reveal the controls and drag the title to move the window.
 - Tap Left or Right to seek. Hold either key to play at 2× by default and release it to restore the regular speed. The player remembers the boost speed you choose.
 - Use the player’s previous and next buttons to revisit videos, live streams, and downloads played in the current app session. The default desktop shortcuts are Alt+Left and Alt+Right. Hover over playback controls to see their current key bindings.
 - Use mouse side buttons to go back and forward through pages and navigation tabs.

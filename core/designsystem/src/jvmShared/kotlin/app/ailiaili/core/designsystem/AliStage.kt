@@ -9,9 +9,11 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsDraggedAsState
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -20,20 +22,19 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
@@ -43,17 +44,23 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.dropShadow
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.isSpecified
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.shadow.Shadow as DropShadow
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerType
@@ -66,6 +73,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
@@ -136,7 +144,7 @@ fun AliStagePageHeader(
                 barHeight = (if (subtitle == null) 62.dp else 70.dp) * scale.coerceAtMost(1.5f),
                 background = colors.background,
                 navigationIcon = back?.let { click ->
-                    { AliStageIconButton(Icons.AutoMirrored.Filled.ArrowBack, "返回", click) }
+                    { AliStageIconButton(stageIcon("arrow-left"), "返回", click) }
                 },
                 actions = {
                     val area = if (reservation == null) Modifier.widthIn(max = limit) else Modifier
@@ -146,7 +154,7 @@ fun AliStagePageHeader(
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
                         if (channel && search != null && globalSearch) BiliHeaderAction(
-                            Icons.Filled.Search, "全站搜索", search, showLabel = LocalWindowForm.current.useRail, tonal = false,
+                            stageIcon("search"), "全站搜索", search, showLabel = LocalWindowForm.current.useRail, tonal = false,
                         )
                         actions()
                     }
@@ -261,6 +269,7 @@ fun AliStageIconButton(
     selected: Boolean? = null,
     overVideo: Boolean = false,
     iconSize: Dp = 22.dp,
+    iconShadow: Boolean = false,
 ) {
     val colors = MaterialTheme.colorScheme
     val media = onMedia || overVideo
@@ -300,8 +309,12 @@ fun AliStageIconButton(
                 glow = Color.Transparent,
             ),
         ) {
-            if (media) StageGlyph(icon, iconSize, MochiContentColor.current)
-            else Icon(icon, null, Modifier.size(iconSize), tint = MochiContentColor.current)
+            val tint = MochiContentColor.current
+            when {
+                iconShadow -> AliVideoGlyph(icon, Modifier.size(iconSize), tint, shadowRadius = 1.dp)
+                media -> StageGlyph(icon, iconSize, tint)
+                else -> Icon(icon, null, Modifier.size(iconSize), tint = tint)
+            }
         }
     }
 }
@@ -376,6 +389,28 @@ fun Modifier.aliVideoScrim(top: Boolean): Modifier =
     background(AliColors.StageMedia.copy(alpha = if (top) .62f else .56f))
 
 @Composable
+fun AliVideoEdgeShadow(top: Boolean, modifier: Modifier) {
+    BoxWithConstraints(modifier, contentAlignment = Alignment.Center) {
+        val tile = 64.dp
+        val horizontal = maxWidth / tile
+        val vertical = maxHeight / tile
+        val shadow = DropShadow(
+            radius = 29.dp,
+            spread = 32.dp,
+            offset = DpOffset(0.dp, if (top) (-69).dp else 69.dp),
+            color = AliColors.StageMedia.copy(alpha = if (top) .42f else .50f),
+        )
+        Spacer(
+            Modifier.requiredSize(tile).graphicsLayer {
+                clip = true
+                scaleX = horizontal
+                scaleY = vertical
+            }.dropShadow(RectangleShape, shadow)
+        )
+    }
+}
+
+@Composable
 fun AliStageSeekBar(
     value: Float,
     onValueChange: (Float) -> Unit,
@@ -386,6 +421,7 @@ fun AliStageSeekBar(
     onMedia: Boolean = true,
     interactionSource: MutableInteractionSource = remember { MutableInteractionSource() },
     activeColor: Color = Color.Unspecified,
+    scrubbing: Boolean = false,
 ) {
     val colors = MaterialTheme.colorScheme
     val accent = when {
@@ -395,12 +431,23 @@ fun AliStageSeekBar(
     }
     val inactive = if (onMedia) AliColors.StageMuted.copy(alpha = .32f) else colors.outlineVariant
     val cached = if (onMedia) AliColors.StageInk.copy(alpha = .38f) else colors.outline.copy(alpha = .68f)
-    val dragging by interactionSource.collectIsDraggedAsState()
-    val thickness by animateDpAsState(if (dragging) 9.dp else 5.dp, aliSpring(AliSpring.Snappy))
+    val sliderDragged by interactionSource.collectIsDraggedAsState()
+    val dragging = scrubbing || sliderDragged
+    val hovered by interactionSource.collectIsHoveredAsState()
+    var focused by remember { mutableStateOf(false) }
+    val thickness by animateDpAsState(
+        when {
+            dragging -> 6.dp
+            hovered || focused -> 5.dp
+            else -> 3.dp
+        },
+        aliSpring(AliSpring.Snappy),
+    )
     val commit by rememberUpdatedState(onValueChangeFinished)
     val update by rememberUpdatedState(onValueChange)
     var touchFraction by remember { mutableFloatStateOf(Float.NaN) }
-    val track = modifier.pointerInput(enabled, interactionSource) {
+    val control = modifier.hoverable(interactionSource, enabled).onFocusChanged { focused = it.isFocused }
+    val track = control.pointerInput(enabled, interactionSource) {
         if (!enabled) return@pointerInput
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
@@ -429,13 +476,22 @@ fun AliStageSeekBar(
         val end = size.width - inset
         val cacheEnd = inset + span * (buffered ?: 0f).coerceIn(0f, 1f)
         val stroke = thickness.toPx()
-        val gap = 5.dp.toPx() + stroke / 2f
-        onDrawBehind {
-            if (head + gap < end) {
-                drawLine(inactive, Offset(head + gap, center.y), Offset(end, center.y), stroke, StrokeCap.Round)
-                if (cacheEnd > head + gap) drawLine(cached, Offset(head + gap, center.y), Offset(cacheEnd, center.y), stroke, StrokeCap.Round)
+        val radius = stroke + 2.dp.toPx()
+        val shade = Color.Black.copy(alpha = .28f)
+        onDrawWithContent {
+            val start = Offset(inset, center.y)
+            val thumb = Offset(head, center.y)
+            val finish = Offset(end, center.y)
+            if (onMedia) drawLine(shade, start, finish, stroke + 1.dp.toPx(), StrokeCap.Round)
+            drawLine(inactive, start, finish, stroke, StrokeCap.Round)
+            if (cacheEnd > head) drawLine(cached, start, Offset(cacheEnd, center.y), stroke, StrokeCap.Round)
+            if (head > inset) drawLine(accent, start, thumb, stroke, StrokeCap.Round)
+            if (enabled) {
+                if (dragging || focused) drawCircle(accent.copy(alpha = .28f), radius + 5.dp.toPx(), thumb)
+                if (onMedia) drawCircle(shade, radius + 1.dp.toPx(), thumb)
+                drawCircle(accent, radius, thumb)
+                drawContent()
             }
-            if (head - gap > inset) drawLine(accent, Offset(inset, center.y), Offset(head - gap, center.y), stroke, StrokeCap.Round)
         }
     }
     MochiMaterialTheme(useMochiControls = false) {
@@ -449,7 +505,7 @@ fun AliStageSeekBar(
             modifier = track.padding(horizontal = StageTimelineInset - 2.dp),
             enabled = enabled,
             colors = MochiSliderDefaults.colors(
-                thumb = accent,
+                thumb = Color.Transparent,
                 activeTrack = Color.Transparent,
                 inactiveTrack = Color.Transparent,
             ),

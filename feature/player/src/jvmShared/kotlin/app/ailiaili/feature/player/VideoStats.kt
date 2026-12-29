@@ -6,15 +6,11 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Comment
-import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -46,19 +42,19 @@ internal fun perThousand(count: Long?, views: Long?): String {
 
 private fun Long?.grouped() = this?.let { String.format(Locale.US, "%,d", it) } ?: "—"
 
-private data class StatLine(val name: String, val icon: ImageVector, val count: Long?)
+private data class StatLine(val name: String, val icon: String, val count: Long?)
 
 private class VideoNumbers(detail: VideoDetail) {
     private val complete = detail.hasFullStats
     private fun available(value: Long) = value.takeIf { it > 0 || it == 0L && complete }
     val views = available(detail.viewCount)
     val rows = listOf(
-        StatLine("点赞", Icons.Filled.ThumbUp, available(detail.likeCount)),
-        StatLine("投币", Icons.Filled.MonetizationOn, available(detail.coinCount)),
-        StatLine("收藏", Icons.Filled.Star, available(detail.favoriteCount)),
-        StatLine("分享", Icons.Filled.Share, available(detail.shareCount)),
-        StatLine("评论", Icons.AutoMirrored.Filled.Comment, available(detail.replyCount)),
-        StatLine("弹幕", Icons.Filled.Subtitles, available(detail.danmakuCount)),
+        StatLine("点赞", "thumbs-up", available(detail.likeCount)),
+        StatLine("投币", "coins", available(detail.coinCount)),
+        StatLine("收藏", "star", available(detail.favoriteCount)),
+        StatLine("分享", "forward", available(detail.shareCount)),
+        StatLine("评论", "message-circle", available(detail.replyCount)),
+        StatLine("弹幕", "captions", available(detail.danmakuCount)),
     )
     val maximum = rows.maxOf { it.count ?: 0L }
     val byline = listOfNotNull(
@@ -126,8 +122,8 @@ internal fun VideoStatsDialog(
                 Spacer(Modifier.width(8.dp))
                 Text(if (refreshing) "更新中…" else notice, Modifier.weight(1f), maxLines = 1,
                     color = colors.primary, style = MaterialTheme.typography.labelMedium, overflow = TextOverflow.Ellipsis)
-                AliStageIconButton(Icons.Filled.Refresh, "刷新视频数据", { refresh() }, enabled = !refreshing)
-                AliStageIconButton(Icons.Filled.Close, "关闭视频数据", onDismiss)
+                AliStageIconButton(stageIcon("refresh-cw"), "刷新视频数据", { refresh() }, enabled = !refreshing)
+                AliStageIconButton(stageIcon("x"), "关闭视频数据", onDismiss)
             }
         },
         text = {
@@ -162,12 +158,12 @@ internal fun VideoStatsDialog(
                     BiliTextButton({ copy(detail.bvid, "BV 号") }, contentPadding = PaddingValues(horizontal = 4.dp)) {
                         Text(detail.bvid)
                         Spacer(Modifier.width(6.dp))
-                        Icon(Icons.Filled.ContentCopy, "复制 BV 号", Modifier.size(16.dp))
+                        Icon(stageIcon("copy"), "复制 BV 号", Modifier.size(16.dp))
                     }
                 }
                 BiliTonalButton({ copy(data.summary(title, detail.bvid), "数据") },
                     contentPadding = PaddingValues(horizontal = 14.dp)) {
-                    Icon(Icons.Filled.ContentPaste, null, Modifier.size(17.dp))
+                    Icon(stageIcon("clipboard-paste"), null, Modifier.size(17.dp))
                     Spacer(Modifier.width(6.dp))
                     Text("复制数据")
                 }
@@ -204,7 +200,7 @@ private fun StatTable(data: VideoNumbers, copy: (String, String) -> Unit) {
                 Row(Modifier.fillMaxWidth().copyCount(line.count, line.name, copy).heightIn(min = 44.dp),
                     verticalAlignment = Alignment.CenterVertically) {
                     if (icons) {
-                        Icon(line.icon, null, Modifier.size(17.dp))
+                        Icon(stageIcon(line.icon), null, Modifier.size(17.dp))
                         Spacer(Modifier.width(8.dp))
                     }
                     Text(line.name, color = colors.onSurface)

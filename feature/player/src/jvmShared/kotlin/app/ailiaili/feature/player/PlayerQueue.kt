@@ -11,8 +11,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -30,6 +28,7 @@ import app.ailiaili.core.designsystem.LocalWheelSpeed
 import app.ailiaili.core.designsystem.StageValue
 import app.ailiaili.core.designsystem.VideoListRow
 import app.ailiaili.core.designsystem.smoothWheelScroll
+import app.ailiaili.core.designsystem.stageIcon
 import app.ailiaili.core.model.Episode
 import app.ailiaili.core.model.QueueItem
 import app.ailiaili.core.model.formatSeconds
@@ -57,7 +56,7 @@ internal fun PlayerQueue(
             Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
             StageValue("${current + 1} / ${queue.size}", style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
-            AliStageIconButton(Icons.Filled.Close, "关闭$title", onClose, Modifier.size(52.dp), emphasized = true, iconSize = 22.dp)
+            AliStageIconButton(stageIcon("x"), "关闭$title", onClose, Modifier.size(52.dp), emphasized = true, iconSize = 22.dp)
         }
         StageLazyColumn(Modifier.weight(1f).smoothWheelScroll(list, LocalWheelSpeed.current), state = list) {
             itemsIndexed(queue, key = { index, item -> "${item.bvid}:${item.cid}:$index" }) { index, item ->

@@ -14,12 +14,14 @@ activity = "1.10.1"
 documentfile = "1.0.1"
 json = "20250517"
 vlcj = "4.8.2"
+mochi = "0.7.0"
 # 与 vlcj-natives 传递依赖同版本；显式声明供桌面媒体键使用，不引入新构件。
 jna = "5.12.1"
 
 [libraries]
-mochi-nothing = { module = "io.github.feice11:mochi-nothing", version = "0.7.0" }
-mochi-material3 = { module = "io.github.feice11:mochi-material3", version = "0.7.0" }
+mochi-nothing = { module = "io.github.feice11:mochi-nothing", version.ref = "mochi" }
+mochi-material3 = { module = "io.github.feice11:mochi-material3", version.ref = "mochi" }
+mochi-icons = { module = "io.github.feice11:mochi-icons", version.ref = "mochi" }
 compose-runtime = { module = "org.jetbrains.compose.runtime:runtime", version.ref = "compose-multiplatform" }
 compose-foundation = { module = "org.jetbrains.compose.foundation:foundation", version.ref = "compose-multiplatform" }
 compose-ui = { module = "org.jetbrains.compose.ui:ui", version.ref = "compose-multiplatform" }

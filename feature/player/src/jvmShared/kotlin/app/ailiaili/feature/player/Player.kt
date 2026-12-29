@@ -21,7 +21,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
-import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -40,41 +39,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Comment
-import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
-import androidx.compose.material.icons.filled.BookmarkAdd
-import androidx.compose.material.icons.filled.CenterFocusStrong
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.Link
-import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.MonetizationOn
-import androidx.compose.material.icons.filled.MoreHoriz
-import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.PictureInPictureAlt
-import androidx.compose.material.icons.filled.Schedule
-import androidx.compose.material.icons.filled.SkipNext
-import androidx.compose.material.icons.filled.Star
-import androidx.compose.material.icons.filled.ThumbUp
-import androidx.compose.material.icons.filled.Visibility
-import androidx.compose.material.icons.rounded.AspectRatio
-import androidx.compose.material.icons.rounded.CameraAlt
-import androidx.compose.material.icons.rounded.ChatBubble
-import androidx.compose.material.icons.rounded.GraphicEq
-import androidx.compose.material.icons.rounded.Headphones
-import androidx.compose.material.icons.rounded.HighQuality
-import androidx.compose.material.icons.rounded.Info
-import androidx.compose.material.icons.rounded.Repeat
-import androidx.compose.material.icons.rounded.Share
-import androidx.compose.material.icons.rounded.Speed
-import androidx.compose.material.icons.rounded.Star
-import androidx.compose.material.icons.rounded.Subtitles
-import androidx.compose.material.icons.rounded.ThumbUp
-import androidx.compose.material.icons.rounded.Timer
-import androidx.compose.material.icons.rounded.Tune
-import androidx.compose.material.icons.rounded.Videocam
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarDuration
@@ -192,6 +156,7 @@ import app.ailiaili.core.designsystem.rememberCommentComposerFocus
 import app.ailiaili.core.designsystem.rememberCommentDeletion
 import app.ailiaili.core.designsystem.rememberExternalLinkOpener
 import app.ailiaili.core.designsystem.smoothWheelScroll
+import app.ailiaili.core.designsystem.stageIcon
 import app.ailiaili.core.model.CacheEntry
 import app.ailiaili.core.model.Comment
 import app.ailiaili.core.model.Danmaku
@@ -391,8 +356,6 @@ fun PlayerRoute(
     var bottomControlFocused by remember { mutableStateOf(false) }
     val keyboardMode = LocalInputModeManager.current.inputMode == InputMode.Keyboard
     val mouse = remember { PlayerMouse() }
-    val pointerClock = remember { TimeSource.Monotonic.markNow() }
-    var lastPointerMotion by remember { mutableLongStateOf(0L) }
     var touchingStage by remember { mutableStateOf(false) }
     var hint by remember { mutableStateOf<String?>(null) }
     val endedState = remember { mutableStateOf(false) }
@@ -1042,7 +1005,7 @@ fun PlayerRoute(
             JumpOrigin(from, engine.duration, startedTag)
         } else null
         if (seekReturn != null) {
-            lastPointerMotion = pointerClock.elapsedNow().inWholeMilliseconds
+            mouse.resetIdle()
             chrome = true
         }
         seekTo(target)
@@ -1657,12 +1620,12 @@ fun PlayerRoute(
     val menusOpen = qualityOpen || speedOpen || audioOpen || volumeMenuOpen ||
         dmBarOpen || subtitleOpen || sleepOpen || abOpen || chaptersOpen || playbackOptionsOpen ||
         jumpOrigin != null || transcriptOpen || editingNote != null || playbackInfoOpen || scaleOpen || danmakuSettingsOpen || cacheOpen || (queuePanelOpen && !form.splitPlayer)
-    val usingControls = mouse.holdingBack || touchingStage || scrubbing || volumeDragging || holdingNotice || menusOpen ||
+    val usingControls = mouse.holdingControls || touchingStage || scrubbing || volumeDragging || holdingNotice || menusOpen ||
         (keyboardMode && (topControlFocused || bottomControlFocused))
     PlayerChromeAutoHide(
         active = chrome && playing && !controlsLocked && !usingControls,
         desktop = desktop,
-        idleMs = { pointerClock.elapsedNow().inWholeMilliseconds - lastPointerMotion },
+        idleMs = mouse::idleMs,
         onHide = { chrome = false },
     )
 
@@ -2051,6 +2014,7 @@ fun PlayerRoute(
         val window = LocalWindowSize.current
         val windowHeight = window.height
         val landscape = !desktop && window.width > windowHeight
+        val battery = if (landscape && !inPip) rememberPlayerBattery() else null
         BoxWithConstraints(modifier) {
             val fillStage = inPip || expandedStage || splitPlayer
             val compactChrome = maxWidth < 760.dp
@@ -2063,10 +2027,12 @@ fun PlayerRoute(
             val transportClearance = if (liveRoom != null) InlineTransportClearance else StackedTransportClearance
             val editorSpace = if (desktop && dmBarOpen) minOf(DanmakuEditorHeight, (stageHeight - transportClearance).coerceAtLeast(0.dp)) else 0.dp
             val chromeInset = minOf(transportClearance + editorSpace, (stageHeight - 44.dp).coerceAtLeast(0.dp))
-            val transportInsets = if (fullscreen) Modifier.displayCutoutPadding().navigationBarsPadding() else Modifier
-            val bottomShade = minOf(
-                if (desktop) transportClearance else transportClearance * 1.32f, stageHeight * .57f,
-            )
+            val controlInsets = if (fullscreen) WindowInsets.safeDrawing else WindowInsets(0)
+            val topInsets = Modifier.windowInsetsPadding(controlInsets.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Top))
+            val transportInsets = Modifier.windowInsetsPadding(controlInsets.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))
+            val controlHover = if (desktop) mouse.controlHover else Modifier
+            val showTitle = desktop && expandedStage && maxWidth >= 520.dp
+            val bottomShade = minOf(transportClearance * 1.24f, stageHeight * .5f)
             LaunchedEffect(inlineVolume, showChrome) {
                 if (inlineVolume || !showChrome) volumeMenuOpen = false
             }
@@ -2117,10 +2083,7 @@ fun PlayerRoute(
                     )
                     .then(
                         if (!desktop || controlsLocked || inPip) Modifier
-                        else mouse.track {
-                            lastPointerMotion = pointerClock.elapsedNow().inWholeMilliseconds
-                            chrome = true
-                        }
+                        else mouse.track { chrome = true }
                     ),
             ) {
             val surface = if (pipOk && !inPip) Modifier.fillMaxSize().onGloballyPositioned {
@@ -2353,7 +2316,7 @@ fun PlayerRoute(
             }
             if (controlsLocked && !inPip) {
                 AliStageIconButton(
-                    Icons.Filled.Lock,
+                    stageIcon("lock"),
                     "解锁播放控件",
                     onClick = ::unlockControls,
                     modifier = Modifier.align(Alignment.CenterEnd).padding(end = 16.dp),
@@ -2399,7 +2362,6 @@ fun PlayerRoute(
                     )
                 }
             }
-            val topInsets = if (fullscreen) Modifier.displayCutoutPadding().navigationBarsPadding().statusBarsPadding() else Modifier
             PlayerTopEdge(
                 visible = showCorners,
                 mouse = mouse.takeIf { desktop },
@@ -2414,8 +2376,7 @@ fun PlayerRoute(
                         else -> leavePlayer()
                     }
                 },
-                feathered = landscape,
-                shadeHeight = if (landscape) minOf(88.dp, stageHeight * .42f) else 0.dp,
+                shadeHeight = if (!desktop || showTitle) minOf(76.dp, stageHeight * .36f) else 0.dp,
                 hideImmediately = controlsLocked || inPip,
                 modifier = Modifier.align(Alignment.TopStart)
                     .onFocusChanged { topControlFocused = it.hasFocus }.focusGroup(),
@@ -2423,27 +2384,40 @@ fun PlayerRoute(
                 PlayerTopControls(
                     onBack = inlineBack,
                     modifier = topInsets,
+                    compact = compactChrome,
+                    controlHover = controlHover,
                     playbackHistory = playbackHistory,
-                    landscape = if (!landscape) null else ({
-                        PlayerLandscapeHeader(title, rememberPlayerBattery(), Modifier.weight(1f)) {
+                    heading = if (showTitle) ({
+                        Text(
+                            title, Modifier.weight(1f).padding(horizontal = 8.dp),
+                            color = AliColors.StageInk, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            style = MaterialTheme.typography.titleMedium.copy(shadow = playerTextShadow),
+                        )
+                    }) else if (landscape) ({
+                        PlayerLandscapeHeader(title, battery, Modifier.weight(1f)) { showCounts ->
                             val video = detail
                             if (video != null && liveRoom == null && local == null) {
                                 fun count(value: Long) = value.takeIf { it > 0 || it == 0L && video.hasFullStats }
-                                PlayerCountAction(Icons.Rounded.ThumbUp,
-                                    if (liked) "取消点赞" else "点赞", count(video.likeCount), liked, !supportBusy, ::toggleLike)
-                                PlayerCountAction(Icons.Rounded.ChatBubble, if (fullscreen) "全屏评论" else "评论",
-                                    count(remainingCommentTotal), (if (expandedStage) stagePanel else panel) == "comments",
-                                    onClick = ::openComments)
-                                PlayerCountAction(Icons.Rounded.Star,
-                                    if (favored) "管理收藏" else "收藏", count(video.favoriteCount), favored, !favBusy && !supportBusy, ::openFavorite)
-                                PlayerCountAction(Icons.Rounded.Share, "转发", count(video.shareCount), onClick = showShare)
+                                PlayerCountAction(
+                                    "thumbs-up", if (liked) "取消点赞" else "点赞", count(video.likeCount), showCounts,
+                                    active = liked, enabled = !supportBusy, onClick = ::toggleLike,
+                                )
+                                PlayerCountAction(
+                                    "message-circle", if (fullscreen) "全屏评论" else "评论", count(remainingCommentTotal), showCounts,
+                                    active = (if (expandedStage) stagePanel else panel) == "comments", onClick = ::openComments,
+                                )
+                                PlayerCountAction(
+                                    "star", if (favored) "管理收藏" else "收藏", count(video.favoriteCount), showCounts,
+                                    active = favored, enabled = !favBusy && !supportBusy, onClick = ::openFavorite,
+                                )
+                                PlayerCountAction("forward", "转发", count(video.shareCount), showCounts, onClick = showShare)
                             }
                         }
-                    }),
+                    }) else null,
                     trailing = {
                         if (desktop && !fullscreen && !listening) {
                             PlayerShortcutButton(
-                                Icons.Filled.PictureInPictureAlt,
+                                stageIcon("picture-in-picture-2"),
                                 "置顶小窗播放", DesktopShortcut.MiniPlayer,
                                 onClick = ::toggleMiniPlayer,
                                 topControl = true,
@@ -2451,11 +2425,10 @@ fun PlayerRoute(
                             )
                         }
                         if (!landscape && expandedStage && detail != null && liveRoom == null && local == null) {
-                            val commentIcon = Icons.AutoMirrored.Filled.Comment
                             AliStageIconButton(
-                                commentIcon,
+                                stageIcon("message-circle"),
                                 if (fullscreen) "全屏评论" else "影院评论",
-                                modifier = Modifier.playerTopContrast(commentIcon),
+                                iconShadow = true,
                                 onClick = ::openComments,
                                 selected = stagePanel == "comments",
                                 overVideo = true,
@@ -2469,7 +2442,6 @@ fun PlayerRoute(
                 top = false,
                 onHidden = { seekReturn = null },
                 shadeHeight = bottomShade,
-                feathered = !desktop,
                 hideImmediately = controlsLocked || inPip,
                 modifier = Modifier.align(Alignment.BottomCenter)
                     .onFocusChanged { bottomControlFocused = it.hasFocus }.focusGroup(),
@@ -2560,7 +2532,7 @@ fun PlayerRoute(
                         }
                         if (bar.danmaku) {
                             if (clearScreen) {
-                                PlayerShortcutButton(Icons.Filled.CenterFocusStrong, "退出清屏", DesktopShortcut.ClearScreen,
+                                PlayerShortcutButton(stageIcon("focus"), "退出清屏", DesktopShortcut.ClearScreen,
                                     ::toggleDanmaku, selected = true)
                             } else DanmakuButton(
                                 settings.danmakuEnabled,
@@ -2573,7 +2545,7 @@ fun PlayerRoute(
                                 hint = sendHint, draft = !dmBarOpen && dmDraft.isNotEmpty())
                         } else if (bar.send) {
                             PlayerControlHint(sendHint) {
-                                AliStageIconButton(Icons.Filled.Edit, sendHint, ::toggleComposer,
+                                AliStageIconButton(stageIcon("square-pen"), sendHint, ::toggleComposer,
                                     selected = dmBarOpen || dmDraft.isNotEmpty(), overVideo = true)
                             }
                         }
@@ -2697,7 +2669,7 @@ fun PlayerRoute(
                             val label = if (bar.selectionCount && index >= 0) "$selectionLabel ${index + 1}/$count" else selectionLabel
                             PlayerControlLabel(label, ::toggleSelection, active = selected, minWidth = if (bar.selectionCount) 112.dp else 50.dp)
                             if (bar.advance) {
-                                AliStageIconButton(Icons.Filled.SkipNext, if (hasParts) "下一分集" else "合集下一集", {
+                                AliStageIconButton(stageIcon("skip-forward"), if (hasParts) "下一分集" else "合集下一集", {
                                     if (hasParts) openPart(parts[index + 1])
                                     else detail?.episodes?.getOrNull(index + 1)?.let(::openEpisode)
                                 }, overVideo = true)
@@ -2709,7 +2681,7 @@ fun PlayerRoute(
                         }
                         Box {
                             PlayerControlHint("更多播放选项") {
-                                AliStageIconButton(Icons.Filled.MoreHoriz, "更多播放选项",
+                                AliStageIconButton(stageIcon("ellipsis"), "更多播放选项",
                                     onClick = { playbackOptionsOpen = true }, selected = playbackOptionsOpen,
                                     overVideo = true, iconSize = 24.dp)
                             }
@@ -2728,8 +2700,8 @@ fun PlayerRoute(
                                         if (local == null && momentBvid != null && startedCid == playingCid() &&
                                             detail?.bvid == momentBvid && engine.mediaTag == startedTag
                                         ) {
-                                            PlayerTool(Icons.Filled.BookmarkAdd, "记下此刻") { choose { markMoment() } }
-                                            PlayerTool(Icons.Filled.Link, "复制时间链接") {
+                                            PlayerTool(stageIcon("bookmark-plus"), "记下此刻") { choose { markMoment() } }
+                                            PlayerTool(stageIcon("link"), "复制时间链接") {
                                                 choose {
                                                     val position = engine.currentPosition.coerceAtLeast(0L)
                                                     clipboard.setText(AnnotatedString(videoMomentUrl(momentBvid, page?.page ?: 1, position)))
@@ -2737,7 +2709,7 @@ fun PlayerRoute(
                                                 }
                                             }
                                         }
-                                        PlayerTool(Icons.Rounded.CameraAlt, "截图") {
+                                        PlayerTool(stageIcon("camera"), "截图") {
                                             choose {
                                                 scope.launch {
                                                     val name = (detail?.title ?: seed.title).take(40)
@@ -2750,53 +2722,53 @@ fun PlayerRoute(
                                 }
                                 PlayerOptionsGrid {
                                     if (!bar.danmaku && !clearScreen) {
-                                        PlayerOption(Icons.AutoMirrored.Filled.Comment, if (settings.danmakuEnabled) "关闭弹幕" else "打开弹幕") {
+                                        PlayerOption(stageIcon(if (settings.danmakuEnabled) "message-square-text" else "message-square-off"), if (settings.danmakuEnabled) "关闭弹幕" else "打开弹幕") {
                                             choose(::toggleDanmaku)
                                         }
                                     }
-                                    if (canSend && !bar.send) PlayerOption(Icons.Filled.Edit, sendHint) { choose(::toggleComposer) }
-                                    if (canChooseQuality && !bar.quality) PlayerOption(Icons.Rounded.HighQuality, "画质", qualityLabel) {
+                                    if (canSend && !bar.send) PlayerOption(stageIcon("square-pen"), sendHint) { choose(::toggleComposer) }
+                                    if (canChooseQuality && !bar.quality) PlayerOption(stageIcon("monitor-play"), "画质", qualityLabel) {
                                         choose { qualityOpen = true }
                                     }
-                                    if (liveRoom == null && !bar.speed) PlayerOption(Icons.Rounded.Speed, "播放速度", speedLabel(speed)) {
+                                    if (liveRoom == null && !bar.speed) PlayerOption(stageIcon("gauge"), "播放速度", speedLabel(speed)) {
                                         choose(::showSpeed)
                                     }
-                                    if (hasSubtitles && !bar.subtitles) PlayerOption(Icons.Rounded.Subtitles, "字幕") {
+                                    if (hasSubtitles && !bar.subtitles) PlayerOption(stageIcon("captions"), "字幕") {
                                         choose { subtitleOpen = true }
                                     }
-                                    if (canSelect && !bar.selection) PlayerOption(Icons.AutoMirrored.Rounded.PlaylistPlay, selectionLabel) {
+                                    if (canSelect && !bar.selection) PlayerOption(stageIcon("list-video"), selectionLabel) {
                                         choose(::toggleSelection)
                                     }
-                                    if (playQueue.size > 1 && !bar.queue) PlayerOption(Icons.AutoMirrored.Rounded.PlaylistPlay, queueLabel) {
+                                    if (playQueue.size > 1 && !bar.queue) PlayerOption(stageIcon("list-video"), queueLabel) {
                                         choose(::toggleQueue)
                                     }
-                                    if (canSetDanmaku) PlayerOption(Icons.Rounded.Tune, "弹幕设置") {
+                                    if (canSetDanmaku) PlayerOption(stageIcon("sliders-horizontal"), "弹幕设置") {
                                         choose { danmakuSettingsOpen = true }
                                     }
-                                    PlayerOption(Icons.Filled.CenterFocusStrong, if (clearScreen) "退出清屏" else "清屏模式",
+                                    PlayerOption(stageIcon("focus"), if (clearScreen) "退出清屏" else "清屏模式",
                                         shortcut = keyHint(DesktopShortcut.ClearScreen)) { choose(::toggleClearScreen) }
-                                    PlayerOption(Icons.Rounded.AspectRatio, "画面比例", settings.playerScale.label) {
+                                    PlayerOption(stageIcon("proportions"), "画面比例", settings.playerScale.label) {
                                         choose { scaleOpen = true }
                                     }
-                                    if (fullscreen) PlayerOption(Icons.Filled.Lock, "锁定播放控件") {
+                                    if (fullscreen) PlayerOption(stageIcon("lock"), "锁定播放控件") {
                                         choose {
                                             cancelSeekHold()
                                             controlsLocked = true
                                         }
                                     }
                                     if (liveRoom == null && local == null && inf != null) {
-                                        PlayerOption(if (listening) Icons.Rounded.Videocam else Icons.Rounded.Headphones,
+                                        PlayerOption(stageIcon(if (listening) "video" else "headphones"),
                                             if (listening) "返回视频画面" else "听视频", enabled = canSwitchListening) {
                                             choose(::toggleListening)
                                         }
                                     }
                                     if (inf != null && inf.audioQualities.size > 1) {
-                                        PlayerOption(Icons.Rounded.GraphicEq, "音质", inf.audioQualities.firstOrNull { it.id == inf.audioQn }?.label) {
+                                        PlayerOption(stageIcon("audio-lines"), "音质", inf.audioQualities.firstOrNull { it.id == inf.audioQn }?.label) {
                                             choose { audioOpen = true }
                                         }
                                     }
                                     if (liveRoom == null) {
-                                        PlayerOption(Icons.Filled.Schedule, "跳转到时间", shortcut = keyHint(DesktopShortcut.JumpToTime)) {
+                                        PlayerOption(stageIcon("clock"), "跳转到时间", shortcut = keyHint(DesktopShortcut.JumpToTime)) {
                                             choose(::openJump)
                                         }
                                         val loop = when {
@@ -2804,11 +2776,11 @@ fun PlayerRoute(
                                             abA >= 0 -> "已设 A 点"
                                             else -> null
                                         }
-                                        PlayerOption(Icons.Rounded.Repeat, "A–B 循环", loop) { choose { abOpen = true } }
+                                        PlayerOption(stageIcon("repeat"), "A–B 循环", loop) { choose { abOpen = true } }
                                     }
                                     val timer = if (sleepMinutes < 0) null else sleepRemainText.ifBlank { "已开启" }
-                                    PlayerOption(Icons.Rounded.Timer, "睡眠定时", timer) { choose { sleepOpen = true } }
-                                    PlayerOption(Icons.Rounded.Info, "播放信息") { choose { playbackInfoOpen = true } }
+                                    PlayerOption(stageIcon("timer"), "睡眠定时", timer) { choose { sleepOpen = true } }
+                                    PlayerOption(stageIcon("info"), "播放信息") { choose { playbackInfoOpen = true } }
                                 }
                             }
                             if (inf != null && inf.audioQualities.size > 1) {
@@ -2907,6 +2879,7 @@ fun PlayerRoute(
                         haptic.performHapticFeedback(HapticFeedbackType.Confirm)
                     },
                     modifier = transportInsets,
+                    controlHover = controlHover,
                 )
             }
             if (desktop) StageReveal(
@@ -2977,17 +2950,17 @@ fun PlayerRoute(
                             }
                             MetaRow(
                                 items = buildList {
-                                    add(MetaSpec(Icons.Filled.Visibility, "${formatCount(liveRoomNow.online)} 人在看", MetricTone.Online))
+                                    add(MetaSpec(stageIcon("eye"), "${formatCount(liveRoomNow.online)} 人在看", MetricTone.Online))
                                     if (liveRoomNow.fans > 0) {
-                                        add(MetaSpec(Icons.Filled.Person, "${formatCount(liveRoomNow.fans)} 粉丝", MetricTone.Favorite))
+                                        add(MetaSpec(stageIcon("user-round"), "${formatCount(liveRoomNow.fans)} 粉丝", MetricTone.Favorite))
                                     } else {
-                                        add(MetaSpec(Icons.Filled.Favorite, "${formatCount(liveRoomNow.attention)} 关注", MetricTone.Favorite))
+                                        add(MetaSpec(stageIcon("heart"), "${formatCount(liveRoomNow.attention)} 关注", MetricTone.Favorite))
                                     }
                                     val start = livePlayInfo?.liveStartSec ?: 0
                                     if (start > 0) {
                                         val minutes = ((epochMs() / 1000 - start) / 60).coerceAtLeast(0)
                                         val text = if (minutes >= 60) "已开播 ${minutes / 60} 小时 ${minutes % 60} 分" else "已开播 $minutes 分钟"
-                                        add(MetaSpec(Icons.Filled.Schedule, text, MetricTone.Neutral))
+                                        add(MetaSpec(stageIcon("clock"), text, MetricTone.Neutral))
                                     }
                                 },
                                 maxItems = 3,
@@ -3039,16 +3012,16 @@ fun PlayerRoute(
                     }
                 },
                 reactions = {
-                    VideoReaction(Icons.Filled.ThumbUp, "点赞", detail?.likeCount ?: seed.likeCount, liked,
+                    VideoReaction(stageIcon("thumbs-up", filled = liked), "点赞", detail?.likeCount ?: seed.likeCount, liked,
                         supportBusy, { openSupport(SupportMode.Combo) }, ::toggleLike)
-                    VideoReaction(Icons.Filled.MonetizationOn, "投币", detail?.coinCount ?: seed.coinCount, coined,
+                    VideoReaction(stageIcon("coins", filled = coined), "投币", detail?.coinCount ?: seed.coinCount, coined,
                         supportBusy) { openSupport(SupportMode.Coin) }
-                    VideoReaction(Icons.Filled.Star, "收藏", detail?.favoriteCount ?: seed.favoriteCount, favored, favBusy || supportBusy) {
+                    VideoReaction(stageIcon("star", filled = favored), "收藏", detail?.favoriteCount ?: seed.favoriteCount, favored, favBusy || supportBusy) {
                         openFavorite()
                     }
                 },
                 tools = { labeled ->
-                    VideoTool(if (inLater) Icons.Filled.CheckCircle else Icons.Filled.Schedule,
+                    VideoTool(stageIcon(if (inLater) "circle-check" else "clock"),
                         if (inLater) "已加入" else "稍后", if (inLater) "移出稍后再看" else "加入稍后再看",
                         labeled, inLater, changingLater) {
                         val aid = detail?.aid ?: 0L

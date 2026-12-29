@@ -6,8 +6,6 @@ import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.width
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.Modifier
 import androidx.compose.runtime.getValue
@@ -29,6 +27,7 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.runComposeUiTest
 import androidx.compose.ui.unit.dp
+import app.ailiaili.core.designsystem.stageIcon
 import app.ailiaili.core.model.Quality
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -42,8 +41,8 @@ class PlayerControlMenusTest {
         for (width in 0..660) {
             val bar = PlayerBarLayout(width.dp, true, true, true, true, true, true, true)
             val used = listOf(
-                bar.danmaku to 44, bar.send to 44, bar.sendText to 22, bar.speed to 66,
-                bar.quality to 88, bar.selection to 50, bar.advance to 44, bar.selectionCount to 62,
+                bar.danmaku to 44, bar.send to 48, bar.sendText to 18, bar.speed to 66,
+                bar.quality to 88, bar.selection to 50, bar.advance to 48, bar.selectionCount to 62,
                 bar.subtitles to 50, bar.queue to 50, bar.queueCount to 62,
             ).sumOf { if (it.first) it.second else 0 }
             assertTrue(used <= width)
@@ -136,8 +135,8 @@ class PlayerControlMenusTest {
             MaterialTheme {
                 Box(Modifier.width(321.dp)) {
                     PlayerOptionsGrid {
-                        repeat(3) { PlayerOption(Icons.Rounded.Info, "操作$it") {} }
-                        PlayerOption(Icons.Rounded.Info, "继续编辑弹幕草稿") {}
+                        repeat(3) { PlayerOption(stageIcon("info"), "操作$it") {} }
+                        PlayerOption(stageIcon("info"), "继续编辑弹幕草稿") {}
                     }
                 }
             }

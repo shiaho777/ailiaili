@@ -2,8 +2,6 @@ package app.ailiaili.feature.player
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -86,7 +84,7 @@ internal fun VideoDescription(
                 }
                 if (canExpand) BiliTextButton(onClick = { onExpand(!expanded) }) { Text(if (expanded) "收起" else "展开") }
                 if (raw.isNotBlank()) PlayerControlHint("复制完整简介") {
-                    AliStageIconButton(Icons.Filled.ContentCopy, "复制完整简介", { onCopy(raw, "简介") }, iconSize = 17.dp)
+                    AliStageIconButton(stageIcon("copy"), "复制完整简介", { onCopy(raw, "简介") }, iconSize = 17.dp)
                 }
             }
             if (failed) BiliTextButton(onRetry) { Text("简介加载失败，点击重试") }
@@ -117,7 +115,7 @@ internal fun VideoDescription(
                     verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     (if (expanded) moments else moments.take(4)).forEach { (time, label) ->
                         BiliAssistChip((formatClock(time) + "  " + label).trimEnd(), { onSeek(time) },
-                            leadingIcon = { Icon(Icons.Filled.PlayArrow, null, Modifier.size(16.dp)) })
+                            leadingIcon = { Icon(stageIcon("play", filled = true), null, Modifier.size(16.dp)) })
                     }
                 }
             }
@@ -141,10 +139,10 @@ private fun ResourceRow(link: VideoResource, open: () -> Unit, copy: () -> Unit,
         detail = link.host,
         modifier = modifier,
         onClick = open,
-        leading = { StageGlyph(if (video) Icons.Filled.PlayCircle else Icons.Filled.OpenInNew, 18.dp, MaterialTheme.colorScheme.primary) },
+        leading = { StageGlyph(stageIcon(if (video) "circle-play" else "external-link"), 18.dp, MaterialTheme.colorScheme.primary) },
         trailing = {
             PlayerControlHint("复制链接") {
-                AliStageIconButton(Icons.Filled.ContentCopy, "复制链接 · ${link.label}", copy, iconSize = 16.dp)
+                AliStageIconButton(stageIcon("copy"), "复制链接 · ${link.label}", copy, iconSize = 16.dp)
             }
         },
     )

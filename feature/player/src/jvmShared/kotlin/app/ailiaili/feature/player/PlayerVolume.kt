@@ -10,10 +10,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.VolumeDown
-import androidx.compose.material.icons.automirrored.filled.VolumeOff
-import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -32,6 +28,7 @@ import app.ailiaili.core.designsystem.AliVideoText
 import app.ailiaili.core.designsystem.BiliMeter
 import app.ailiaili.core.designsystem.BiliSlider
 import app.ailiaili.core.designsystem.aliPlaybackAccent
+import app.ailiaili.core.designsystem.stageIcon
 import app.ailiaili.core.model.DesktopShortcut
 import kotlin.math.roundToInt
 
@@ -71,10 +68,11 @@ internal class PlayerVolumeWheel {
     }
 }
 
+@Composable
 private fun volumeIcon(percent: Int) = when {
-    percent == 0 -> Icons.AutoMirrored.Filled.VolumeOff
-    percent < 50 -> Icons.AutoMirrored.Filled.VolumeDown
-    else -> Icons.AutoMirrored.Filled.VolumeUp
+    percent == 0 -> stageIcon("volume-x")
+    percent < 50 -> stageIcon("volume-1")
+    else -> stageIcon("volume-2")
 }
 
 @Composable
@@ -151,7 +149,9 @@ private fun VolumePercent(percent: Int, overVideo: Boolean = true) {
         modifier = Modifier.padding(start = 4.dp).widthIn(min = 36.dp),
         maxLines = 1,
         color = if (overVideo) AliColors.StageInk else MaterialTheme.colorScheme.onSurface,
-        style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+        style = MaterialTheme.typography.labelMedium.copy(
+            fontFeatureSettings = "tnum", shadow = if (overVideo) playerTextShadow else null,
+        ),
     )
 }
 

@@ -1,8 +1,6 @@
 package app.ailiaili.feature.player
 
 import androidx.compose.foundation.layout.*
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -11,6 +9,7 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.unit.dp
+import app.ailiaili.core.designsystem.stageIcon
 import app.ailiaili.core.model.FavFolder
 import app.ailiaili.core.model.ViewChapter
 import kotlin.test.*
@@ -116,11 +115,11 @@ class VideoOverviewTest {
                 Box(Modifier.width(width)) {
                     OverviewBar(creator = { Text("作者") }, reactions = {
                         listOf("点赞", "投币", "收藏").forEach { name ->
-                            VideoReaction(Icons.Filled.Star, name, 27888, false, false) { clicks += name }
+                            VideoReaction(stageIcon("star"), name, 27888, false, false) { clicks += name }
                         }
                     }, tools = { labeled ->
                         listOf("稍后", "分享", "缓存").forEach { name ->
-                            VideoTool(Icons.Filled.Share, name, name, labeled) { clicks += name }
+                            VideoTool(stageIcon("forward"), name, name, labeled) { clicks += name }
                         }
                     })
                 }

@@ -4,8 +4,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.BookmarkAdd
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -99,7 +97,7 @@ internal fun Transcript(
                                     }
                                     Text(sentence, Modifier.weight(1f).padding(vertical = 8.dp), style = MaterialTheme.typography.bodyMedium,
                                         color = if (active) colors.onPrimaryContainer else colors.onSurface)
-                                    if (mark != null) AliStageIconButton(Icons.Filled.BookmarkAdd, "保存 $clock 的台词", { mark(ms, cue.text) })
+                                    if (mark != null) AliStageIconButton(stageIcon("bookmark-plus"), "保存 $clock 的台词", { mark(ms, cue.text) })
                                 }
                             }
                         }

@@ -34,10 +34,6 @@ import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -415,7 +411,7 @@ fun VideoCard(
                         M3Checkbox(checked, null, Modifier.size(if (wide) 28.dp else 24.dp))
                     } else Box {
                         AliStageIconButton(
-                            Icons.Filled.MoreVert, "更多视频操作", { menuOpen = true },
+                            stageIcon("ellipsis-vertical"), "更多视频操作", { menuOpen = true },
                             modifier = Modifier.size(if (wide) 40.dp else 34.dp), iconSize = 20.dp,
                         )
                         VideoCardMenu(item, menuOpen, { menuOpen = false }, { previewCover = true }, onDislike, extraMenuItems)
@@ -584,7 +580,7 @@ private fun VideoCover(item: VideoItem, cellWidthPx: Int?, grid: LazyGridState?,
                     padding = PaddingValues(0.dp),
                     minHeight = 38.dp,
                 ) {
-                    StageGlyph(if (later) Icons.Filled.Check else Icons.Filled.Schedule, 19.dp)
+                    StageGlyph(stageIcon(if (later) "check" else "clock"), 19.dp)
                 }
             }
         }

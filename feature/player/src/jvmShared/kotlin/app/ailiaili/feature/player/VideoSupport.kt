@@ -5,8 +5,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -74,7 +72,7 @@ internal fun VideoSupportDialog(
     val data = status
     val plan = data?.plan(count, combo)?.copy(like = like && data.liked == false, folder = if (combo && !data.saved) target else null)
     val colors = MaterialTheme.colorScheme
-    VideoActionDialog(Icons.Filled.MonetizationOn, if (combo) "一键三连" else "投币支持", title,
+    VideoActionDialog(stageIcon("coins"), if (combo) "一键三连" else "投币支持", title,
         onDismiss, busy, submitError ?: failure, footer = {
             if (submitError != null || failure != null) {
                 BiliTextButton(onDismiss) { Text("取消") }
@@ -111,7 +109,7 @@ internal fun VideoSupportDialog(
                     }
                     if (data.limit == 0) Text(if (data.given >= 2) "已投满 2 枚" else "余额不足，暂时无法投币")
                     if (data.liked == false && (combo || data.limit > 0)) {
-                        BiliSwitchRow("同时点赞", like, { like = it }, icon = Icons.Filled.ThumbUp, enabled = !busy)
+                        BiliSwitchRow("同时点赞", like, { like = it }, icon = stageIcon("thumbs-up"), enabled = !busy)
                     } else if (data.liked == true) Text("已点赞", style = MaterialTheme.typography.labelMedium)
                     else if (data.liked == null) Text("暂时无法核对点赞状态，本次仅投币。", style = MaterialTheme.typography.bodySmall)
                     if (combo) {
@@ -119,7 +117,7 @@ internal fun VideoSupportDialog(
                         val folder = target
                         if (folder != null) Box {
                             BiliSettingsRow(folder.title, supporting = if (folder.privateFolder) "收藏到私密收藏夹" else "收藏到公开收藏夹",
-                                icon = if (folder.privateFolder) Icons.Filled.Lock else Icons.Filled.Folder,
+                                icon = stageIcon(if (folder.privateFolder) "lock" else "folder"),
                                 onClick = { if (!busy) picking = true })
                             AliStageMenu(picking, { picking = false }) {
                                 data.folders.forEach { option ->
@@ -152,7 +150,7 @@ private fun CoinOption(n: Int, reason: String, selected: Boolean, enabled: Boole
         .padding(vertical = 14.dp), horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(5.dp)) {
         Row(horizontalArrangement = Arrangement.spacedBy((-6).dp)) {
-            repeat(n) { Icon(Icons.Filled.MonetizationOn, null, Modifier.size(32.dp), tint = ink) }
+            repeat(n) { Icon(stageIcon("coins"), null, Modifier.size(32.dp), tint = ink) }
         }
         Text("$n 枚", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = ink)
         Text(reason, style = MaterialTheme.typography.labelMedium, color = ink, maxLines = 1, overflow = TextOverflow.Ellipsis)

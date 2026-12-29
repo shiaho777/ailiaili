@@ -26,12 +26,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Send
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.KeyboardArrowUp
-import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -77,6 +71,7 @@ import app.ailiaili.core.designsystem.StageGlyph
 import app.ailiaili.core.designsystem.StageReveal
 import app.ailiaili.core.designsystem.StageSegments
 import app.ailiaili.core.designsystem.aliMaterial
+import app.ailiaili.core.designsystem.stageIcon
 
 private val modes = listOf(1 to "滚动", 5 to "顶部", 4 to "底部")
 private val palette = listOf(
@@ -160,7 +155,7 @@ internal fun PlayerDanmakuComposer(
                         ColorDot(color, false)
                         if (!compact) Text(modes.first { it.first == mode }.second,
                             style = MaterialTheme.typography.labelLarge, color = colors.onSurface)
-                        StageGlyph(if (styling) Icons.Filled.KeyboardArrowDown else Icons.Filled.KeyboardArrowUp, 16.dp, colors.onSurfaceVariant)
+                        StageGlyph(stageIcon(if (styling) "chevron-down" else "chevron-up"), 16.dp, colors.onSurfaceVariant)
                     }
                 } else if (short) StyleSelector(mode, selectMode, color, selectColor, includeMode = true)
                 BiliInput(
@@ -186,7 +181,7 @@ internal fun PlayerDanmakuComposer(
                     style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
                 )
                 if (short) SendAction(sending, canSend, true, onSubmit)
-                AliStageIconButton(Icons.Filled.Close, "收起弹幕输入", onDismiss, Modifier.size(48.dp))
+                AliStageIconButton(stageIcon("x"), "收起弹幕输入", onDismiss, Modifier.size(48.dp))
             }
             if (!short) {
                 BiliHorizontalDivider(Modifier.padding(horizontal = 8.dp), color = colors.outlineVariant)
@@ -210,7 +205,7 @@ internal fun PlayerDanmakuComposer(
                 .pointerInput(Unit) { detectTapGestures { } }.padding(horizontal = 6.dp),
                 verticalAlignment = Alignment.CenterVertically) {
                 DockedStyles(mode, selectMode, color, selectColor, Modifier.weight(1f))
-                AliStageIconButton(Icons.Rounded.Check, "完成弹幕样式", { styling = false; focus.requestFocus() },
+                AliStageIconButton(stageIcon("check"), "完成弹幕样式", { styling = false; focus.requestFocus() },
                     Modifier.size(48.dp), emphasized = true)
             }
         }
@@ -236,7 +231,7 @@ private fun SendAction(sending: Boolean, canSend: Boolean, compact: Boolean, onS
         }
     } else {
         BiliPrimaryButton(onSubmit, Modifier.semantics { contentDescription = "发送弹幕" }, enabled = canSend) {
-            Icon(Icons.AutoMirrored.Filled.Send, null, Modifier.size(18.dp))
+            Icon(stageIcon("send-horizontal"), null, Modifier.size(18.dp))
             Spacer(Modifier.width(6.dp))
             Text("发送", maxLines = 1)
         }
@@ -314,7 +309,7 @@ private fun ColorDot(rgb: Int, active: Boolean) {
         contentAlignment = Alignment.Center,
     ) {
         StageReveal(active) {
-            Icon(Icons.Rounded.Check, null, Modifier.size(15.dp),
+            Icon(stageIcon("check"), null, Modifier.size(15.dp),
                 tint = if (fill.luminance() > .18f) Color.Black else Color.White)
         }
     }

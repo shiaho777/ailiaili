@@ -4,8 +4,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -99,7 +97,7 @@ internal fun VideoFavoriteDialog(
             busy = false
         }
     }
-    VideoActionDialog(if (creating) Icons.Filled.CreateNewFolder else Icons.Filled.Star,
+    VideoActionDialog(stageIcon(if (creating) "folder-plus" else "star"),
         if (creating) "新建收藏夹" else "收藏到", title, back, busy, error, footer = {
             when {
                 creating -> {
@@ -124,7 +122,7 @@ internal fun VideoFavoriteDialog(
                     label = { Text("收藏夹名称") }, isError = duplicate || folderName.length > 20,
                     supportingText = { Text(if (duplicate) "已有同名收藏夹" else "${folderName.length} / 20") })
                 BiliSwitchRow("私密收藏夹", privateFolder, { privateFolder = it }, enabled = !busy,
-                    supporting = if (privateFolder) "仅自己可见" else "其他人可以查看", icon = if (privateFolder) Icons.Filled.Lock else Icons.Filled.Public)
+                    supporting = if (privateFolder) "仅自己可见" else "其他人可以查看", icon = stageIcon(if (privateFolder) "lock" else "globe"))
                 Text("创建后会自动选中，保存后才会收藏视频。", style = MaterialTheme.typography.bodySmall)
             }
             draft == null || refreshNeeded -> if (error == null) BiliLoadingState(Modifier.fillMaxWidth(), "读取收藏夹…")
@@ -154,10 +152,10 @@ internal fun FavoritePicker(
         item {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 BiliFilterChip(selectedOnly, { selectedOnly = !selectedOnly }, "已选 ${folders.count { it.favored }} 个",
-                    leadingIcon = { Icon(Icons.Filled.Checklist, null, Modifier.size(16.dp)) })
+                    leadingIcon = { Icon(stageIcon("list-checks"), null, Modifier.size(16.dp)) })
                 Spacer(Modifier.weight(1f))
                 BiliTextButton(onCreate, enabled = enabled) {
-                    Icon(Icons.Filled.CreateNewFolder, null, Modifier.size(18.dp))
+                    Icon(stageIcon("folder-plus"), null, Modifier.size(18.dp))
                     Spacer(Modifier.width(6.dp))
                     Text("新建收藏夹")
                 }
@@ -184,11 +182,11 @@ internal fun FavoritePicker(
                 enabled = enabled,
                 onClick = { onToggle(folder.id) },
                 leading = {
-                    StageGlyph(if (folder.privateFolder) Icons.Filled.FolderSpecial else Icons.Filled.Folder, 20.dp, colors.primary)
+                    StageGlyph(stageIcon(if (folder.privateFolder) "folder-lock" else "folder"), 20.dp, colors.primary)
                 },
                 trailing = {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        if (folder.id in pins) Icon(Icons.Filled.PushPin, "已置顶", Modifier.size(16.dp), tint = colors.primary)
+                        if (folder.id in pins) Icon(stageIcon("pin"), "已置顶", Modifier.size(16.dp), tint = colors.primary)
                         M3Checkbox(folder.favored, null, enabled = enabled)
                     }
                 },

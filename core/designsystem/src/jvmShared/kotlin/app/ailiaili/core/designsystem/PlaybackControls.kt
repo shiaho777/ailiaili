@@ -39,6 +39,8 @@ import ui.feice.mochi.effect.content.MochiBlurText
 import ui.feice.mochi.effect.content.MochiBlurTransitions
 import ui.feice.mochi.effect.content.MochiMorphIcon
 import ui.feice.mochi.effect.glow.mochiPressIndication
+import ui.feice.mochi.icons.MochiIconStyle
+import ui.feice.mochi.icons.rememberMochiLucideIcon
 import ui.feice.mochi.list.MochiListRow
 import ui.feice.mochi.shape.mochiFocusRing
 import ui.feice.mochi.theme.LocalContentColor as MochiContentColor
@@ -121,6 +123,12 @@ fun StageOptionRow(
         trailing = trailing,
         onClick = onClick,
     )
+}
+
+@Composable
+fun stageIcon(name: String, filled: Boolean = false): ImageVector {
+    val style = if (filled) MochiIconStyle.Filled else MochiIconStyle.Outline
+    return checkNotNull(rememberMochiLucideIcon(name, style)) { "未知的 Mochi Lucide 图标 $name" }
 }
 
 @Composable

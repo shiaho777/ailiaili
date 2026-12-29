@@ -3,8 +3,6 @@ package app.ailiaili.feature.home
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -64,8 +62,8 @@ internal fun FeedDirectory(
             Text(if (state.filtered) "匹配 ${shown.size} 条" else "${page + 1} / ${items.size}",
                 Modifier.weight(1f).padding(start = 9.dp), maxLines = 1,
                 color = colors.onSurfaceVariant, style = MaterialTheme.typography.labelMedium)
-            AliStageIconButton(Icons.Filled.MyLocation, "定位当前视频", { locate() })
-            if (sheet) AliStageIconButton(Icons.Filled.Close, "关闭目录", onClose)
+            AliStageIconButton(stageIcon("locate-fixed"), "定位当前视频", { locate() })
+            if (sheet) AliStageIconButton(stageIcon("x"), "关闭目录", onClose)
         }
         Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -76,7 +74,7 @@ internal fun FeedDirectory(
                 Modifier.weight(1f).onFocusChanged { state.typing = it.isFocused }, accessibilityLabel = "查找片流目录")
             if (!live) StageDropdown(
                 "按时长筛选目录", VideoLength.entries.map { it.label }, state.duration.ordinal,
-                Icons.Filled.FilterList, active = state.duration != VideoLength.Any,
+                stageIcon("list-filter"), active = state.duration != VideoLength.Any,
             ) { index ->
                 state.duration = VideoLength.entries[index]
                 state.scroll.requestScrollToItem(0)
@@ -106,7 +104,7 @@ internal fun FeedDirectory(
                 }, directory = true) {
                     if (!video.isLive) {
                         val chosen = video.bvid in selected
-                        AliStageIconButton(if (chosen) Icons.Filled.CheckCircle else Icons.Filled.AddCircleOutline,
+                        AliStageIconButton(stageIcon(if (chosen) "circle-check" else "circle-plus"),
                             if (chosen) "移出队列：${video.title}" else "加入队列：${video.title}",
                             { queue.toggle(video) }, Modifier.size(38.dp), selected = chosen)
                     }

@@ -88,6 +88,7 @@ kotlin {
                 implementation(libs.compose.foundation)
                 implementation(libs.material3)
                 implementation(libs.mochi.material3)
+                implementation(libs.mochi.icons)
                 implementation(libs.mochi.nothing)
                 implementation(libs.compose.ui)
                 implementation(libs.compose.material.icons.extended)

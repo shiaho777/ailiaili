@@ -1,14 +1,11 @@
 package app.ailiaili.feature.player
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.EnterExitState
-import androidx.compose.animation.EnterTransition
-import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.snap
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.hoverable
@@ -28,24 +25,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.ViewList
-import androidx.compose.material.icons.automirrored.filled.ViewSidebar
-import androidx.compose.material.icons.filled.CropLandscape
-import androidx.compose.material.icons.filled.Fullscreen
-import androidx.compose.material.icons.filled.FullscreenExit
-import androidx.compose.material.icons.filled.Headphones
-import androidx.compose.material.icons.filled.HourglassEmpty
-import androidx.compose.material.icons.rounded.Pause
-import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.Replay
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -67,25 +51,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.ui.draw.dropShadow
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.StrokeJoin
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.shadow.Shadow as DropShadow
-import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.graphics.vector.PathParser
-import androidx.compose.ui.graphics.vector.VectorPath
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.PointerType
@@ -103,20 +77,17 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import app.ailiaili.core.data.AppGraph
 import app.ailiaili.core.data.TimeNote
-import app.ailiaili.core.data.isDesktopHost
 import app.ailiaili.core.designsystem.AliColors
 import app.ailiaili.core.designsystem.AliSpring
 import app.ailiaili.core.designsystem.AliStageIconButton
 import app.ailiaili.core.designsystem.AliStageMenu
 import app.ailiaili.core.designsystem.AliStageSeekBar
+import app.ailiaili.core.designsystem.AliVideoEdgeShadow
 import app.ailiaili.core.designsystem.AliVideoText
 import app.ailiaili.core.designsystem.BiliMenuItem
 import app.ailiaili.core.designsystem.StageButton
@@ -128,13 +99,13 @@ import app.ailiaili.core.designsystem.StageValue
 import app.ailiaili.core.designsystem.aliAmbient
 import app.ailiaili.core.designsystem.aliPlaybackAccent
 import app.ailiaili.core.designsystem.aliSpringTo
-import app.ailiaili.core.designsystem.biliControlShape
 import app.ailiaili.core.designsystem.biliPressScale
 import app.ailiaili.core.designsystem.decodeImageBytes
 import app.ailiaili.core.designsystem.secondaryClick
 import app.ailiaili.core.designsystem.stageFadeIn
 import app.ailiaili.core.designsystem.stageFadeOut
 import app.ailiaili.core.designsystem.stagePress
+import app.ailiaili.core.designsystem.stageIcon
 import app.ailiaili.core.model.DesktopShortcut
 import app.ailiaili.core.model.ShotFrame
 import app.ailiaili.core.model.SponsorSegment
@@ -148,6 +119,7 @@ import app.ailiaili.core.player.PlayerEngine
 import coil3.compose.AsyncImage
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import kotlin.time.TimeSource
 import kotlin.math.sin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
@@ -248,11 +220,7 @@ internal fun ListeningIndicator(playing: Boolean, waiting: Boolean, modifier: Mo
         }
     }
     if (waiting || !playing) {
-        val icon = when {
-            waiting -> Icons.Filled.HourglassEmpty
-            playing -> Icons.Filled.Headphones
-            else -> Icons.Rounded.Pause
-        }
+        val icon = if (waiting) stageIcon("hourglass") else stageIcon("pause", filled = true)
         Icon(icon, null, modifier.size(36.dp, 28.dp), tint = tint)
         return
     }
@@ -271,7 +239,6 @@ internal fun PlayerChromeEdge(
     visible: Boolean,
     top: Boolean,
     shadeHeight: Dp = 0.dp,
-    feathered: Boolean = false,
     hideImmediately: Boolean,
     modifier: Modifier = Modifier,
     onHidden: (() -> Unit)? = null,
@@ -280,98 +247,38 @@ internal fun PlayerChromeEdge(
     AnimatedVisibility(
         visible = visible,
         modifier = modifier,
-        enter = EnterTransition.None,
-        exit = ExitTransition.None,
+        enter = fadeIn(stageFadeIn),
+        exit = fadeOut(if (hideImmediately) snap() else stageFadeOut),
     ) {
-        val opacity by transition.animateFloat(
-            transitionSpec = {
-                when {
-                    targetState == EnterExitState.Visible -> stageFadeIn
-                    hideImmediately -> snap()
-                    else -> stageFadeOut
-                }
-            },
-            label = "player-controls",
-        ) { if (it == EnterExitState.Visible) 1f else 0f }
         val hidden by rememberUpdatedState(onHidden)
         DisposableEffect(Unit) { onDispose { hidden?.invoke() } }
         val alignment = if (top) Alignment.TopCenter else Alignment.BottomCenter
         Box(contentAlignment = alignment) {
             if (shadeHeight > 0.dp) {
-                val shade = Modifier.fillMaxWidth().height(shadeHeight)
-                if (feathered) {
-                    PlayerEdgeShadow(top, shade) { opacity }
-                } else {
-                    Spacer(shade.drawWithCache {
-                        onDrawBehind { drawRect(AliColors.StageMedia, alpha = .56f * opacity) }
-                    })
-                }
+                AliVideoEdgeShadow(top, Modifier.fillMaxWidth().height(shadeHeight))
             }
-            Box(
-                Modifier.graphicsLayer {
-                    compositingStrategy = CompositingStrategy.ModulateAlpha
-                    alpha = opacity
-                },
-                contentAlignment = alignment,
-                content = content,
-            )
+            content()
         }
     }
 }
 
-@Composable
-private fun PlayerEdgeShadow(top: Boolean, modifier: Modifier, opacity: () -> Float) {
-    BoxWithConstraints(modifier, contentAlignment = Alignment.Center) {
-        val tile = 64.dp
-        val horizontal = maxWidth / tile
-        val vertical = maxHeight / tile
-        val shadow = DropShadow(
-            radius = 29.dp,
-            spread = 32.dp,
-            offset = DpOffset(0.dp, if (top) (-69).dp else 69.dp),
-            color = AliColors.StageMedia.copy(alpha = if (top) .55f else .65f),
-        )
-        Spacer(
-            Modifier.requiredSize(tile).graphicsLayer {
-                clip = true
-                alpha = opacity()
-                scaleX = horizontal
-                scaleY = vertical
-            }.dropShadow(RectangleShape, shadow)
-        )
-    }
-}
-
-internal fun Modifier.playerTopContrast(icon: ImageVector, iconSize: Dp = 20.dp, enabled: Boolean = true) = drawWithCache {
-    val paths = icon.root.filterIsInstance<VectorPath>().map { PathParser().addPathNodes(it.pathData).toPath() }
-    val side = iconSize.roundToPx().toFloat()
-    val scale = side / icon.viewportWidth
-    val mirror = icon.autoMirror && layoutDirection == LayoutDirection.Rtl
-    val left = (size.width - side) / 2 + if (mirror) side else 0f
-    val top = (size.height - side) / 2
-    val edge = Stroke(1.6.dp.toPx() / scale, join = StrokeJoin.Round)
-    val soft = Stroke(3.6.dp.toPx() / scale, join = StrokeJoin.Round)
-    val opacity = if (enabled) 1f else .5f
-    onDrawBehind {
-        withTransform({
-            translate(left, top)
-            scale(if (mirror) -scale else scale, scale, Offset.Zero)
-        }) {
-            paths.forEach { path ->
-                drawPath(path, Color.Black, alpha = .16f * opacity, style = soft)
-                drawPath(path, Color.Black, alpha = .52f * opacity, style = edge)
-            }
-        }
-    }
-}
+internal val playerTextShadow = Shadow(Color.Black.copy(alpha = .86f), Offset(0f, 1f), 4f)
 
 internal class PlayerMouse {
-    private val back = MutableInteractionSource()
-    val backModifier = Modifier.hoverable(back)
+    private var lastMotion = TimeSource.Monotonic.markNow()
+    fun idleMs() = lastMotion.elapsedNow().inWholeMilliseconds
+
+    fun resetIdle() {
+        lastMotion = TimeSource.Monotonic.markNow()
+    }
+
+    private val controls = MutableInteractionSource()
+    val controlHover = Modifier.hoverable(controls)
+    private var inside by mutableStateOf(false)
     var atTop by mutableStateOf(false)
         private set
-    val holdingBack: Boolean
-        @Composable get() = back.collectIsHoveredAsState().value && atTop
+    val holdingControls: Boolean
+        @Composable get() = controls.collectIsHoveredAsState().value && inside
 
     fun track(onMotion: () -> Unit): Modifier = Modifier.pointerInput(this) {
         var last = Offset.Unspecified
@@ -382,6 +289,7 @@ internal class PlayerMouse {
                     when (event.type) {
                         PointerEventType.Exit -> {
                             last = Offset.Unspecified
+                            inside = false
                             atTop = false
                         }
                         PointerEventType.Enter, PointerEventType.Move, PointerEventType.Press, PointerEventType.Release -> {
@@ -390,21 +298,25 @@ internal class PlayerMouse {
                             } ?: continue
                             if (event.type == PointerEventType.Move && mouse.position == last) continue
                             last = mouse.position
+                            inside = true
                             atTop = last.y <= minOf(80.dp.toPx(), maxOf(60.dp.toPx(), size.height * .35f))
+                            resetIdle()
                             onMotion()
                         }
                     }
                 }
             }
         } finally {
+            inside = false
             atTop = false
         }
     }
 }
 
-private val topHorizontal = 10.dp
-private val topVertical = 6.dp
-private val backSize = 48.dp
+internal val PlayerControlSize = 48.dp
+private val desktopBackInset = 10.dp
+private val barVertical = 6.dp
+private fun barHorizontal(compact: Boolean) = if (compact) 8.dp else 14.dp
 
 @Composable
 internal fun PlayerTopEdge(
@@ -415,12 +327,11 @@ internal fun PlayerTopEdge(
     modifier: Modifier = Modifier,
     allowBack: Boolean = true,
     insets: Modifier = Modifier,
-    feathered: Boolean = false,
     shadeHeight: Dp = 0.dp,
     content: @Composable ((() -> Unit)?) -> Unit,
 ) {
     Box(modifier) {
-        PlayerChromeEdge(visible, top = true, shadeHeight, feathered, hideImmediately) {
+        PlayerChromeEdge(visible, top = true, shadeHeight, hideImmediately) {
             content(if (mouse == null) onBack else null)
         }
         if (mouse != null && !hideImmediately && (visible || allowBack)) {
@@ -431,15 +342,14 @@ internal fun PlayerTopEdge(
 
 @Composable
 private fun DesktopBackButton(mouse: PlayerMouse, visible: Boolean, onBack: () -> Unit, modifier: Modifier) {
-    val back = Icons.AutoMirrored.Filled.ArrowBack
     Box(
-        modifier.padding(start = topHorizontal, top = topVertical)
-            .size(backSize)
+        modifier.padding(start = desktopBackInset, top = barVertical)
+            .size(PlayerControlSize)
             .focusProperties { canFocus = visible }
             .then(if (visible) Modifier else Modifier.clearAndSetSemantics {})
             .graphicsLayer { alpha = if (visible) 1f else 0f },
     ) {
-        AliStageIconButton(back, "返回", onBack, mouse.backModifier.playerTopContrast(back), overVideo = true)
+        AliStageIconButton(stageIcon("arrow-left"), "返回", onBack, mouse.controlHover, overVideo = true, iconShadow = true)
     }
 }
 
@@ -447,23 +357,27 @@ private fun DesktopBackButton(mouse: PlayerMouse, visible: Boolean, onBack: () -
 internal fun PlayerTopControls(
     onBack: (() -> Unit)?,
     modifier: Modifier = Modifier,
+    compact: Boolean = false,
     playbackHistory: PlayerHistoryControls? = null,
-    landscape: (@Composable RowScope.() -> Unit)? = null,
+    controlHover: Modifier = Modifier,
+    heading: (@Composable RowScope.() -> Unit)? = null,
     trailing: @Composable RowScope.() -> Unit,
 ) {
     Row(
-        modifier.fillMaxWidth().padding(horizontal = topHorizontal, vertical = topVertical),
+        modifier.fillMaxWidth().padding(
+            horizontal = if (onBack == null) desktopBackInset else barHorizontal(compact),
+            vertical = barVertical,
+        ),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (onBack == null) Spacer(Modifier.size(backSize)) else {
-            val back = Icons.AutoMirrored.Filled.ArrowBack
-            AliStageIconButton(back, "返回", onBack, Modifier.playerTopContrast(back), overVideo = true)
+        if (onBack == null) Spacer(Modifier.size(PlayerControlSize)) else {
+            AliStageIconButton(stageIcon("arrow-left"), "返回", onBack, overVideo = true, iconShadow = true)
         }
         if (playbackHistory != null && (playbackHistory.canGoBack || playbackHistory.canGoForward)) {
-            PlayerHistoryButtons(playbackHistory, overVideo = true)
+            Row(controlHover) { PlayerHistoryButtons(playbackHistory, overVideo = true) }
         }
-        if (landscape != null) landscape() else Spacer(Modifier.weight(1f))
-        trailing()
+        if (heading != null) heading() else Spacer(Modifier.weight(1f))
+        Row(controlHover, verticalAlignment = Alignment.CenterVertically, content = trailing)
     }
 }
 
@@ -484,14 +398,14 @@ internal class PlayerBarLayout(
         return true
     }
     val danmaku = space >= 0.dp
-    val send = canSend && take(44)
+    val send = canSend && take(48)
     val speed = hasSpeed && take(66)
     val selection = canSelect && take(50)
     val quality = hasQuality && take(88)
     val subtitles = hasSubtitles && take(50)
     val queue = hasQueue && take(50)
-    val sendText = send && take(22)
-    val advance = selection && canAdvance && take(44)
+    val sendText = send && take(18)
+    val advance = selection && canAdvance && take(48)
     val selectionCount = selection && take(62)
     val queueCount = queue && take(62)
 }
@@ -513,17 +427,10 @@ internal fun DanmakuButton(enabled: Boolean, onSettings: (() -> Unit)? = null, o
                 ),
             contentAlignment = Alignment.Center,
         ) {
-            Box(
-                Modifier.size(24.dp, 20.dp).biliPressScale(interaction, .95f)
-                    .border(1.5.dp, ink, biliControlShape(interaction, resting = 5.dp)),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text("弹", Modifier.clearAndSetSemantics {}, color = ink, fontSize = 12.sp,
-                    lineHeight = 15.sp, fontWeight = FontWeight.Bold, maxLines = 1)
-                if (!enabled) Canvas(Modifier.fillMaxSize()) {
-                    drawLine(ink, Offset(0f, size.height), Offset(size.width, 0f), 1.6.dp.toPx(), StrokeCap.Round)
-                }
-            }
+            Icon(
+                stageIcon(if (enabled) "message-square-text" else "message-square-off"),
+                null, Modifier.size(22.dp).biliPressScale(interaction, .95f), tint = ink,
+            )
         }
     }
 }
@@ -555,7 +462,7 @@ internal fun PlayerControlLabel(
                 padding = PaddingValues(horizontal = 4.dp),
             ) {
                 val style = if (compact) MaterialTheme.typography.labelMedium else MaterialTheme.typography.labelLarge
-                StageValue(label, style.copy(fontFeatureSettings = "tnum", fontWeight = FontWeight.SemiBold))
+                StageValue(label, style.copy(fontFeatureSettings = "tnum", fontWeight = FontWeight.SemiBold, shadow = playerTextShadow))
             }
             StageDraftDot(draft, Modifier.align(Alignment.TopEnd).padding(4.dp))
         }
@@ -622,6 +529,7 @@ internal fun PlayerTransport(
     /** A-B 循环区间（毫秒）；null 不画。 */
     abRange: Pair<Long, Long>? = null,
     modifier: Modifier = Modifier,
+    controlHover: Modifier = Modifier,
 ) {
     val duration = progress.duration
     var hover by remember(progress, compact) { mutableFloatStateOf(-1f) }
@@ -675,6 +583,7 @@ internal fun PlayerTransport(
                         }
                         .timelineMouse(mediaKey, duration > 0, { hover = it }, ::scrub, ::finishScrub),
                     enabled = duration > 0,
+                    scrubbing = progress.dragging,
                     buffered = if (duration > 0 && buffered >= 0) (buffered.toDouble() / duration).toFloat() else null,
                 )
             }
@@ -706,12 +615,12 @@ internal fun PlayerTransport(
         }
     }
     Column(
-        modifier.fillMaxWidth().padding(horizontal = if (compact) 8.dp else 14.dp, vertical = 6.dp),
+        modifier.fillMaxWidth().padding(horizontal = barHorizontal(compact), vertical = barVertical),
     ) {
         if (!live) Preview()
         val clockStyle = MaterialTheme.typography.labelMedium.copy(
             fontFeatureSettings = "tnum",
-            shadow = if (!isDesktopHost()) Shadow(Color.Black, Offset(0f, 1f), 4f) else null,
+            shadow = playerTextShadow,
         )
         @Composable
         fun TimeButton() {
@@ -738,23 +647,23 @@ internal fun PlayerTransport(
         }
         if (!live) {
             if (compact) {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Bottom) {
+                Row(Modifier.fillMaxWidth().then(controlHover), verticalAlignment = Alignment.Bottom) {
                     TimeButton()
                     timeline(Modifier.weight(1f))
                     Text(formatClock(duration), Modifier.padding(6.dp), color = AliColors.StageInk,
                         style = clockStyle, maxLines = 1)
                 }
-            } else timeline(Modifier.fillMaxWidth())
+            } else timeline(Modifier.fillMaxWidth().then(controlHover))
         }
         Row(
-            Modifier.fillMaxWidth(),
+            Modifier.fillMaxWidth().then(controlHover),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             PlayerShortcutButton(
                 when {
-                    ended -> Icons.Rounded.Replay
-                    playing -> Icons.Rounded.Pause
-                    else -> Icons.Rounded.PlayArrow
+                    ended -> stageIcon("rotate-ccw")
+                    playing -> stageIcon("pause", filled = true)
+                    else -> stageIcon("play", filled = true)
                 },
                 if (ended) "从头重播" else if (playing) "暂停" else "播放",
                 DesktopShortcut.PlayPause,
@@ -765,7 +674,7 @@ internal fun PlayerTransport(
             else if (!compact) TimeButton()
             BoxWithConstraints(Modifier.weight(1f), contentAlignment = Alignment.CenterEnd) {
                 val hasChapters = !live && duration > 0 && chapters.isNotEmpty()
-                val actionWidth = maxWidth - if (hasChapters) 88.dp else 44.dp
+                val actionWidth = maxWidth - if (hasChapters) 96.dp else 48.dp
                 Row(Modifier.horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
                     actions(actionWidth)
                     if (hasChapters) {
@@ -775,13 +684,13 @@ internal fun PlayerTransport(
             }
             if (onTheater != null) {
                 PlayerShortcutButton(
-                    if (theater) Icons.AutoMirrored.Filled.ViewSidebar else Icons.Filled.CropLandscape,
+                    stageIcon(if (theater) "panel-right" else "rectangle-horizontal"),
                     if (theater) "退出影院模式" else "影院模式",
                     DesktopShortcut.Theater, onTheater, selected = theater,
                 )
             }
             PlayerShortcutButton(
-                if (fullscreen) Icons.Filled.FullscreenExit else Icons.Filled.Fullscreen,
+                stageIcon(if (fullscreen) "minimize" else "maximize"),
                 if (fullscreen && theater) "返回影院模式" else if (fullscreen) "退出全屏" else "全屏",
                 DesktopShortcut.Fullscreen,
                 onToggleFullscreen, selected = fullscreen,
@@ -805,7 +714,7 @@ private fun PlayerChapterMenu(
         }
     }
     Box {
-        AliStageIconButton(Icons.AutoMirrored.Filled.ViewList, "章节", { onExpanded(true) }, selected = expanded, overVideo = true)
+        AliStageIconButton(stageIcon("list-video"), "章节", { onExpanded(true) }, selected = expanded, overVideo = true)
         AliStageMenu(expanded = expanded, onDismissRequest = { onExpanded(false) }) {
             chapters.forEach { chapter ->
                 PlayerMenuItem(
@@ -892,7 +801,8 @@ internal fun Modifier.timelineMouse(
                     }
                 }
                 event.type == PointerEventType.Exit -> onHover(-1f)
-                event.type == PointerEventType.Move && !mouse.pressed -> onHover(fraction)
+                !mouse.pressed && (event.type == PointerEventType.Enter || event.type == PointerEventType.Move) ->
+                    onHover(fraction)
             }
         }
     }

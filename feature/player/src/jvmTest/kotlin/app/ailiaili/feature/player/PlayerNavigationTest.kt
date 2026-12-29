@@ -126,6 +126,24 @@ class PlayerNavigationTest {
     }
 
     @Test
+    fun timelinePreviewsOnEntryWithoutAnExtraMoveOrSeek() = runComposeUiTest {
+        var hover = -1f
+        setContent {
+            Box(Modifier.size(400.dp, 120.dp).testTag("stage")) {
+                Box(Modifier.size(400.dp, 28.dp).timelineMouse("clip", true, { hover = it },
+                    { error("unexpected drag") }, { error("unexpected seek") }))
+            }
+        }
+        val stage = onNodeWithTag("stage")
+        repeat(2) {
+            stage.performMouseInput { moveTo(Offset(center.x, 14f)) }
+            runOnIdle { assertEquals(.5f, hover, .01f) }
+            stage.performMouseInput { moveTo(center) }
+            runOnIdle { assertEquals(-1f, hover) }
+        }
+    }
+
+    @Test
     fun mouseScrubCommitsReleasePositionOnceEvenOutsideTrack() = runComposeUiTest {
         val seeks = mutableListOf<Float>()
         var drag = 0f

@@ -5,8 +5,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -205,12 +203,12 @@ internal fun FeedComments(
                 Text(if (visibleTotal != null && visibleTotal > 0) "评论 ${formatCount(visibleTotal.toLong())}" else "评论",
                     Modifier.weight(1f), color = colors.onSurface, style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold, maxLines = 1)
-                AliStageIconButton(Icons.Filled.Search, "查找片流评论", {
+                AliStageIconButton(stageIcon("search"), "查找片流评论", {
                     searching = !searching
                     if (!searching) filter = FeedCommentFilter()
                 }, selected = searching)
-                AliStageIconButton(Icons.Filled.Refresh, "刷新评论", { reload() }, enabled = !loading)
-                AliStageIconButton(Icons.Filled.Close, "关闭评论", onClose, Modifier.size(48.dp))
+                AliStageIconButton(stageIcon("refresh-cw"), "刷新评论", { reload() }, enabled = !loading)
+                AliStageIconButton(stageIcon("x"), "关闭评论", onClose, Modifier.size(48.dp))
             }
             Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp).horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp)) {

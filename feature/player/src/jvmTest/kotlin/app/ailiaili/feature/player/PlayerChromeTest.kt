@@ -5,8 +5,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.PictureInPictureAlt
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -29,6 +27,7 @@ import androidx.compose.ui.test.performMouseInput
 import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.unit.dp
 import app.ailiaili.core.designsystem.AliStageIconButton
+import app.ailiaili.core.designsystem.stageIcon
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -72,8 +71,8 @@ class PlayerChromeTest {
         var clicks = 0
         setContent {
             MaterialTheme {
-                val holdingBack = mouse.holdingBack
-                PlayerChromeAutoHide(visible && !holdingBack, true, { 2000L }) { visible = false }
+                val holdingControls = mouse.holdingControls
+                PlayerChromeAutoHide(visible && !holdingControls, true, { 2000L }) { visible = false }
                 Box(Modifier.size(360.dp, 220.dp)) {
                     Box(Modifier.size(320.dp, 180.dp).testTag("stage").then(mouse.track { visible = true })) {
                         PlayerTopEdge(visible && mouse.atTop, hideImmediately = false, mouse, { clicks++ }) { inlineBack ->
@@ -146,6 +145,34 @@ class PlayerChromeTest {
     }
 
     @Test
+    fun restingOverControlsKeepsThemVisibleUntilThePointerLeaves() = runComposeUiTest {
+        mainClock.autoAdvance = false
+        val mouse = PlayerMouse()
+        var visible by mutableStateOf(true)
+        setContent {
+            PlayerChromeAutoHide(visible && !mouse.holdingControls, true, { 2000L }) { visible = false }
+            Box(Modifier.size(360.dp, 240.dp).testTag("stage").then(mouse.track { visible = true })) {
+                PlayerChromeEdge(visible, top = false, shadeHeight = 100.dp, hideImmediately = false,
+                    modifier = Modifier.align(Alignment.BottomCenter)) {
+                    Box(Modifier.size(360.dp, 72.dp).then(mouse.controlHover).testTag("controls"))
+                }
+            }
+        }
+        val stage = onNodeWithTag("stage")
+        val controls = onNodeWithTag("controls")
+        repeat(2) {
+            stage.performMouseInput { moveTo(Offset(100f, 180f)) }
+            mainClock.advanceTimeBy(250)
+            stage.performMouseInput { moveTo(Offset(108f, 180f)) }
+            mainClock.advanceTimeBy(1800)
+            controls.assertIsDisplayed()
+            stage.performMouseInput { moveTo(Offset(108f, 150f)) }
+            mainClock.advanceTimeBy(1800)
+            controls.assertDoesNotExist()
+        }
+    }
+
+    @Test
     fun touchKeepsLongerTimeout() = runComposeUiTest {
         mainClock.autoAdvance = false
         var hidden = false
@@ -196,8 +223,7 @@ class PlayerChromeTest {
             MaterialTheme {
                 Box(Modifier.size(320.dp, 96.dp).background(Color.White).testTag("video")) {
                     PlayerTopControls(onBack = {}, playbackHistory = PlayerHistoryControls(true, false) { true }) {
-                        val icon = Icons.Filled.PictureInPictureAlt
-                        AliStageIconButton(icon, "小窗", {}, Modifier.playerTopContrast(icon), overVideo = true)
+                        AliStageIconButton(stageIcon("picture-in-picture-2"), "小窗", {}, overVideo = true, iconShadow = true)
                     }
                 }
             }
@@ -209,7 +235,7 @@ class PlayerChromeTest {
             val area = (20..36).flatMap { y ->
                 (-8..8).map { dx -> pixels[x + dx * pixels.width / 320, y * pixels.height / 96].red }
             }
-            assertTrue(area.min() < .7f)
+            assertTrue(area.min() < .7f, "Insufficient contrast near x=$x, darkest pixel was ${area.min()}")
             assertEquals(Color.White, pixels[x, pixels.height * 14 / 96])
             assertTrue(area.max() > .85f)
         }
@@ -217,7 +243,34 @@ class PlayerChromeTest {
     }
 
     @Test
-    fun bottomShadeIsUniformFromFirstFrameThroughRepeatedFades() = runComposeUiTest {
+    fun topButtonIsDrawnOnEveryRevealBeforeItReceivesInput() = runComposeUiTest {
+        mainClock.autoAdvance = false
+        var visible by mutableStateOf(false)
+        setContent {
+            MaterialTheme {
+                Box(Modifier.size(320.dp, 180.dp).background(Color.Black).testTag("stage")) {
+                    PlayerChromeEdge(visible, top = true, shadeHeight = 68.dp, hideImmediately = true) {
+                        AliStageIconButton(stageIcon("picture-in-picture-2"), "小窗", {}, overVideo = true)
+                    }
+                }
+            }
+        }
+        val stage = onNodeWithTag("stage")
+        repeat(3) {
+            visible = true
+            mainClock.advanceTimeBy(320)
+            val pixels = stage.captureToImage().toPixelMap()
+            assertTrue((0 until pixels.height / 3).any { y ->
+                (0 until pixels.width).any { x -> pixels[x, y].red > .8f }
+            })
+            visible = false
+            mainClock.advanceTimeBy(64)
+            onNodeWithContentDescription("小窗").assertDoesNotExist()
+        }
+    }
+
+    @Test
+    fun bottomShadowHasNoHardEdgeThroughoutRepeatedFades() = runComposeUiTest {
         mainClock.autoAdvance = false
         var visible by mutableStateOf(false)
         setContent {
@@ -240,14 +293,18 @@ class PlayerChromeTest {
                 val bottom = shade(12, 158)
                 assertTrue(bottom + .01f >= last)
                 assertTrue(shade(12, 58) < .02f)
-                assertEquals(bottom, shade(12, 62), .01f)
+                assertTrue(shade(12, 62) < .025f)
                 assertEquals(bottom, shade(228, 158), .01f)
-                assertEquals(bottom, shade(12, 110), .01f)
-                if (bottom in 0.04f..0.54f) intermediate = true
+                if (bottom > .12f) {
+                    val middle = shade(12, 110)
+                    assertTrue(middle > shade(12, 85) && middle < shade(12, 135))
+                    assertTrue(shade(12, 135) < bottom)
+                }
+                if (bottom in 0.04f..0.38f) intermediate = true
                 last = bottom
             }
             assertTrue(intermediate)
-            assertTrue(last in 0.52f..0.57f)
+            assertTrue(last in 0.40f..0.50f, "Edge opacity $last")
             visible = false
             mainClock.advanceTimeBy(240)
             val hidden = video.captureToImage().toPixelMap()

@@ -24,14 +24,15 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import ui.feice.mochi.basic.MochiProgressRing
 
 @Composable
-fun AliVideoGlyph(icon: ImageVector, modifier: Modifier, tint: Color = Color.White) {
+fun AliVideoGlyph(icon: ImageVector, modifier: Modifier, tint: Color = Color.White, shadowRadius: Dp = 2.dp) {
     Box(modifier) {
         Icon(
-            icon, null, Modifier.matchParentSize().offset(y = 1.dp).blur(2.dp, BlurredEdgeTreatment.Unbounded),
+            icon, null, Modifier.matchParentSize().offset(y = 1.dp).blur(shadowRadius, BlurredEdgeTreatment.Unbounded),
             tint = Color.Black.copy(alpha = .85f),
         )
         Icon(icon, null, Modifier.matchParentSize(), tint = tint)

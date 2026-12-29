@@ -19,32 +19,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Comment
-import androidx.compose.material.icons.automirrored.filled.VolumeOff
-import androidx.compose.material.icons.automirrored.filled.VolumeUp
-import androidx.compose.material.icons.automirrored.rounded.OpenInNew
-import androidx.compose.material.icons.filled.AddCircleOutline
-import androidx.compose.material.icons.filled.Bookmark
-import androidx.compose.material.icons.filled.BookmarkBorder
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.ContentCopy
-import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.FavoriteBorder
-import androidx.compose.material.icons.filled.Fullscreen
-import androidx.compose.material.icons.filled.MoreHoriz
-import androidx.compose.material.icons.filled.NotInterested
-import androidx.compose.material.icons.filled.Pause
-import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Replay
-import androidx.compose.material.icons.filled.Schedule
-import androidx.compose.material.icons.filled.Share
-import androidx.compose.material.icons.filled.SkipNext
-import androidx.compose.material.icons.filled.SkipPrevious
-import androidx.compose.material.icons.rounded.PlayArrow
-import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.Replay
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -92,6 +66,7 @@ import app.ailiaili.core.designsystem.aliPlaybackAccent
 import app.ailiaili.core.designsystem.biliPressScale
 import app.ailiaili.core.designsystem.shellBottomClearance
 import app.ailiaili.core.designsystem.stageHeight
+import app.ailiaili.core.designsystem.stageIcon
 import app.ailiaili.core.model.PlayerScale
 import app.ailiaili.core.model.VideoItem
 import app.ailiaili.core.model.cdnThumb
@@ -217,18 +192,18 @@ private fun FeedTransport(
     openPlayer: () -> Unit, wide: Boolean, compact: Boolean,
 ) {
     Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-        if (!compact) FeedIconButton(Icons.Filled.SkipPrevious, "上一条", previous)
+        if (!compact) FeedIconButton(stageIcon("skip-back"), "上一条", previous)
         FeedPlayButton(playback, awaitingFocus, toggle)
-        if (retry != null) FeedIconButton(Icons.Filled.Replay, "重试加载", retry)
-        if (!compact) FeedIconButton(Icons.Filled.SkipNext, "下一条", next)
+        if (retry != null) FeedIconButton(stageIcon("rotate-ccw"), "重试加载", retry)
+        if (!compact) FeedIconButton(stageIcon("skip-forward"), "下一条", next)
         if (item.isLive) Spacer(Modifier.weight(1f))
         else Box(Modifier.weight(1f)) { FeedTimeline(playback, item.durationSec) }
         FeedIconButton(
-            if (muted) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp,
+            stageIcon(if (muted) "volume-x" else "volume-2"),
             if (muted) "打开声音" else "静音", onMute)
         if (!compact && !item.isLive) FeedSpeed(speed, onSpeed)
         if (wide) FeedTextButton(if (item.isLive) "进入直播间" else "完整播放", openPlayer)
-        else FeedIconButton(Icons.Filled.Fullscreen, "打开完整播放器", openPlayer)
+        else FeedIconButton(stageIcon("maximize"), "打开完整播放器", openPlayer)
     }
 }
 
@@ -287,8 +262,8 @@ private fun FeedStage(
             ) {
                 AliVideoText("视频暂时无法播放", style = MaterialTheme.typography.titleMedium)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    AliVideoAction("重试", Icons.Rounded.Refresh, onRetry, compact = true)
-                    AliVideoAction("打开完整播放器", Icons.AutoMirrored.Rounded.OpenInNew, onVideo, compact = true)
+                    AliVideoAction("重试", stageIcon("refresh-cw"), onRetry, compact = true)
+                    AliVideoAction("打开完整播放器", stageIcon("external-link"), onVideo, compact = true)
                 }
             }
         } else if (playback != null) {
@@ -312,7 +287,7 @@ private fun FeedStage(
                 val showPlay = playback.paused || playback.ended || awaitingFocus
                 StageReveal(showPlay) {
                     AliVideoGlyph(
-                        if (playback.ended) Icons.Rounded.Replay else Icons.Rounded.PlayArrow,
+                        if (playback.ended) stageIcon("rotate-ccw") else stageIcon("play", filled = true),
                         Modifier.size(44.dp),
                     )
                 }
@@ -418,7 +393,7 @@ private fun FeedAuthor(
             contentAlignment = Alignment.Center,
         ) {
             if (item.ownerFace.isBlank()) {
-                Icon(Icons.Filled.Person, null, Modifier.size(18.dp), tint = AliColors.StageMuted)
+                Icon(stageIcon("user-round"), null, Modifier.size(18.dp), tint = AliColors.StageMuted)
             } else {
                 AsyncImage(
                     model = cdnThumb(item.ownerFace, 96),
@@ -470,12 +445,12 @@ private fun FeedMediaButtons(
 ) {
     Row(horizontalArrangement = Arrangement.spacedBy(if (spacious) 5.dp else 0.dp)) {
         FeedIconButton(
-            if (muted) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp,
+            stageIcon(if (muted) "volume-x" else "volume-2"),
             if (muted) "打开声音" else "静音",
             onMute,
             spacious = spacious,
         )
-        FeedIconButton(Icons.Filled.Fullscreen, "打开完整播放器", onVideo, spacious = spacious)
+        FeedIconButton(stageIcon("maximize"), "打开完整播放器", onVideo, spacious = spacious)
     }
 }
 
@@ -504,9 +479,9 @@ private fun FeedClock(time: Long, modifier: Modifier = Modifier) {
 @Composable
 private fun FeedPlayButton(playback: FeedPlayback?, awaitingFocus: Boolean, onToggle: () -> Unit) {
     val (icon, label) = when {
-        playback?.ended == true -> Icons.Filled.Replay to "重播"
-        playback?.paused == true || awaitingFocus -> Icons.Filled.PlayArrow to "播放"
-        else -> Icons.Filled.Pause to "暂停"
+        playback?.ended == true -> stageIcon("rotate-ccw") to "重播"
+        playback?.paused == true || awaitingFocus -> stageIcon("play", filled = true) to "播放"
+        else -> stageIcon("pause", filled = true) to "暂停"
     }
     FeedIconButton(icon, label, if (playback != null && !playback.failed) onToggle else null, accent = true)
 }
@@ -548,7 +523,7 @@ private fun FeedActionDock(
         if (!item.isLive) {
             val count = (item.likeCount + changedBy).coerceAtLeast(0L)
             FeedIconButton(
-                if (liked == true) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
+                stageIcon("heart", filled = liked == true),
                 if (liked == true) "取消点赞" else "点赞",
                 onClick = if (likePending) null else ({
                     if (!session.loggedIn) {
@@ -584,13 +559,13 @@ private fun FeedActionDock(
                 spacious = vertical, inline = inline,
             )
             FeedIconButton(
-                Icons.AutoMirrored.Filled.Comment, "评论", onComments,
+                stageIcon("message-circle"), "评论", onComments,
                 caption = item.replyCount?.let { formatCount(it).ifEmpty { "0" } } ?: "—",
                 accent = commentsOpen, spacious = vertical, inline = inline,
             )
             val inLater = resolvedAid > 0 && resolvedAid in LocalWatchLaterAids.current
             FeedIconButton(
-                if (inLater) Icons.Filled.Bookmark else Icons.Filled.BookmarkBorder,
+                stageIcon("bookmark", filled = inLater),
                 "稍后再看",
                 onClick = {
                     val mark = { video: VideoItem -> QuickActions.addWatchLater(video) }
@@ -609,18 +584,18 @@ private fun FeedActionDock(
                 spacious = vertical, inline = inline,
             )
             val chosen = queue.items.any { it.bvid == item.bvid }
-            FeedIconButton(if (chosen) Icons.Filled.CheckCircle else Icons.Filled.AddCircleOutline,
+            FeedIconButton(stageIcon(if (chosen) "circle-check" else "circle-plus"),
                 if (chosen) "移出临时队列" else "加入临时队列", { queue.toggle(item) },
                 caption = if (chosen) "已选" else "选片", accent = chosen, spacious = vertical, inline = inline)
         }
         if (item.isLive) {
-            FeedIconButton(Icons.Filled.Share, "复制链接", copyLink, caption = "复制", spacious = vertical, inline = inline)
+            FeedIconButton(stageIcon("forward"), "复制链接", copyLink, caption = "复制", spacious = vertical, inline = inline)
         } else Box {
-            FeedIconButton(Icons.Filled.MoreHoriz, "视频菜单", { open = true }, caption = "更多", spacious = vertical, inline = inline)
+            FeedIconButton(stageIcon("ellipsis"), "视频菜单", { open = true }, caption = "更多", spacious = vertical, inline = inline)
             AliStageMenu(open, onDismissRequest = { open = false }) {
-                HomeMenuEntry("复制链接", Icons.Filled.ContentCopy) { open = false; copyLink() }
+                HomeMenuEntry("复制链接", stageIcon("copy")) { open = false; copyLink() }
                 if (playback != null && playback.hasFrame && !playback.failed) {
-                    HomeMenuEntry("复制此刻链接", Icons.Filled.Schedule, !playback.engine.isSeekPending) {
+                    HomeMenuEntry("复制此刻链接", stageIcon("clock"), !playback.engine.isSeekPending) {
                         open = false
                         val time = playback.engine.currentPosition.coerceAtLeast(0L)
                         scope.launch {
@@ -634,11 +609,11 @@ private fun FeedActionDock(
                         }
                     }
                 }
-                if (queue.items.isNotEmpty()) HomeMenuEntry("编排队列 · ${queue.items.size}", Icons.Filled.CheckCircle) {
+                if (queue.items.isNotEmpty()) HomeMenuEntry("编排队列 · ${queue.items.size}", stageIcon("circle-check")) {
                     open = false
                     queue.editing = true
                 }
-                if (onDismiss != null) HomeMenuEntry("不感兴趣", Icons.Filled.NotInterested) { open = false; onDismiss() }
+                if (onDismiss != null) HomeMenuEntry("不感兴趣", stageIcon("ban")) { open = false; onDismiss() }
             }
         }
     }

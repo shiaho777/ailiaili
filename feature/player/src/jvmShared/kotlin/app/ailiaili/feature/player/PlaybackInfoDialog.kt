@@ -6,10 +6,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -21,6 +17,7 @@ import app.ailiaili.core.designsystem.AliMaterial
 import app.ailiaili.core.designsystem.AliStageDialog
 import app.ailiaili.core.designsystem.AliStageIconButton
 import app.ailiaili.core.designsystem.BiliHorizontalDivider
+import app.ailiaili.core.designsystem.stageIcon
 import app.ailiaili.core.model.CacheEntry
 import app.ailiaili.core.model.PlayInfo
 import app.ailiaili.core.model.audioQnLabel
@@ -145,7 +142,7 @@ internal fun PlaybackReport(
         title = {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text("播放信息", Modifier.weight(1f), fontWeight = FontWeight.Bold)
-                AliStageIconButton(if (copied) Icons.Filled.Check else Icons.Filled.ContentCopy,
+                AliStageIconButton(stageIcon(if (copied) "check" else "copy"),
                     if (copied) "已复制播放信息" else "复制播放信息", {
                         onCopy(buildList {
                             add(snapshot.status)
@@ -155,7 +152,7 @@ internal fun PlaybackReport(
                         }.joinToString("\n"))
                         copied = true
                     }, Modifier.size(48.dp))
-                AliStageIconButton(Icons.Filled.Close, "关闭播放信息", onDismiss, Modifier.size(48.dp))
+                AliStageIconButton(stageIcon("x"), "关闭播放信息", onDismiss, Modifier.size(48.dp))
             }
         },
         text = {

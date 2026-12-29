@@ -1,9 +1,7 @@
 package app.ailiaili.feature.player
 
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.runtime.Composable
+import app.ailiaili.core.designsystem.stageIcon
 import app.ailiaili.core.model.DesktopShortcut
 import app.ailiaili.core.model.VideoDetail
 
@@ -26,7 +24,7 @@ internal data class PendingPlaybackVisit(
 @Composable
 fun PlayerHistoryButtons(history: PlayerHistoryControls, overVideo: Boolean = false) {
     PlayerShortcutButton(
-        Icons.AutoMirrored.Filled.KeyboardArrowLeft,
+        stageIcon("chevron-left"),
         "上一个视频",
         DesktopShortcut.PreviousVideo,
         onClick = { history.move(-1) },
@@ -35,7 +33,7 @@ fun PlayerHistoryButtons(history: PlayerHistoryControls, overVideo: Boolean = fa
         overVideo = overVideo,
     )
     PlayerShortcutButton(
-        Icons.AutoMirrored.Filled.KeyboardArrowRight,
+        stageIcon("chevron-right"),
         "下一个视频",
         DesktopShortcut.NextVideo,
         onClick = { history.move(1) },

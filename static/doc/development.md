@@ -60,6 +60,8 @@ macOS 的 Metal 渲染器在窗口被遮挡时可能延后重绘。点击确认�
 
 桌面端的「返回」按钮独立于顶部栏的显示动画。普通播放时保留按钮的点击区域，鼠标移入后立即按下也能命中。隐藏时不接受键盘焦点，锁定控件和画中画时移除点击区域。鼠标离开画面要清除上次坐标，再次进入时即使坐标相同也要显示控件。
 
+[PlayerTransport.kt](../../feature/player/src/jvmShared/kotlin/app/ailiaili/feature/player/PlayerTransport.kt) 通过 `PlayerChromeEdge` 让同一侧的按钮、文字和边缘阴影一起淡入淡出。`AliVideoEdgeShadow` 缩放一小块裁剪后的阴影，不读取视频像素。悬停范围只覆盖操作区，阴影和预览图不参与命中测试。主播放器和置顶小窗分别由 `PlayerMouse` 记录鼠标移动时间，鼠标停在控件上时暂停自动隐藏。
+
 B 站 JSON 字幕和弹幕由两端共用的 Compose 浮层绘制，时间取自播放时钟。弹幕每帧的位置变化放在绘制阶段，避免整页随之重组。
 
 <a id="playback-engines-and-timing"></a>
@@ -130,7 +132,7 @@ B 站 JSON 字幕和弹幕由两端共用的 Compose 浮层绘制，时间取自
 
 [MochiControls.kt](../../core/designsystem/src/jvmShared/kotlin/app/ailiaili/core/designsystem/MochiControls.kt) 封装按钮、滑块、计数和任务进度。按钮、工具提示和分隔线直接使用 Mochi 组件。色号编辑器的 HSV 滑杆通过 `MochiSlider` 的 Material 3 适配按指针的绝对位置取值。播放器进度条通过同一适配接入 `MochiSlider`，在滑块下绘制播放和缓冲区间。鼠标预览、章节和回跳标记共用 `StageTimelineInset`，拖动仅更新预览，松手提交一次跳转。设置开关和复选框取自 [Mochi 的 Material 3 模块](https://github.com/feice11/mochi-compose/tree/b3dd732df88efa3c50ee420a329669eb7a5c3c9f/mochi-material3)，上游来源和适配说明见[许可文件](../../core/designsystem/src/commonMain/composeResources/files/mochi-license.txt)。升级到包含这些控件的正式版时，核对拖动、读屏与禁用状态，避免同时保留两套实现。
 
-[PlaybackControls.kt](../../core/designsystem/src/jvmShared/kotlin/app/ailiaili/core/designsystem/PlaybackControls.kt) 封装视频上的按钮、状态图标、分段选择、列表行和容器。播放键和静音键用 `MochiMorphIcon`，分集与合集切换用 `MochiSegmentedControl`。需要长按三连、右键菜单或悬停暂停过期计时的控件保留手势处理，使用 `mochiPressIndication` 和 `mochiFocusRing`。弹幕输入使用 `MochiTextField`，字数显示与输入框分开排版，避免窄屏单行编辑器变高。
+[PlaybackControls.kt](../../core/designsystem/src/jvmShared/kotlin/app/ailiaili/core/designsystem/PlaybackControls.kt) 封装视频上的按钮、状态图标、分段选择、列表行和容器。桌面端和 Android 的播放器、小窗及悬停预览通过 `stageIcon` 读取 `mochi-icons` 的 Lucide 图标。桌面顶栏直接用图标矢量生成阴影，避免手动描边。Android 横屏互动按钮通过 `MochiLucideIcon` 显示图标，空间不足时把计数放入读屏状态。上下栏共用横向安全区和边距，电量图标按全屏键的中心定位。播放键和静音键用 `MochiMorphIcon`，分集与合集切换用 `MochiSegmentedControl`。需要长按三连、右键菜单或悬停暂停过期计时的控件保留手势处理，使用 `mochiPressIndication` 和 `mochiFocusRing`。弹幕输入使用 `MochiTextField`，字数显示与输入框分开排版，避免窄屏单行编辑器变高。
 
 [MochiFields.kt](../../core/designsystem/src/jvmShared/kotlin/app/ailiaili/core/designsystem/MochiFields.kt) 区分普通输入、带校验的表单和需要保留光标、选区及输入法组合文本的编辑器。页内查找用 `MochiSearchBar`，需要控制选区和输入法组合文本的全站搜索继续使用 `TextFieldValue`。标准页面顶栏使用 `MochiTitleBar`，左右操作区保留返回和全站搜索。视频卡片和列表行使用 `MochiSurface`，需要长按或右键菜单时让同一个交互源驱动按压、悬停和键盘焦点。
 

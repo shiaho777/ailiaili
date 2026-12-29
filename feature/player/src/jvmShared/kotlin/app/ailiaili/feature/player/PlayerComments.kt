@@ -5,10 +5,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -32,7 +28,7 @@ internal fun PlayerPanelHeader(name: String, onClose: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically) {
         Text(name, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium,
             color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.SemiBold)
-        AliStageIconButton(Icons.Filled.Close, "关闭$name", onClose, Modifier.size(52.dp),
+        AliStageIconButton(stageIcon("x"), "关闭$name", onClose, Modifier.size(52.dp),
             emphasized = true, iconSize = 22.dp)
     }
 }
@@ -69,7 +65,7 @@ internal fun PlayerComments(
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 10.dp, vertical = 4.dp)) {
             if (thread != null) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    AliStageIconButton(Icons.AutoMirrored.Filled.ArrowBack, "返回评论列表", { state.back() })
+                    AliStageIconButton(stageIcon("arrow-left"), "返回评论列表", { state.back() })
                     Column(Modifier.weight(1f)) {
                         Text("${maxOf(thread.replyCount, stream.total, stream.items.size)} 条回复",
                             style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
@@ -77,7 +73,7 @@ internal fun PlayerComments(
                             maxLines = 1, overflow = TextOverflow.Ellipsis, color = colors.onSurfaceVariant,
                             style = MaterialTheme.typography.bodySmall)
                     }
-                    AliStageIconButton(Icons.Filled.OpenInFull, "全屏查看回复", { onDetail(thread) })
+                    AliStageIconButton(stageIcon("expand"), "全屏查看回复", { onDetail(thread) })
                     CommentPosition(stream, scrolled, { scroll.requestScrollToItem(0) })
                 }
             } else if (state.searching) {
@@ -98,7 +94,7 @@ internal fun PlayerComments(
                         if (state.sort == it) scroll.requestScrollToItem(0) else state.sort = it
                     })
                     BiliFilterChip(filter.up, { state.changeFilter(filter.copy(up = !filter.up)) }, "只看 UP")
-                    AliStageIconButton(Icons.Filled.Search, "搜索和筛选评论", { state.searching = true })
+                    AliStageIconButton(stageIcon("search"), "搜索和筛选评论", { state.searching = true })
                     CommentPosition(stream, scrolled, { scroll.requestScrollToItem(0) })
                 }
             }
@@ -127,7 +123,7 @@ internal fun PlayerComments(
                                     horizontalArrangement = Arrangement.spacedBy(5.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                     marks.forEach { time ->
                                         BiliAssistChip(formatClock(time), { onSeek(time) },
-                                            leadingIcon = { Icon(Icons.Filled.PlayArrow, null, Modifier.size(16.dp)) })
+                                            leadingIcon = { Icon(stageIcon("play", filled = true), null, Modifier.size(16.dp)) })
                                     }
                                 }
                             },
@@ -160,10 +156,10 @@ internal fun PlayerComments(
 
 @Composable
 private fun CommentPosition(stream: CommentStream, scrolled: Boolean, toTop: () -> Unit) {
-    if (scrolled) AliStageIconButton(Icons.Filled.KeyboardArrowUp, "回到顶部", toTop)
+    if (scrolled) AliStageIconButton(stageIcon("chevron-up"), "回到顶部", toTop)
     else if (stream.busy) Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) {
         BiliBusyIndicator(Modifier.size(18.dp))
-    } else AliStageIconButton(Icons.Filled.Refresh, "刷新讨论", {
+    } else AliStageIconButton(stageIcon("refresh-cw"), "刷新讨论", {
         toTop()
         stream.refresh()
     })
@@ -191,7 +187,7 @@ private fun ThreadPreview(row: DiscussionRow, open: () -> Unit) {
                 Text(if (replyHit) "查看上下文" else "查看 ${row.root.replyCount} 条回复",
                     style = MaterialTheme.typography.labelLarge, color = colors.primary, fontWeight = FontWeight.SemiBold)
             }
-            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, Modifier.size(18.dp), tint = colors.onSurfaceVariant)
+            Icon(stageIcon("chevron-right"), null, Modifier.size(18.dp), tint = colors.onSurfaceVariant)
         }
     }
 }

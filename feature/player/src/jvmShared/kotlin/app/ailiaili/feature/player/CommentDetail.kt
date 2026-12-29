@@ -13,9 +13,6 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Comment
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -56,6 +53,7 @@ import app.ailiaili.core.designsystem.rememberCommentDeletion
 import app.ailiaili.core.designsystem.rememberExternalLinkOpener
 import app.ailiaili.core.designsystem.smoothWheelScroll
 import app.ailiaili.core.designsystem.visibleComments
+import app.ailiaili.core.designsystem.stageIcon
 import app.ailiaili.core.model.Comment
 import app.ailiaili.core.model.VideoItem
 import app.ailiaili.core.model.toggleReaction
@@ -263,7 +261,7 @@ fun CommentDetailRoute(
     Scaffold(topBar = {
         AliStagePageHeader("评论详情", onBack = onBack) {
             AliStageIconButton(
-                Icons.Filled.Refresh, "刷新回复", { vm.loadPage(reset = true) }, enabled = !vm.loading,
+                stageIcon("refresh-cw"), "刷新回复", { vm.loadPage(reset = true) }, enabled = !vm.loading,
             )
         }
     }) { padding ->
@@ -361,7 +359,7 @@ fun CommentDetailRoute(
                         )
                     }
                     visibleReplies.isEmpty() -> item(key = "empty") {
-                        BiliEmptyState("暂无回复", icon = Icons.AutoMirrored.Filled.Comment)
+                        BiliEmptyState("暂无回复", icon = stageIcon("message-circle"))
                     }
                 }
                 item(key = "bottom") { Spacer(Modifier.height(8.dp)) }

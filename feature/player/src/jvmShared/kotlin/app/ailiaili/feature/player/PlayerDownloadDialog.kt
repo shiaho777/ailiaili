@@ -4,8 +4,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -129,7 +127,7 @@ internal fun PlayerDownloadDialog(
             submitting = false
         }
     }
-    VideoActionDialog(Icons.Filled.Download, "缓存视频", detail.title,
+    VideoActionDialog(stageIcon("download"), "缓存视频", detail.title,
         { if (picking) picking = false else onDismiss() }, submitting,
         if (readError) "无法读取已缓存的视频" else error, footer = {
             when {
@@ -163,7 +161,7 @@ internal fun PlayerDownloadDialog(
                         val task = tasks.value.firstOrNull { it.request.bvid == detail.bvid && it.request.cid == currentCid }
                         if (task != null) BiliSettingsRow(phase.label + " · " + qnLabel(task.request.qn),
                             supporting = task.error ?: if (network != DownloadNetwork.Available) "等待可用网络" else task.request.title,
-                            icon = Icons.Filled.Downloading, trailing = {
+                            icon = stageIcon("circle-arrow-down"), trailing = {
                                 if (phase.canResume || phase.canPause) BiliTextButton({
                                     scope.launch {
                                         withContext(ioDispatcher) {
@@ -175,7 +173,7 @@ internal fun PlayerDownloadDialog(
                                 }) { Text(if (phase == DownloadPhase.Failed) "重试" else if (phase.canResume) "继续" else "暂停") }
                             })
                     } else if (cached != null) BiliSettingsRow("已缓存 · ${qnLabel(cached)}", supporting = "打开离线列表",
-                        icon = Icons.Filled.DownloadDone, onClick = onQueue)
+                        icon = stageIcon("circle-check"), onClick = onQueue)
                     if (queued.isNotEmpty() && parts.size > 1) BiliTextButton(onQueue) { Text("查看队列中的 ${queued.size} 项") }
                     if (available) {
                         ActionSection("下载画质", currentQn?.let { "当前播放 ${qnLabel(it)}" }.orEmpty())
@@ -186,8 +184,8 @@ internal fun PlayerDownloadDialog(
                         }
                         Text("实际画质取决于账号权限和各分 P 的可用规格。", style = MaterialTheme.typography.bodySmall)
                         ActionSection("附加内容")
-                        BiliSwitchRow("弹幕", includeDanmaku, { includeDanmaku = it }, icon = Icons.Filled.Forum, enabled = !submitting)
-                        BiliSwitchRow("字幕", includeSubtitles, { includeSubtitles = it }, icon = Icons.Filled.Subtitles,
+                        BiliSwitchRow("弹幕", includeDanmaku, { includeDanmaku = it }, icon = stageIcon("messages-square"), enabled = !submitting)
+                        BiliSwitchRow("字幕", includeSubtitles, { includeSubtitles = it }, icon = stageIcon("captions"),
                             supporting = "视频有字幕时一并保存", enabled = !submitting)
                         if (parts.size > 1 && chosen.isEmpty()) BiliTextButton({ picking = true }) { Text("选择要缓存的分 P") }
                         if (replacing > 0) Text("将重新下载已有的缓存，完成后替换原文件。", color = MaterialTheme.colorScheme.error)

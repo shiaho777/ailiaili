@@ -4,8 +4,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -38,7 +36,7 @@ internal fun MomentStrip(notes: List<TimeNote>, onJump: (TimeNote) -> Unit, onEd
                     if (note.text.isNotBlank()) Text(note.text, Modifier.padding(start = 8.dp).widthIn(max = 155.dp),
                         style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
-                AliStageIconButton(Icons.Filled.Edit, "编辑 $time 的笔记", { onEdit(note) })
+                AliStageIconButton(stageIcon("square-pen"), "编辑 $time 的笔记", { onEdit(note) })
             }
         }
     }

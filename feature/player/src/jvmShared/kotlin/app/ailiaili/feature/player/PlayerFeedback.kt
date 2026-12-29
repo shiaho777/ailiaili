@@ -13,12 +13,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.Undo
-import androidx.compose.material.icons.rounded.FastForward
-import androidx.compose.material.icons.rounded.FastRewind
-import androidx.compose.material.icons.rounded.Pause
-import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -52,6 +46,7 @@ import app.ailiaili.core.designsystem.StageReveal
 import app.ailiaili.core.designsystem.StageSurface
 import app.ailiaili.core.designsystem.aliPlaybackAccent
 import app.ailiaili.core.designsystem.stagePress
+import app.ailiaili.core.designsystem.stageIcon
 import app.ailiaili.core.model.formatClock
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
@@ -87,7 +82,7 @@ internal fun BoxScope.PlayerFeedback(
                 color = Color.Black.copy(alpha = .50f),
             ) {
                 Box(Modifier.align(Alignment.Center)) {
-                    StageGlyph(if (cue == PlaybackCue.Play) Icons.Rounded.PlayArrow else Icons.Rounded.Pause, 32.dp, Color.White)
+                    StageGlyph(stageIcon(if (cue == PlaybackCue.Play) "play" else "pause", filled = true), 32.dp, Color.White)
                 }
             }
         } else {
@@ -97,7 +92,7 @@ internal fun BoxScope.PlayerFeedback(
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 AliVideoGlyph(
-                    if (cue == PlaybackCue.Rewind) Icons.Rounded.FastRewind else Icons.Rounded.FastForward,
+                    stageIcon(if (cue == PlaybackCue.Rewind) "rewind" else "fast-forward"),
                     Modifier.size(28.dp),
                 )
                 AliVideoText("$seekSeconds 秒")
@@ -186,7 +181,7 @@ internal fun SeekReturnPin(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            Icon(Icons.AutoMirrored.Rounded.Undo, null, Modifier.size(16.dp), tint = AliColors.StageMedia)
+            Icon(stageIcon("undo-2"), null, Modifier.size(16.dp), tint = AliColors.StageMedia)
             Text(
                 time, color = AliColors.StageMedia, maxLines = 1,
                 style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum", fontWeight = FontWeight.SemiBold),

@@ -18,9 +18,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -48,6 +45,7 @@ import app.ailiaili.core.designsystem.BiliSlider
 import app.ailiaili.core.designsystem.StageButton
 import app.ailiaili.core.designsystem.StageGlyph
 import app.ailiaili.core.designsystem.StageOptionRow
+import app.ailiaili.core.designsystem.stageIcon
 import app.ailiaili.core.model.Quality
 import app.ailiaili.core.model.formatClock
 import app.ailiaili.core.model.qnLabel
@@ -102,7 +100,7 @@ internal fun BoxScope.PlayerSpeedMenu(
         }
         PlayerMenuDivider()
         Row(Modifier.padding(horizontal = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            AliStageIconButton(Icons.Rounded.Remove, "减速 0.05 倍", {
+            AliStageIconButton(stageIcon("minus"), "减速 0.05 倍", {
                 onChange(snappedSpeed(draft - .05f))
             }, enabled = draft > .25f)
             val interaction = remember { MutableInteractionSource() }
@@ -118,7 +116,7 @@ internal fun BoxScope.PlayerSpeedMenu(
                     stateDescription = speedLabel(draft)
                 }.playerSliderMouse(interaction, change, finish),
             )
-            AliStageIconButton(Icons.Rounded.Add, "加速 0.05 倍", {
+            AliStageIconButton(stageIcon("plus"), "加速 0.05 倍", {
                 onChange(snappedSpeed(draft + .05f))
             }, enabled = draft < 4f)
         }

@@ -1,6 +1,7 @@
 package app.ailiaili.feature.player
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -9,23 +10,23 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.window.WindowDraggableArea
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.OpenInFull
-import androidx.compose.material.icons.filled.Pause
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.rounded.Replay
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.State
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.key.KeyEvent
+import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Window
@@ -35,6 +36,7 @@ import androidx.compose.ui.window.rememberWindowState
 import app.ailiaili.core.data.DesktopHost
 import app.ailiaili.core.designsystem.AliStageIconButton
 import app.ailiaili.core.designsystem.appIconPainter
+import app.ailiaili.core.designsystem.stageIcon
 import java.awt.Dimension
 import java.awt.GraphicsEnvironment
 import java.awt.event.WindowAdapter
@@ -96,38 +98,57 @@ internal actual fun DesktopMiniPlayer(
                 DesktopHost.setMiniPlayerActive?.invoke(false)
             }
         }
-        Box(Modifier.fillMaxSize().background(Color.Black)) {
+        val mouse = remember { PlayerMouse() }
+        var visible by remember { mutableStateOf(true) }
+        var focused by remember { mutableStateOf(false) }
+        val keyboard = LocalInputModeManager.current.inputMode == InputMode.Keyboard
+        val playing = playingState.value
+        val ended = endedState.value
+        val hold = mouse.holdingControls || !playing || ended || keyboard && focused
+        PlayerChromeAutoHide(visible && !hold, desktop = true, idleMs = mouse::idleMs) { visible = false }
+        Box(Modifier.fillMaxSize().background(Color.Black).then(mouse.track { visible = true })) {
             content()
-            Row(
-                Modifier.fillMaxWidth().background(Color.Black.copy(alpha = 0.72f)).padding(horizontal = 4.dp),
-                horizontalArrangement = Arrangement.spacedBy(2.dp),
-                verticalAlignment = Alignment.CenterVertically,
+            PlayerChromeEdge(
+                visible = visible || hold,
+                top = true,
+                shadeHeight = 68.dp,
+                hideImmediately = false,
+                modifier = Modifier.onFocusChanged { focused = it.hasFocus }.focusGroup(),
             ) {
-                WindowDraggableArea(Modifier.weight(1f).heightIn(min = 40.dp)) {
-                    Box(Modifier.fillMaxWidth().heightIn(min = 40.dp).padding(start = 6.dp), contentAlignment = Alignment.CenterStart) {
-                        Text(
-                            title,
-                            color = Color.White,
-                            style = MaterialTheme.typography.labelMedium,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
+                Row(
+                    Modifier.fillMaxWidth().then(mouse.controlHover).padding(horizontal = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    WindowDraggableArea(Modifier.weight(1f).heightIn(min = 40.dp)) {
+                        Box(Modifier.fillMaxWidth().heightIn(min = 40.dp).padding(start = 6.dp), contentAlignment = Alignment.CenterStart) {
+                            Text(
+                                title,
+                                color = Color.White,
+                                style = MaterialTheme.typography.labelMedium.copy(shadow = playerTextShadow),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
                     }
+                    val playIcon = when {
+                        ended -> stageIcon("rotate-ccw")
+                        playing -> stageIcon("pause", filled = true)
+                        else -> stageIcon("play", filled = true)
+                    }
+                    AliStageIconButton(
+                        playIcon, if (ended) "从头重播" else if (playing) "暂停" else "播放",
+                        onTogglePlay, overVideo = true, iconShadow = true,
+                    )
+                    AliStageIconButton(
+                        stageIcon("expand"), "还原播放器", onRestore,
+                        overVideo = true, iconShadow = true,
+                    )
+                    AliStageIconButton(
+                        stageIcon("x"), "关闭小窗", onClose,
+                        overVideo = true, iconShadow = true,
+                    )
                 }
-                val playing = playingState.value
-                val ended = endedState.value
-                AliStageIconButton(
-                    when {
-                        ended -> Icons.Rounded.Replay
-                        playing -> Icons.Filled.Pause
-                        else -> Icons.Filled.PlayArrow
-                    },
-                    if (ended) "从头重播" else if (playing) "暂停" else "播放",
-                    onClick = onTogglePlay,
-                    overVideo = true,
-                )
-                AliStageIconButton(Icons.Filled.OpenInFull, "还原播放器", onRestore, overVideo = true)
-                AliStageIconButton(Icons.Filled.Close, "关闭小窗", onClose, overVideo = true)
             }
         }
     }
