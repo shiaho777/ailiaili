@@ -19,15 +19,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.automirrored.filled.Reply
-import androidx.compose.material.icons.filled.LocationOn
-import androidx.compose.material.icons.filled.OpenInFull
-import androidx.compose.material.icons.filled.PushPin
-import androidx.compose.material.icons.filled.Schedule
-import androidx.compose.material.icons.filled.ThumbDown
-import androidx.compose.material.icons.filled.ThumbUp
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -124,7 +115,7 @@ fun CommentBlock(
                         horizontalArrangement = Arrangement.spacedBy(2.dp),
                     ) {
                         Icon(
-                            Icons.Filled.PushPin,
+                            stageIcon("pin", filled = true),
                             contentDescription = null,
                             tint = muted,
                             modifier = Modifier.size(10.dp),
@@ -181,10 +172,10 @@ fun CommentBlock(
             } else MetaRow(
                 items = listOfNotNull(
                     comment.timeText.takeIf { it.isNotBlank() }?.let {
-                        MetaSpec(Icons.Filled.Schedule, it, MetricTone.Neutral)
+                        MetaSpec(stageIcon("clock"), it, MetricTone.Neutral)
                     },
                     comment.location.takeIf { it.isNotBlank() }?.let {
-                        MetaSpec(Icons.Filled.LocationOn, it, MetricTone.Neutral)
+                        MetaSpec(stageIcon("map-pin"), it, MetricTone.Neutral)
                     },
                 ),
                 maxItems = 2,
@@ -308,7 +299,7 @@ fun CommentBlock(
                                     fontWeight = FontWeight.SemiBold,
                                 )
                                 Icon(
-                                    Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                    stageIcon("chevron-right"),
                                     contentDescription = null,
                                     tint = muted,
                                     modifier = Modifier.size(18.dp),
@@ -330,7 +321,7 @@ fun CommentBlock(
                                     contentAlignment = Alignment.Center,
                                 ) {
                                     Icon(
-                                        Icons.Filled.OpenInFull,
+                                        stageIcon("expand"),
                                         contentDescription = "全屏查看回复",
                                         tint = muted,
                                         modifier = Modifier.size(16.dp),
@@ -359,21 +350,21 @@ private fun CommentReactionRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         CommentReaction(
-            icon = Icons.Filled.ThumbUp,
+            icon = stageIcon("thumbs-up", filled = comment.liked),
             text = formatCount(comment.like.toLong()),
             label = "点赞",
             active = comment.liked,
             onClick = onLike,
         )
         CommentReaction(
-            icon = Icons.Filled.ThumbDown,
+            icon = stageIcon("thumbs-down", filled = comment.disliked),
             text = "",
             label = "点踩",
             active = comment.disliked,
             onClick = onDislike,
         )
         CommentReaction(
-            icon = Icons.AutoMirrored.Filled.Reply,
+            icon = stageIcon("reply"),
             text = "回复",
             label = "回复",
             active = null,

@@ -1,8 +1,6 @@
 package app.ailiaili.feature.mine
 
 import androidx.compose.foundation.layout.*
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -38,8 +36,8 @@ internal fun DownloadStatus(open: () -> Unit) {
                 }
             }
             val key = task.request.key
-            if (task.phase.canPause) AliStageIconButton(Icons.Filled.Pause, "暂停下载", { queue.pause(key) })
-            if (task.phase.canResume) AliStageIconButton(Icons.Filled.PlayArrow, "继续下载", { queue.resume(key) })
+            if (task.phase.canPause) AliStageIconButton(stageIcon("pause", filled = true), "暂停下载", { queue.pause(key) })
+            if (task.phase.canResume) AliStageIconButton(stageIcon("play", filled = true), "继续下载", { queue.resume(key) })
         }
     }
 }

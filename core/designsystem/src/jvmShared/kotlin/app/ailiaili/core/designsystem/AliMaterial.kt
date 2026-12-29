@@ -30,6 +30,12 @@ object AliColors {
 
 enum class AliMaterial { Panel, Inset, Floating, Playback, Accent }
 
+val ColorScheme.selectionSurface: Color
+    get() = if (contrastRatio(onSurfaceVariant, secondaryContainer) >= 4.5f) secondaryContainer else primaryContainer
+
+val ColorScheme.onSelectionSurface: Color
+    get() = if (selectionSurface == secondaryContainer) onSecondaryContainer else onPrimaryContainer
+
 internal fun ColorScheme.fillFor(material: AliMaterial): Color = when (material) {
     AliMaterial.Panel -> if (surface == background) surfaceContainerLow else surface
     AliMaterial.Inset -> surfaceContainer

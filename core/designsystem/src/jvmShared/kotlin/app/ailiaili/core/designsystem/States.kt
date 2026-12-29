@@ -12,9 +12,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CloudOff
-import androidx.compose.material.icons.filled.Inbox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -94,7 +91,7 @@ fun BiliEmptyState(
     title: String,
     modifier: Modifier = Modifier,
     message: String? = null,
-    icon: ImageVector? = Icons.Filled.Inbox,
+    icon: ImageVector? = stageIcon("inbox"),
     action: (@Composable () -> Unit)? = null,
 ) {
     BiliStatusPanel(title, message, icon, modifier, action)
@@ -106,7 +103,7 @@ fun BiliErrorState(
     onRetry: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    BiliStatusPanel("加载失败", message, Icons.Filled.CloudOff, modifier) {
+    BiliStatusPanel("加载失败", message, stageIcon("cloud-off"), modifier) {
         BiliPrimaryButton(onClick = onRetry) { Text("重试") }
     }
 }

@@ -28,12 +28,6 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.FilterList
-import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Tv
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -106,6 +100,7 @@ import app.ailiaili.core.designsystem.rememberContentFilterEditor
 import app.ailiaili.core.designsystem.rememberFilteredEntries
 import app.ailiaili.core.designsystem.rememberFilteredVideos
 import app.ailiaili.core.designsystem.smoothWheelScroll
+import app.ailiaili.core.designsystem.stageIcon
 import app.ailiaili.core.model.BangumiItem
 import app.ailiaili.core.model.ContentKind
 import app.ailiaili.core.model.SearchUser
@@ -330,7 +325,7 @@ private fun SearchResultContent(
                     }
                 }
                 AliStageIconButton(
-                    Icons.Filled.Refresh,
+                    stageIcon("refresh-cw"),
                     "刷新搜索结果",
                     vm::refresh,
                     modifier = Modifier.align(Alignment.CenterEnd),
@@ -393,7 +388,7 @@ private fun SearchResultContent(
                 blockedOut -> BiliEmptyState(
                     title = "当前结果没有符合筛选条件的内容",
                     message = ContentFilter.summary(),
-                    icon = Icons.Filled.FilterList,
+                    icon = stageIcon("list-filter"),
                     modifier = Modifier.fillMaxSize(),
                     action = {
                         BiliTextButton(onClick = manageFilters) { Text("调整内容筛选") }
@@ -489,7 +484,7 @@ private fun BangumiCard(
                 if (item.indexShow.isNotBlank()) {
                     MetaRow(
                         items = listOf(
-                            MetaSpec(Icons.Filled.Tv, item.indexShow, MetricTone.Neutral),
+                            MetaSpec(stageIcon("tv"), item.indexShow, MetricTone.Neutral),
                         ),
                         maxItems = 1,
                     )
@@ -573,8 +568,8 @@ private fun UserSearchList(
                     }
                     MetaRow(
                         items = listOf(
-                            MetaSpec(Icons.Filled.Person, "${formatCount(user.fans)} 粉丝", MetricTone.Neutral),
-                            MetaSpec(Icons.Filled.PlayArrow, "${formatCount(user.videos)} 投稿", MetricTone.Neutral),
+                            MetaSpec(stageIcon("user-round"), "${formatCount(user.fans)} 粉丝", MetricTone.Neutral),
+                            MetaSpec(stageIcon("play", filled = true), "${formatCount(user.videos)} 投稿", MetricTone.Neutral),
                         ),
                         maxItems = 2,
                     )

@@ -305,7 +305,7 @@ fun AliStageIconButton(
                 },
                 content = ink,
                 disabledContent = ink.copy(alpha = .38f),
-                pressedContainer = if (media) accent.copy(alpha = .24f) else colors.secondaryContainer,
+                pressedContainer = if (media) accent.copy(alpha = .24f) else colors.selectionSurface,
                 glow = Color.Transparent,
             ),
         ) {

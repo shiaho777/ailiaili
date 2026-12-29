@@ -9,7 +9,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import ui.feice.mochi.basic.MochiButton
 import ui.feice.mochi.basic.MochiButtonBehavior
@@ -22,6 +25,8 @@ import ui.feice.mochi.basic.MochiVerticalDivider
 import ui.feice.mochi.basic.MochiWavyProgressBar
 import ui.feice.mochi.basic.MochiWavyProgressRing
 import ui.feice.mochi.effect.content.MochiCounterText
+import ui.feice.mochi.icons.MochiIconStyle
+import ui.feice.mochi.icons.rememberMochiLucideIcon
 import ui.feice.mochi.material3.MochiMaterialTheme
 import ui.feice.mochi.theme.LocalContentColor as MochiContentColor
 
@@ -31,6 +36,22 @@ internal val ControlBehavior = MochiButtonBehavior(
     cancelSlop = 8.dp,
     yieldToScroll = true,
 )
+
+@Composable
+fun stageIcon(name: String, filled: Boolean = false): ImageVector {
+    val style = if (filled) MochiIconStyle.Filled else MochiIconStyle.Outline
+    val key = if (LocalLayoutDirection.current == LayoutDirection.Rtl) when (name) {
+        "arrow-left" -> "arrow-right"
+        "arrow-right" -> "arrow-left"
+        "chevron-left" -> "chevron-right"
+        "chevron-right" -> "chevron-left"
+        "reply" -> "forward"
+        "forward" -> "reply"
+        "undo-2" -> "redo-2"
+        else -> name
+    } else name
+    return checkNotNull(rememberMochiLucideIcon(key, style)) { "未知的 Mochi Lucide 图标 $key" }
+}
 
 @Composable
 fun BiliTextButton(

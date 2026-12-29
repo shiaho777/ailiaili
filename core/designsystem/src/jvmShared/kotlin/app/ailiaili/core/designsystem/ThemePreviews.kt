@@ -20,12 +20,15 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.painter.Painter
+import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -46,13 +49,15 @@ import ui.feice.mochi.utils.rememberMochiHaptics
 
 @Composable
 fun ThemePreviews(settings: AppSettings, choose: (ThemeMode) -> Unit) {
-    val seed = parseAccentHex(settings.accentHex) ?: DefaultThemeSeed
+    val seed = parseAccentHex(settings.accentHex)
+    val wallpaper = platformDynamicAccent(false, settings.accentFollowSystem) != null
     @Composable
     fun colors(mode: ThemeMode) = appearanceColors(
-        mode, seed, settings.accentFollowSystem, settings.backgroundTint, settings.appearance, animate = true,
+        mode, seed, wallpaper, settings.backgroundTint, settings.appearance, animate = true,
     )
     val light = colors(ThemeMode.Light)
     val dark = colors(ThemeMode.Dark)
+    val play = rememberVectorPainter(stageIcon("play", filled = true))
     Row(Modifier.fillMaxWidth().selectableGroup(), horizontalArrangement = Arrangement.SpaceEvenly) {
         ThemeMode.entries.forEach { mode ->
             val label = when (mode) {
@@ -75,11 +80,11 @@ fun ThemePreviews(settings: AppSettings, choose: (ThemeMode) -> Unit) {
                 MochiSelectFrame(active, select, Modifier.widthIn(max = 98.dp).fillMaxWidth(.88f).aspectRatio(.62f), 20.dp) {
                     Canvas(Modifier.fillMaxSize()) {
                         when (mode) {
-                            ThemeMode.Light -> screen(light)
-                            ThemeMode.Dark -> screen(dark)
+                            ThemeMode.Light -> screen(light, play)
+                            ThemeMode.Dark -> screen(dark, play)
                             ThemeMode.System -> {
-                                screen(light)
-                                clipRect(left = size.width * .5f) { screen(dark) }
+                                screen(light, play)
+                                clipRect(left = size.width * .5f) { screen(dark, play) }
                             }
                         }
                     }
@@ -91,7 +96,7 @@ fun ThemePreviews(settings: AppSettings, choose: (ThemeMode) -> Unit) {
     }
 }
 
-private fun DrawScope.screen(colors: ColorScheme) = with(colors) {
+private fun DrawScope.screen(colors: ColorScheme, play: Painter) = with(colors) {
     val w = size.width
     val h = size.height
     fun tile(x: Float, y: Float, width: Float, height: Float, color: Color) {
@@ -100,12 +105,10 @@ private fun DrawScope.screen(colors: ColorScheme) = with(colors) {
     drawRect(background)
     tile(.1f, .09f, .8f, .072f, surfaceContainerHighest)
     tile(.1f, .21f, .8f, .29f, primaryContainer)
-    drawPath(Path().apply {
-        moveTo(.45f * w, .30f * h)
-        lineTo(.45f * w, .41f * h)
-        lineTo(.59f * w, .355f * h)
-        close()
-    }, onPrimaryContainer)
+    val side = w * .22f
+    translate((w - side) / 2, .355f * h - side / 2) {
+        with(play) { draw(Size(side, side), colorFilter = ColorFilter.tint(onPrimaryContainer)) }
+    }
     tile(.1f, .56f, .7f, .036f, onSurface)
     tile(.1f, .64f, .42f, .028f, onSurfaceVariant)
     tile(.1f, .74f, .36f, .17f, secondaryContainer)
@@ -115,6 +118,7 @@ private fun DrawScope.screen(colors: ColorScheme) = with(colors) {
 @Composable
 fun ThemeCompletion(summary: String) {
     val colors = MaterialTheme.colorScheme
+    val check = rememberVectorPainter(stageIcon("check"))
     val haptics = rememberMochiHaptics(MochiHapticProfile.Rich)
     val reduce = mochiReduceMotion()
     val ring = remember { Animatable(0f) }
@@ -144,11 +148,12 @@ fun ThemeCompletion(summary: String) {
             drawCircle(colors.primary.copy(alpha = tick.value), diameter / 2)
             drawArc(colors.primary, -90f, 360f * ring.value, false, Offset(stroke / 2, stroke / 2),
                 Size(diameter, diameter), style = Stroke(stroke, cap = StrokeCap.Round))
-            val start = Offset(size.width * .3f, size.height * .52f)
-            val bend = Offset(size.width * .44f, size.height * .66f)
-            val end = Offset(size.width * .71f, size.height * .37f)
-            if (tick.value > 0f) drawLine(colors.onPrimary, start, start + (bend - start) * (tick.value * 3).coerceAtMost(1f), stroke * 1.3f, StrokeCap.Round)
-            if (tick.value > 1f / 3f) drawLine(colors.onPrimary, bend, bend + (end - bend) * ((tick.value * 3 - 1) / 2), stroke * 1.3f, StrokeCap.Round)
+            val side = size.minDimension * .62f
+            translate(center.x - side / 2, center.y - side / 2) {
+                clipRect(right = side * tick.value) {
+                    with(check) { draw(Size(side, side), colorFilter = ColorFilter.tint(colors.onPrimary)) }
+                }
+            }
         }
         Text("准备就绪", style = MaterialTheme.typography.headlineLarge, color = colors.onSurface, modifier = Modifier.aliAppear())
         MochiBlurText(summary, color = colors.primary, style = MaterialTheme.typography.titleLarge, contentAlignment = Alignment.Center)

@@ -16,11 +16,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.items as gridItems
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Send
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.EmojiEmotions
-import androidx.compose.material.icons.filled.Image
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -54,6 +49,7 @@ import app.ailiaili.core.designsystem.LocalWheelSpeed
 import app.ailiaili.core.designsystem.StageReveal
 import app.ailiaili.core.designsystem.aliMaterial
 import app.ailiaili.core.designsystem.smoothWheelScroll
+import app.ailiaili.core.designsystem.stageIcon
 import coil3.compose.AsyncImage
 
 @Composable
@@ -86,17 +82,17 @@ internal fun ChatInputBar(
                 if (compact) {
                     var menuOpen by remember { mutableStateOf(false) }
                     Box {
-                        AliStageIconButton(Icons.Filled.Add, "表情与图片", { menuOpen = true }, selected = menuOpen || emoteOpen)
+                        AliStageIconButton(stageIcon("plus"), "表情与图片", { menuOpen = true }, selected = menuOpen || emoteOpen)
                         AliStageMenu(menuOpen, { menuOpen = false }) {
                             BiliMenuItem(
-                                text = emoteLabel, leadingIcon = { Icon(Icons.Filled.EmojiEmotions, null) },
+                                text = emoteLabel, leadingIcon = { Icon(stageIcon("face-slightly-smiling"), null) },
                                 onClick = {
                                     menuOpen = false
                                     onToggleEmotes()
                                 },
                             )
                             BiliMenuItem(
-                                text = "发送图片", leadingIcon = { Icon(Icons.Filled.Image, null) },
+                                text = "发送图片", leadingIcon = { Icon(stageIcon("image"), null) },
                                 enabled = !sending && !uploading,
                                 onClick = {
                                     menuOpen = false
@@ -106,8 +102,8 @@ internal fun ChatInputBar(
                         }
                     }
                 } else {
-                    AliStageIconButton(Icons.Filled.EmojiEmotions, emoteLabel, onToggleEmotes, selected = emoteOpen)
-                    AliStageIconButton(Icons.Filled.Image, "发送图片", onSendImage, enabled = !sending && !uploading)
+                    AliStageIconButton(stageIcon("face-slightly-smiling"), emoteLabel, onToggleEmotes, selected = emoteOpen)
+                    AliStageIconButton(stageIcon("image"), "发送图片", onSendImage, enabled = !sending && !uploading)
                 }
                 BiliFormField(
                     value = draft,

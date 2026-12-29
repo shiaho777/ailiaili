@@ -10,9 +10,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.SwapVert
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -21,7 +18,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.filled.FormatListNumbered
 import app.ailiaili.core.designsystem.AliStageIconButton
 import app.ailiaili.core.designsystem.AliStageMenu
 import androidx.compose.runtime.collectAsState
@@ -57,6 +53,7 @@ import app.ailiaili.core.designsystem.VideoListRow
 import app.ailiaili.core.designsystem.pageViewModel
 import app.ailiaili.core.designsystem.aliMaterial
 import app.ailiaili.core.designsystem.smoothWheelScroll
+import app.ailiaili.core.designsystem.stageIcon
 import app.ailiaili.core.model.BangumiDetail
 import app.ailiaili.core.model.BangumiEpisode
 import app.ailiaili.core.model.formatClock
@@ -226,7 +223,7 @@ fun SeasonRoute(
                     item(key = "header") {
                         SeasonHeader(detail, playback?.label.orEmpty(), playback?.let { { onPlay(it.episode, detail.title, episodes, it.startAtMs) } })
                     }
-                    if (episodes.isEmpty()) item(key = "empty") { AliStageNotice("暂无选集", null, Icons.Filled.PlayArrow) }
+                    if (episodes.isEmpty()) item(key = "empty") { AliStageNotice("暂无选集", null, stageIcon("play", filled = true)) }
                     else stickyHeader(key = "episodes") {
                         Row(
                             Modifier.fillMaxWidth().onSizeChanged { episodeHeaderHeight = it.height }
@@ -256,7 +253,7 @@ fun SeasonRoute(
                                     }
                                     if (episodes.size > 1) BiliFilterChip(
                                         selected = reversed, label = if (reversed) "倒序" else "正序",
-                                        leadingIcon = { Icon(Icons.Filled.SwapVert, null, Modifier.size(16.dp)) },
+                                        leadingIcon = { Icon(stageIcon("arrow-up-down"), null, Modifier.size(16.dp)) },
                                         onClick = {
                                             reversed = !reversed
                                             if (state.firstVisibleItemIndex > 0) state.requestScrollToItem(1)
@@ -314,7 +311,7 @@ private fun SeasonRetryAction(label: String, onClick: () -> Unit) {
 private fun EpisodeJumpMenu(ordered: List<BangumiEpisode>, resume: BangumiEpisode?, onJump: (Int) -> Unit) {
     var open by remember { mutableStateOf(false) }
     Box {
-        AliStageIconButton(Icons.Filled.FormatListNumbered, "快速定位选集", { open = true })
+        AliStageIconButton(stageIcon("list-ordered"), "快速定位选集", { open = true })
         AliStageMenu(open, onDismissRequest = { open = false }) {
             val index = resume?.let(ordered::indexOf) ?: -1
             if (index >= 0) BiliMenuItem(

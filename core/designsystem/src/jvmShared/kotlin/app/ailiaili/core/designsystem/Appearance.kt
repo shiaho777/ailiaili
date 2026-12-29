@@ -28,7 +28,6 @@ import ui.feice.mochi.effect.content.rememberMochiThemeRevealState
 import ui.feice.mochi.effect.content.revealIfShadeChanges
 import ui.feice.mochi.nothing.nothingColorScheme
 import ui.feice.mochi.theme.ColorSchemeMode
-import ui.feice.mochi.theme.DefaultKeyColor
 import ui.feice.mochi.theme.MochiColorScheme
 import ui.feice.mochi.theme.PaletteStyle
 import ui.feice.mochi.theme.ThemeController
@@ -101,12 +100,12 @@ fun rememberAppearanceTransition(): (ThemeMode?, () -> Unit) -> Unit {
     }
 }
 
-val DefaultThemeSeed: Color get() = DefaultKeyColor
+val DefaultThemeSeed = Color(0xFF919AA4)
 
 @Composable
 fun appearanceColors(
     mode: ThemeMode,
-    seed: Color,
+    seed: Color?,
     wallpaper: Boolean,
     tint: BackgroundTint,
     options: AppearanceOptions = LocalAppearance.current,
@@ -114,10 +113,13 @@ fun appearanceColors(
 ): ColorScheme {
     val schemeMode = mode.schemeMode(wallpaper)
     val dark = schemeMode.isDark(isSystemInDarkTheme())
-    val controller = remember(schemeMode, seed, options.palette) {
-        ThemeController(schemeMode, seed, options.palette.style)
+    val base = when {
+        options.nothingPalette -> nothingColorScheme(dark)
+        seed == null && !wallpaper -> remember(dark) { snowColors(dark) }
+        else -> remember(schemeMode, seed, options.palette) {
+            ThemeController(schemeMode, seed ?: DefaultThemeSeed, options.palette.style)
+        }.colorScheme(dark)
     }
-    val base = if (options.nothingPalette) nothingColorScheme(dark) else controller.colorScheme(dark)
     val target = remember(base, options.pureBlack, options.nothingPalette, tint) {
         val colors = if (options.nothingPalette) base else base.tinted(tint)
         colors.withPureBlackDark(options.pureBlack)
@@ -126,7 +128,40 @@ fun appearanceColors(
     return remember(colors) { colors.materialColors() }
 }
 
-private fun MochiColorScheme.tinted(tint: BackgroundTint): MochiColorScheme {
+internal fun snowColors(dark: Boolean): MochiColorScheme {
+    val (white, black) = AccentPalette.Default
+    val paper = if (dark) black else white
+    val ink = if (dark) white else black
+    val base = if (dark) ui.feice.mochi.theme.darkColorScheme(DefaultThemeSeed)
+        else ui.feice.mochi.theme.lightColorScheme(DefaultThemeSeed)
+    return base.copy(
+        primary = ink, onPrimary = paper, inversePrimary = paper,
+        primaryContainer = if (dark) Color(0xFF39434E) else Color(0xFFC4CDD5),
+        onPrimaryContainer = ink,
+        secondary = if (dark) Color(0xFFC2CAD2) else Color(0xFF38414A),
+        onSecondary = paper, secondaryContainer = DefaultThemeSeed, onSecondaryContainer = black,
+        tertiary = if (dark) Color(0xFFD3D9DD) else Color(0xFF323A42),
+        onTertiary = paper,
+        tertiaryContainer = if (dark) Color(0xFF363B40) else Color(0xFFD2D7D9),
+        onTertiaryContainer = ink,
+        background = paper, onBackground = ink, surface = paper, onSurface = ink,
+        surfaceTint = DefaultThemeSeed,
+        inverseSurface = ink, inverseOnSurface = paper,
+        surfaceVariant = if (dark) Color(0xFF393F46) else Color(0xFFCED3D6),
+        onSurfaceVariant = if (dark) Color(0xFFBBC3CB) else Color(0xFF414951),
+        outline = if (dark) DefaultThemeSeed else Color(0xFF69737D),
+        outlineVariant = if (dark) Color(0xFF535C66) else Color(0xFFB2BAC0),
+        surfaceDim = if (dark) Color(0xFF191C20) else Color(0xFFC9CFD2),
+        surfaceContainerLowest = if (dark) Color(0xFF191C20) else Color(0xFFF9FAF8),
+        surfaceContainerLow = if (dark) Color(0xFF262A2F) else Color(0xFFF1F3F0),
+        surfaceContainer = if (dark) Color(0xFF2D3238) else Color(0xFFDEE2E2),
+        surfaceContainerHigh = if (dark) Color(0xFF343A41) else Color(0xFFD5DADC),
+        surfaceContainerHighest = if (dark) Color(0xFF3C434B) else Color(0xFFCBD1D5),
+        surfaceBright = if (dark) Color(0xFF414850) else Color(0xFFF9FAF8),
+    )
+}
+
+internal fun MochiColorScheme.tinted(tint: BackgroundTint): MochiColorScheme {
     if (tint == BackgroundTint.Standard) return this
     fun layer(color: Color): Color {
         if (tint == BackgroundTint.Rich) return lerp(color, primaryContainer, .24f)
@@ -142,7 +177,7 @@ private fun MochiColorScheme.tinted(tint: BackgroundTint): MochiColorScheme {
     )
 }
 
-private fun MochiColorScheme.materialColors(): ColorScheme {
+internal fun MochiColorScheme.materialColors(): ColorScheme {
     val base = if (isDark) darkColorScheme() else lightColorScheme()
     return base.copy(
         primary = primary, onPrimary = onPrimary, primaryContainer = primaryContainer,

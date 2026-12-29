@@ -2,8 +2,6 @@ package app.ailiaili.feature.library
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.listSaver
@@ -25,7 +23,7 @@ fun WatchLaterRoute(
 ) {
     val session by AppGraph.repo.session.collectAsState()
     if (!session.loggedIn) {
-        LibrarySignIn("稍后再看", "登录后继续观看你保存的视频。", Icons.Filled.Schedule, onBack, onLogin)
+        LibrarySignIn("稍后再看", "登录后继续观看你保存的视频。", stageIcon("clock"), onBack, onLogin)
         return
     }
     val owner = session.accountKey
@@ -219,16 +217,16 @@ internal fun LaterPage(
                 if (editing) {
                     BiliTextButton({ finish() }) { Text("完成") }
                 } else {
-                    if (hasVideos && !wide) BiliHeaderAction(Icons.Filled.Schedule, "这次看", { planning = true }, showLabel = true)
-                    if (hasVideos && !narrow) BiliHeaderAction(Icons.Filled.Checklist, "多选", { editing = true }, showLabel = labeled, tonal = false)
+                    if (hasVideos && !wide) BiliHeaderAction(stageIcon("clock"), "这次看", { planning = true }, showLabel = true)
+                    if (hasVideos && !narrow) BiliHeaderAction(stageIcon("list-checks"), "多选", { editing = true }, showLabel = labeled, tonal = false)
                     val ready = !busy && staged == null && !vm.loading
                     if (labeled || !hasVideos) {
-                        BiliHeaderAction(Icons.Filled.AddLink, "添加视频", add, showLabel = labeled, enabled = ready)
-                        AliStageIconButton(Icons.Filled.Refresh, "刷新", vm::reload, enabled = ready)
+                        BiliHeaderAction(stageIcon("link"), "添加视频", add, showLabel = labeled, enabled = ready)
+                        AliStageIconButton(stageIcon("refresh-cw"), "刷新", vm::reload, enabled = ready)
                     } else {
                         Box {
                             var menu by remember { mutableStateOf(false) }
-                            AliStageIconButton(Icons.Filled.MoreVert, "更多列表操作", { menu = true })
+                            AliStageIconButton(stageIcon("ellipsis-vertical"), "更多列表操作", { menu = true })
                             AliStageMenu(menu, { menu = false }) {
                                 if (narrow) BiliMenuItem(text = "多选", onClick = { menu = false; editing = true })
                                 BiliMenuItem(text = "添加视频", enabled = ready, onClick = { menu = false; add() })
@@ -269,7 +267,7 @@ internal fun LaterPage(
                                         finish()
                                     }, clear = { confirm = LaterRemoval(remaining, all = true) })
                             }
-                            if (vm.error != null) LibraryChip(Icons.Filled.Refresh, "刷新失败，重试", vm::reload)
+                            if (vm.error != null) LibraryChip(stageIcon("refresh-cw"), "刷新失败，重试", vm::reload)
                             AliTabContent(stage, Modifier.weight(1f)) {
                                 if (shown.isEmpty()) {
                                     BiliEmptyState("没有匹配的视频", Modifier.fillMaxSize(),

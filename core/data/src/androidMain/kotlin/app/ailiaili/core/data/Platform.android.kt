@@ -283,7 +283,7 @@ actual fun notifyUser(title: String, message: String): Boolean = runCatching {
         android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE,
     )
     val notification = android.app.Notification.Builder(context, channelId)
-        .setSmallIcon(android.R.drawable.ic_dialog_info)
+        .setSmallIcon(R.drawable.ic_mochi_bell)
         .setContentTitle(title)
         .setContentText(message)
         .setAutoCancel(true)

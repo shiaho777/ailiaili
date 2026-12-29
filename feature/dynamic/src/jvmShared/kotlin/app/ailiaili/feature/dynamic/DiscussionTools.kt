@@ -2,11 +2,6 @@ package app.ailiaili.feature.dynamic
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -76,7 +71,7 @@ internal fun DiscussionBar(
         if (focused != null) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                AliStageIconButton(Icons.AutoMirrored.Filled.ArrowBack, "返回评论列表", vm::leaveDiscussion)
+                AliStageIconButton(stageIcon("arrow-left"), "返回评论列表", vm::leaveDiscussion)
                 Column(Modifier.weight(1f)) {
                     Text("楼中楼 · ${maxOf(focused.replyCount, vm.replyExtra[focused.rpid]?.size ?: 0)} 条回复",
                         style = MaterialTheme.typography.titleSmall, color = colors.onSurface, maxLines = 1)
@@ -126,13 +121,13 @@ internal fun DiscussionBar(
                         modifier = Modifier.width(if (compact) 118.dp else 158.dp),
                         underline = true,
                     )
-                    AliStageIconButton(Icons.Filled.Search, "搜索和筛选评论", { vm.searching = true })
+                    AliStageIconButton(stageIcon("search"), "搜索和筛选评论", { vm.searching = true })
                     if (vm.refreshingComments) {
                         Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) {
                             BiliBusyIndicator(Modifier.size(18.dp))
                         }
                     } else {
-                        AliStageIconButton(Icons.Filled.Refresh, "刷新评论", {
+                        AliStageIconButton(stageIcon("refresh-cw"), "刷新评论", {
                             vm.loadComments(reset = true)
                             onResetPosition()
                         })

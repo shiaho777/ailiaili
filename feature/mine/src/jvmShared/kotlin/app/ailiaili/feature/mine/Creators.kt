@@ -4,8 +4,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.OpenInNew
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -37,7 +35,7 @@ internal fun CreatorRow(row: ShelfCreator, active: Boolean, choose: (String) -> 
             Text("${row.videos} 个视频" + if (row.notes > 0) " · ${row.notes} 条笔记" else "",
                 style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
         }
-        if (row.mid > 0) AliStageIconButton(Icons.Filled.OpenInNew, "进入${row.name}的空间", { onSpace(row.mid) })
+        if (row.mid > 0) AliStageIconButton(stageIcon("external-link"), "进入${row.name}的空间", { onSpace(row.mid) })
     }
 }
 

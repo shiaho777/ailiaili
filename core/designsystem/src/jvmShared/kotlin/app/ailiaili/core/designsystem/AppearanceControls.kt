@@ -1,8 +1,11 @@
 package app.ailiaili.core.designsystem
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -15,8 +18,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
@@ -31,7 +36,6 @@ import ui.feice.mochi.basic.MochiDialogTextField
 import ui.feice.mochi.basic.MochiSegmentedControl
 import ui.feice.mochi.basic.MochiSegmentedDefaults
 import ui.feice.mochi.effect.overscroll.MochiScrollDefaults
-import ui.feice.mochi.list.MochiListPickerRow
 import ui.feice.mochi.list.MochiListRow
 import ui.feice.mochi.picker.MochiSeedPalette
 import ui.feice.mochi.picker.MochiSeedPaletteDefaults
@@ -49,7 +53,7 @@ fun AppearanceSwitch(title: String, checked: Boolean, change: (Boolean) -> Unit,
 
 @Composable
 fun AppearancePicker(title: String, labels: List<String>, selected: Int, choose: (Int) -> Unit) {
-    MochiListPickerRow(title, remember(labels) { labels.toImmutableList() }, selected, choose)
+    SettingsPicker(title, labels, selected, labels[selected], choose = choose)
 }
 
 @Composable
@@ -117,9 +121,25 @@ fun AppearanceChoice(
 fun isThemeSeed(hex: String): Boolean = MochiSeedPaletteDefaults.Seeds.any { it.accentHex().equals(hex, true) }
 
 @Composable
-fun ThemeSeedPicker(seed: Color?, palette: ThemePalette, select: (Color) -> Unit) {
+fun ThemeSeedPicker(seed: Color?, palette: ThemePalette, wallpaper: Boolean, select: (Color?) -> Unit) {
+    val fixed = seed == null && !wallpaper
+    MochiListRow(
+        title = "玄武黑 · 风雪灰 · 雪浪白",
+        selected = fixed,
+        checked = fixed,
+        role = Role.RadioButton,
+        onClick = { if (!fixed) select(null) },
+        leadingSize = 48.dp,
+        leading = {
+            Row(Modifier.size(48.dp, 26.dp).clip(CircleShape).border(1.dp, MaterialTheme.colorScheme.outlineVariant, CircleShape)) {
+                Spacer(Modifier.weight(1f).fillMaxHeight().background(AccentPalette.Default.deep))
+                Spacer(Modifier.weight(1f).fillMaxHeight().background(DefaultThemeSeed))
+                Spacer(Modifier.weight(1f).fillMaxHeight().background(AccentPalette.Default.pale))
+            }
+        },
+    )
     MochiSeedPalette(
-        selected = seed,
+        selected = if (wallpaper) null else seed,
         onSelect = select,
         style = palette.style,
         modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
@@ -134,7 +154,7 @@ fun appearanceFlingBehavior() = MochiScrollDefaults.flingBehavior()
 
 @Composable
 fun AppearanceGuideRow(open: () -> Unit) {
-    MochiListRow("重新打开外观引导", onClick = open, chevron = true)
+    MochiListRow("重新打开外观引导", onClick = open, trailing = { SettingsChevron() })
 }
 
 @Composable
@@ -152,7 +172,7 @@ fun SmallestWidthRow(value: Int, apply: (Int) -> Unit) {
             else -> "$value dp · 当前 $current dp"
         },
         onClick = { draft = current.toString(); editing = true },
-        chevron = true,
+        trailing = { SettingsChevron() },
     )
     val width = draft.toIntOrNull()?.takeIf { it in range && system in 320..1920 }
     val limits = "${range.first}–${range.last} dp"

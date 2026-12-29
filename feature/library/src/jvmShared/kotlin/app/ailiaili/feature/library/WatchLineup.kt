@@ -6,8 +6,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -80,8 +78,8 @@ internal fun WatchLineupPanel(
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text("这次看", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
             if (mix.fixed.isNotEmpty()) BiliTextButton({ change(mix.copy(fixed = emptyList(), skipped = emptySet())) }) { Text("清除手选") }
-            AliStageIconButton(Icons.Filled.EditCalendar, "自定义可用时间", { custom = true })
-            if (close != null) AliStageIconButton(Icons.Filled.Close, "收起片单", close)
+            AliStageIconButton(stageIcon("calendar-clock"), "自定义可用时间", { custom = true })
+            if (close != null) AliStageIconButton(stageIcon("x"), "收起片单", close)
         }
         StageLazyColumn(Modifier.weight(1f).fillMaxWidth().smoothWheelScroll(list, LocalWheelSpeed.current).testTag("later-plan-list"),
             state = list, verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -126,9 +124,9 @@ internal fun WatchLineupPanel(
                             color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                     if (!manual) {
-                        AliStageIconButton(Icons.Filled.LockOpen, "保留${video.title}", { change(mix.toggle(video.stableKey)) })
+                        AliStageIconButton(stageIcon("lock-open"), "保留${video.title}", { change(mix.toggle(video.stableKey)) })
                     } else if (index > 0) {
-                        AliStageIconButton(Icons.Filled.ArrowUpward, "上移${video.title}", {
+                        AliStageIconButton(stageIcon("arrow-up"), "上移${video.title}", {
                             val keys = mix.fixed.toMutableList()
                             val i = keys.indexOf(video.stableKey)
                             val before = keys.indexOf(plan.videos[index - 1].stableKey)
@@ -136,7 +134,7 @@ internal fun WatchLineupPanel(
                             change(mix.copy(fixed = keys))
                         })
                     }
-                    AliStageIconButton(Icons.Filled.Close, "临时排除${video.title}", { change(mix.exclude(video.stableKey)) })
+                    AliStageIconButton(stageIcon("x"), "临时排除${video.title}", { change(mix.exclude(video.stableKey)) })
                 }
             }
         }
@@ -148,7 +146,7 @@ internal fun WatchLineupPanel(
             }, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
         }
         BiliPrimaryButton({ start(plan.videos) }, enabled = plan.videos.isNotEmpty(), modifier = Modifier.fillMaxWidth()) {
-            Icon(Icons.Filled.PlayArrow, null, Modifier.size(19.dp))
+            Icon(stageIcon("play", filled = true), null, Modifier.size(19.dp))
             Spacer(Modifier.width(6.dp))
             Text(action)
         }

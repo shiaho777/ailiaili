@@ -23,16 +23,6 @@ import androidx.compose.foundation.pager.PagerDefaults
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.VerticalPager
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Message
-import androidx.compose.material.icons.automirrored.filled.PlaylistPlay
-import androidx.compose.material.icons.automirrored.filled.ViewList
-import androidx.compose.material.icons.filled.Download
-import androidx.compose.material.icons.filled.GridView
-import androidx.compose.material.icons.filled.History
-import androidx.compose.material.icons.filled.MoreHoriz
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -85,6 +75,7 @@ import app.ailiaili.core.designsystem.aliSpring
 import app.ailiaili.core.designsystem.rememberContentFilterEditor
 import app.ailiaili.core.designsystem.rememberFilteredVideos
 import app.ailiaili.core.designsystem.shellBottomClearance
+import app.ailiaili.core.designsystem.stageIcon
 import app.ailiaili.core.model.VideoItem
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -228,18 +219,18 @@ private fun FeedHeader(
     var menu by remember { mutableStateOf(false) }
     val menuButton: @Composable (Boolean) -> Unit = { medium ->
         Box {
-            AliStageIconButton(Icons.Filled.MoreHoriz, "首页菜单", { menu = true })
+            AliStageIconButton(stageIcon("ellipsis"), "首页菜单", { menu = true })
             AliStageMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                if (!medium) HomeMenuEntry("搜索", Icons.Filled.Search) { menu = false; onSearch() }
-                if (!medium && vm.queue.items.isNotEmpty()) HomeMenuEntry("队列 ${vm.queue.items.size}", Icons.AutoMirrored.Filled.PlaylistPlay) {
+                if (!medium) HomeMenuEntry("搜索", stageIcon("search")) { menu = false; onSearch() }
+                if (!medium && vm.queue.items.isNotEmpty()) HomeMenuEntry("队列 ${vm.queue.items.size}", stageIcon("list-video")) {
                     menu = false
                     vm.queue.editing = true
                 }
-                if (!medium) HomeMenuEntry("刷新片流", Icons.Filled.Refresh, !vm.feed.loading) { menu = false; vm.refresh() }
-                HomeMenuEntry("历史", Icons.Filled.History) { menu = false; onHistory() }
-                HomeMenuEntry("离线", Icons.Filled.Download) { menu = false; onOffline() }
+                if (!medium) HomeMenuEntry("刷新片流", stageIcon("refresh-cw"), !vm.feed.loading) { menu = false; vm.refresh() }
+                HomeMenuEntry("历史", stageIcon("rotate-ccw-clock")) { menu = false; onHistory() }
+                HomeMenuEntry("离线", stageIcon("download")) { menu = false; onOffline() }
                 val label = if (unread > 0) "消息（${unread.coerceAtMost(99)}${if (unread > 99) "+" else ""}）" else "消息"
-                HomeMenuEntry(label, Icons.AutoMirrored.Filled.Message) { menu = false; onMessages() }
+                HomeMenuEntry(label, stageIcon("message-square-text")) { menu = false; onMessages() }
             }
         }
     }
@@ -254,27 +245,27 @@ private fun FeedHeader(
                 horizontalArrangement = Arrangement.spacedBy(if (medium) 4.dp else 2.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                BiliHeaderAction(Icons.Filled.GridView, "网格", onBrowse, showLabel = roomy, tonal = false)
+                BiliHeaderAction(stageIcon("layout-grid"), "网格", onBrowse, showLabel = roomy, tonal = false)
                 if (medium) BiliVerticalDivider(Modifier.height(18.dp), color = colors.outlineVariant)
                 Box(Modifier.weight(1f)) {
                     HomeChannelTabs(vm, Modifier.widthIn(max = 304.dp * scale).fillMaxWidth(), underline = true)
                 }
                 if (medium && vm.queue.items.isNotEmpty()) {
-                    BiliHeaderAction(Icons.AutoMirrored.Filled.PlaylistPlay, "队列 ${vm.queue.items.size}",
+                    BiliHeaderAction(stageIcon("list-video"), "队列 ${vm.queue.items.size}",
                         { vm.queue.editing = true }, showLabel = roomy, tonal = false)
                 }
                 if (count > 0) {
                     val position = vm.feed.previewPage.coerceIn(0, count - 1) + 1
-                    if (medium) BiliHeaderAction(Icons.AutoMirrored.Filled.ViewList,
+                    if (medium) BiliHeaderAction(stageIcon("list"),
                         if (directory) "收起目录" else "目录  $position / $count", onDirectory,
                         showLabel = true, tonal = directory)
-                    else AliStageIconButton(Icons.AutoMirrored.Filled.ViewList, "片流目录", onDirectory, selected = directory)
+                    else AliStageIconButton(stageIcon("list"), "片流目录", onDirectory, selected = directory)
                 }
                 if (medium) {
-                    AliStageIconButton(Icons.Filled.Search, "搜索", onSearch)
+                    AliStageIconButton(stageIcon("search"), "搜索", onSearch)
                     if (vm.feed.refreshing) Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) {
                         BiliBusyIndicator(Modifier.size(18.dp))
-                    } else AliStageIconButton(Icons.Filled.Refresh, "刷新片流", vm::refresh, enabled = !vm.feed.loading)
+                    } else AliStageIconButton(stageIcon("refresh-cw"), "刷新片流", vm::refresh, enabled = !vm.feed.loading)
                 }
                 menuButton(medium)
             }

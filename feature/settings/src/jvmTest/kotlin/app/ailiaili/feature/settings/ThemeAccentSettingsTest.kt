@@ -133,10 +133,11 @@ class ThemeAccentSettingsTest {
                 }
             }
         }
-        onNodeWithText("默认 · #2B6A5A").assertExists()
-        onAllNodes(isSelectable()).assertCountEquals(14)
+        onNodeWithText("默认配色").assertExists()
+        onNodeWithText("玄武黑 · 风雪灰 · 雪浪白").assertIsSelected()
+        onAllNodes(isSelectable()).assertCountEquals(15)
         onNodeWithText("经典色").performClick()
-        onAllNodes(isSelectable()).assertCountEquals(20)
+        onAllNodes(isSelectable()).assertCountEquals(21)
         for ((name, hex) in listOf("浅蓝" to "E3ECFF", "浅绿" to "DCF3E5", "浅粉" to "FFE3EC", "烟紫" to "EBE5F6")) {
             onNodeWithText(name).performClick()
             onNodeWithText(name).assertIsSelected()
@@ -163,9 +164,15 @@ class ThemeAccentSettingsTest {
             assertNull(preview)
             assertEquals("D2AC38", settings.accentHex)
         }
+        onNodeWithText("玄武黑 · 风雪灰 · 雪浪白").performClick().assertIsSelected()
+        runOnIdle {
+            assertEquals("", settings.accentHex)
+            assertEquals("D2AC38", settings.customAccentHex)
+            assertEquals(BackgroundTint.Rich, settings.backgroundTint)
+        }
         onNodeWithText("恢复默认").performClick()
-        onNodeWithText("默认 · #2B6A5A").assertExists()
-        onAllNodes(isSelectable())[0].assertIsSelected()
+        onNodeWithText("默认配色").assertExists()
+        onNodeWithText("玄武黑 · 风雪灰 · 雪浪白").assertIsSelected()
         runOnIdle {
             assertEquals("", settings.accentHex)
             assertEquals(BackgroundTint.Standard, settings.backgroundTint)

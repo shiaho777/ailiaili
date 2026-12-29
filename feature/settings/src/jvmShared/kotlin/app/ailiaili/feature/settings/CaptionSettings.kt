@@ -2,8 +2,6 @@ package app.ailiaili.feature.settings
 
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -60,7 +58,7 @@ internal fun SettingsPane.CaptionSettings() {
     val defaults = remember { AppSettings() }
     StageSwap(tab, Modifier.fillMaxWidth()) { selected ->
         when (selected) {
-            0 -> SettingsCard("字幕样式", Icons.Filled.ClosedCaption, anchor(SettingTarget.Subtitle), action = {
+            0 -> SettingsCard("字幕样式", stageIcon("captions"), anchor(SettingTarget.Subtitle), action = {
                 BiliTextButton(onClick = {
                     update { it.copy(subtitleFontSp = defaults.subtitleFontSp, subtitleBottomPercent = defaults.subtitleBottomPercent) }
                 }, enabled = prefs.subtitleFontSp != defaults.subtitleFontSp ||
@@ -74,7 +72,7 @@ internal fun SettingsPane.CaptionSettings() {
                 }
                 BiliSettingsNote("在播放时选择字幕语言、开关和延迟")
             }
-            1 -> SettingsCard("弹幕外观", Icons.Filled.ChatBubbleOutline, anchor(SettingTarget.Appearance)) {
+            1 -> SettingsCard("弹幕外观", stageIcon("message-circle"), anchor(SettingTarget.Appearance)) {
                 BiliSwitchRow("显示弹幕", prefs.danmakuEnabled, { on -> update { it.copy(danmakuEnabled = on) } })
                 PrecisionSlider("显示区域", prefs.danmakuAreaPercent, 25..100, "%", preview = { area = it }) { value ->
                     update { it.copy(danmakuAreaPercent = value) }
@@ -95,7 +93,7 @@ internal fun SettingsPane.CaptionSettings() {
 
 @Composable
 private fun SettingsPane.Filters() {
-    SettingsCard("弹幕过滤", Icons.Filled.FilterAlt, anchor(SettingTarget.Filter)) {
+    SettingsCard("弹幕过滤", stageIcon("list-filter"), anchor(SettingTarget.Filter)) {
         BiliSwitchRow("智能屏蔽", prefs.danmakuSmartFilter, { on -> update { it.copy(danmakuSmartFilter = on) } },
             supporting = "过滤超长和刷屏弹幕")
         val types = listOf("滚动" to prefs.danmakuFilterScroll, "固定" to prefs.danmakuFilterFixed,
@@ -122,7 +120,7 @@ private fun SettingsPane.Filters() {
             update { it.copy(danmakuBlockKeywords = keywordTokens(text).joinToString("\n")) }
         }
     }
-    SettingsCard("弹幕时间偏移", Icons.Filled.Schedule, anchor(SettingTarget.Delay)) {
+    SettingsCard("弹幕时间偏移", stageIcon("clock"), anchor(SettingTarget.Delay)) {
         DanmakuDelayControl(prefs.danmakuDelayMs, { value -> update { it.copy(danmakuDelayMs = value) } },
             Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
         BiliSettingsNote("只影响点播，直播弹幕保持实时")

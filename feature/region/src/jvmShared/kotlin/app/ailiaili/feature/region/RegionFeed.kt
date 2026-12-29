@@ -6,8 +6,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -103,10 +101,10 @@ internal fun RegionFeed(
                             item {
                                 if (allowed.isEmpty()) {
                                     AliStageNotice("当前视频已被内容筛选隐藏", ContentFilter.summary(),
-                                        Icons.Filled.FilterList, actionLabel = "调整内容筛选", onAction = editor)
+                                        stageIcon("list-filter"), actionLabel = "调整内容筛选", onAction = editor)
                                 } else {
                                     AliStageNotice("已加载的视频中没有匹配项", if (canLoad) "可以加载更多视频继续查找" else null,
-                                        Icons.Filled.Search, actionLabel = "清除筛选", onAction = {
+                                        stageIcon("search"), actionLabel = "清除筛选", onAction = {
                                             filter = RegionFilter(sort = filter.sort)
                                             top()
                                         })
@@ -139,7 +137,7 @@ internal fun RegionFeed(
                 derivedStateOf { (if (listMode) list.firstVisibleItemIndex else grid.firstVisibleItemIndex) > 0 }
             }
             if (away && shown.isNotEmpty()) {
-                BiliFloatButton(Icons.Filled.KeyboardArrowUp, "回到顶部",
+                BiliFloatButton(stageIcon("chevron-up"), "回到顶部",
                     Modifier.align(Alignment.BottomEnd).padding(end = 10.dp, bottom = bottom + 14.dp)) {
                     scope.launch { if (listMode) list.animateScrollToItem(0) else grid.animateScrollToItem(0) }
                 }

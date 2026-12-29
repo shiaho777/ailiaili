@@ -2,8 +2,6 @@ package app.ailiaili.feature.library
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -37,7 +35,7 @@ internal fun HistoryTimeline(
                         restricted -> "没找到符合条件的记录"
                         vm.items.isNotEmpty() -> "观看记录已被内容筛选隐藏"
                         else -> "还没有观看记录"
-                    }, icon = Icons.Filled.History, action = {
+                    }, icon = stageIcon("rotate-ccw-clock"), action = {
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             if (more) BiliTextButton(next) { Text("继续向前查找") }
                             if (restricted) BiliTextButton(reset) { Text("清除筛选") }
@@ -89,23 +87,23 @@ private fun HistoryRow(
     })
     val menu: @Composable (() -> Unit) -> Unit = { close ->
         if (!item.isLive) {
-            BiliMenuItem(text = "从头播放", leadingIcon = { Icon(Icons.Filled.Replay, null) },
+            BiliMenuItem(text = "从头播放", leadingIcon = { Icon(stageIcon("rotate-ccw"), null) },
                 onClick = { close(); open(0L) })
         }
-        BiliMenuItem(text = "查看前后记录", leadingIcon = { Icon(Icons.Filled.ViewTimeline, null) },
+        BiliMenuItem(text = "查看前后记录", leadingIcon = { Icon(stageIcon("list-clock"), null) },
             onClick = { close(); around() })
         if (row.notes.isNotEmpty()) BiliMenuItem(text = "时间笔记 · ${row.notes.size}",
-            leadingIcon = { Icon(Icons.Filled.Bookmarks, null) }, onClick = { close(); notes() })
-        if (item.ownerMid > 0) BiliMenuItem(text = "查看主页", leadingIcon = { Icon(Icons.Filled.Person, null) },
+            leadingIcon = { Icon(stageIcon("notebook-tabs"), null) }, onClick = { close(); notes() })
+        if (item.ownerMid > 0) BiliMenuItem(text = "查看主页", leadingIcon = { Icon(stageIcon("user-round"), null) },
             onClick = { close(); author() })
         BiliMenuItem(text = "删除记录", destructive = true, enabled = canRemove,
-            leadingIcon = { Icon(Icons.Filled.DeleteOutline, null, tint = colors.error) }, onClick = { close(); remove() })
+            leadingIcon = { Icon(stageIcon("trash"), null, tint = colors.error) }, onClick = { close(); remove() })
     }
     SwipeToDismissBox(state = swipe, enableDismissFromStartToEnd = false, enableDismissFromEndToStart = canRemove,
         backgroundContent = {
             if (swipe.dismissDirection == SwipeToDismissBoxValue.EndToStart) {
                 Box(Modifier.fillMaxSize().padding(end = 22.dp), contentAlignment = Alignment.CenterEnd) {
-                    Icon(Icons.Filled.DeleteOutline, "删除记录", tint = colors.error)
+                    Icon(stageIcon("trash"), "删除记录", tint = colors.error)
                 }
             }
         }) {
@@ -133,9 +131,9 @@ private fun HistoryRow(
             },
             menuButtonLabel = if (checked == null) "更多操作 · ${item.title}" else null,
             trailing = if (checked != null || !spacious) null else ({
-                if (row.notes.isNotEmpty()) AliStageIconButton(Icons.Filled.Bookmark, "查看时间笔记", notes)
+                if (row.notes.isNotEmpty()) AliStageIconButton(stageIcon("bookmark", filled = true), "查看时间笔记", notes)
                 row.startMs?.takeIf { it > 0L }?.let { start ->
-                    LibraryChip(Icons.Filled.PlayArrow, "续看 ${formatClock(start)}", { open(start) })
+                    LibraryChip(stageIcon("play", filled = true), "续看 ${formatClock(start)}", { open(start) })
                 }
             }),
         )
@@ -146,9 +144,9 @@ private fun HistoryRow(
 internal fun HistorySelection(count: Int, total: Int, busy: Boolean, all: () -> Unit, delete: () -> Unit, clear: () -> Unit) {
     FlowRow(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp), itemVerticalAlignment = Alignment.CenterVertically) {
-        LibraryChip(Icons.Filled.DoneAll, if (count > 0 && count == total) "取消全选" else "全选", all, enabled = total > 0)
-        LibraryChip(Icons.Filled.DeleteOutline, "删除所选 ($count)", delete, enabled = !busy && count > 0, danger = true)
-        AliStageIconButton(Icons.Filled.DeleteSweep, "清空全部云端历史", clear, enabled = !busy)
+        LibraryChip(stageIcon("check-check"), if (count > 0 && count == total) "取消全选" else "全选", all, enabled = total > 0)
+        LibraryChip(stageIcon("trash"), "删除所选 ($count)", delete, enabled = !busy && count > 0, danger = true)
+        AliStageIconButton(stageIcon("list-x"), "清空全部云端历史", clear, enabled = !busy)
     }
 }
 

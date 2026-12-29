@@ -2,9 +2,6 @@ package app.ailiaili.feature.space
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.*
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ViewList
-import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -92,10 +89,10 @@ internal fun VideoTools(
                     Text("共 $total 个", style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.align(Alignment.CenterVertically).padding(end = 10.dp))
                 }
-                BiliHeaderAction(Icons.Filled.PlayArrow, if (pane.pending) "查找中" else "播放当前 ${queue.size} 个",
+                BiliHeaderAction(stageIcon("play", filled = true), if (pane.pending) "查找中" else "播放当前 ${queue.size} 个",
                     { play(queue) }, showLabel = true, enabled = active)
-                AliStageIconButton(Icons.Filled.Shuffle, "随机播放当前结果", { play(queue.shuffled()) }, enabled = active && queue.size > 1)
-                AliStageIconButton(if (pane.list) Icons.Filled.GridView else Icons.AutoMirrored.Filled.ViewList,
+                AliStageIconButton(stageIcon("shuffle"), "随机播放当前结果", { play(queue.shuffled()) }, enabled = active && queue.size > 1)
+                AliStageIconButton(stageIcon(if (pane.list) "layout-grid" else "list"),
                     if (pane.list) "切换网格" else "切换列表", { pane.list = !pane.list })
             }
         }
@@ -124,8 +121,8 @@ internal fun VideoLine(item: VideoItem, onVideo: (VideoItem) -> Unit, panel: Boo
             if (item.author.isNotBlank()) Text(item.author, style = MaterialTheme.typography.bodySmall,
                 maxLines = 1, color = MaterialTheme.colorScheme.onSurfaceVariant)
             MetaRow(listOfNotNull(
-                if (item.viewCount > 0) MetaSpec(Icons.Filled.PlayArrow, formatCount(item.viewCount), MetricTone.Play) else null,
-                if (item.pubdate > 0) MetaSpec(Icons.Filled.Schedule, formatRelativeTime(item.pubdate)) else null,
+                if (item.viewCount > 0) MetaSpec(stageIcon("play", filled = true), formatCount(item.viewCount), MetricTone.Play) else null,
+                if (item.pubdate > 0) MetaSpec(stageIcon("clock"), formatRelativeTime(item.pubdate)) else null,
             ))
         },
     )

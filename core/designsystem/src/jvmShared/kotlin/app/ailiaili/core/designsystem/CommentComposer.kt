@@ -14,13 +14,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Reply
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.CloseFullscreen
-import androidx.compose.material.icons.filled.OpenInFull
-import androidx.compose.material.icons.outlined.Schedule
-import androidx.compose.material.icons.outlined.SentimentSatisfiedAlt
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -149,14 +142,14 @@ fun CommentComposer(
             else -> 3
         }
         val smile: @Composable () -> Unit = {
-            AliStageIconButton(Icons.Outlined.SentimentSatisfiedAlt, if (emotes) "收起表情" else "插入表情", {
+            AliStageIconButton(stageIcon("face-slightly-smiling"), if (emotes) "收起表情" else "插入表情", {
                 emotes = !emotes
                 if (emotes) keyboard?.hide() else focus.request()
             }, modifier = tool, selected = emotes, iconSize = 21.dp)
         }
         val tools: @Composable () -> Unit = {
             AliStageIconButton(
-                if (expanded) Icons.Filled.CloseFullscreen else Icons.Filled.OpenInFull,
+                stageIcon(if (expanded) "shrink" else "expand"),
                 if (expanded) "收起输入框" else "展开输入框",
                 {
                     expanded = !expanded
@@ -181,20 +174,20 @@ fun CommentComposer(
             if (replyingTo != null && !short) {
                 Row(Modifier.fillMaxWidth().padding(start = 8.dp, top = 4.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                    Icon(Icons.AutoMirrored.Filled.Reply, null, Modifier.size(16.dp), tint = colors.primary)
+                    Icon(stageIcon("reply"), null, Modifier.size(16.dp), tint = colors.primary)
                     Column(Modifier.weight(1f)) {
                         Text("回复 @$replyingTo", color = colors.primary, style = MaterialTheme.typography.labelLarge,
                             maxLines = 1, overflow = TextOverflow.Ellipsis)
                         if (!quote.isNullOrBlank()) Text(quote, color = colors.onSurfaceVariant,
                             style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
-                    AliStageIconButton(Icons.Filled.Close, "取消回复", { onCancelReply(); focus.request() }, iconSize = 18.dp)
+                    AliStageIconButton(stageIcon("x"), "取消回复", { onCancelReply(); focus.request() }, iconSize = 18.dp)
                 }
             }
             Row(Modifier.fillMaxWidth().padding(top = 4.dp, bottom = if (separateTools) 0.dp else 4.dp),
                 verticalAlignment = Alignment.Bottom) {
                 if (short && replyingTo != null) {
-                    AliStageIconButton(Icons.Filled.Close, "取消回复", { onCancelReply(); focus.request() }, iconSize = 18.dp)
+                    AliStageIconButton(stageIcon("x"), "取消回复", { onCancelReply(); focus.request() }, iconSize = 18.dp)
                 } else if (!separateTools) smile()
                 BasicTextField(
                     value = field,
@@ -231,7 +224,7 @@ fun CommentComposer(
                     Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically) {
                         smile()
                         if (currentTime != null && !tooLong) {
-                            BiliHeaderAction(Icons.Outlined.Schedule, "插入时间点", {
+                            BiliHeaderAction(stageIcon("clock"), "插入时间点", {
                                 val time = currentTime()
                                 if (time == null) QuickActions.showToast("播放位置还未确定，请稍后重试")
                                 else insert(field.momentText(time))

@@ -19,8 +19,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -95,7 +93,7 @@ fun VideoListRow(
         ).prepareVideoOnPress(playback)
     }
     val background by animateColorAsState(
-        if (checked ?: selected) colors.secondaryContainer else if (panel) colors.fillFor(AliMaterial.Panel) else Color.Transparent,
+        if (checked ?: selected) colors.selectionSurface else if (panel) colors.fillFor(AliMaterial.Panel) else Color.Transparent,
         animationSpec = aliSpring(AliSpring.Snappy),
         label = "videoListRowBg",
     )
@@ -205,7 +203,7 @@ fun VideoListRow(
             val overflow: @Composable () -> Unit = {
                 if (hasMenu && menuButtonLabel != null) {
                     Box {
-                        AliStageIconButton(Icons.Filled.MoreVert, menuButtonLabel, { menuOpen = true },
+                        AliStageIconButton(stageIcon("ellipsis-vertical"), menuButtonLabel, { menuOpen = true },
                             modifier = if (compact) Modifier.size(34.dp, 44.dp) else Modifier)
                         menu()
                     }

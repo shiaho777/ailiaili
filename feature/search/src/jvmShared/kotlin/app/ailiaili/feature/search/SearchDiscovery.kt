@@ -9,10 +9,6 @@ import androidx.compose.foundation.lazy.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.TrendingUp
-import androidx.compose.material.icons.filled.*
-import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -119,10 +115,10 @@ internal fun SearchDiscovery(
                     }
                     BiliTextButton({ finish() }) { Text("完成") }
                 } else {
-                    PanelTitle(Icons.Filled.History, "最近搜索")
+                    PanelTitle(stageIcon("rotate-ccw-clock"), "最近搜索")
                     Spacer(Modifier.weight(1f))
                     BiliFilterChip(!recording, { onRecording(!recording) }, "不记录",
-                        leadingIcon = if (!recording) ({ Icon(Icons.Filled.Check, null, Modifier.size(15.dp)) }) else null)
+                        leadingIcon = if (!recording) ({ Icon(stageIcon("check"), null, Modifier.size(15.dp)) }) else null)
                     if (history.isNotEmpty()) BiliTextButton({ managing = true }) { Text("管理") }
                 }
             }) {
@@ -136,8 +132,8 @@ internal fun SearchDiscovery(
                     }
                     (if (allPins) pins else pins.take(3)).forEach { pin ->
                         val detail = if (pin.kind == ContentKind.Video) "${pin.kind.searchLabel} · ${pin.toQuery().order.label}" else pin.kind.searchLabel
-                        SearchRow(pin.keyword, { openPin(pin) }, icon = Icons.Filled.PushPin, detail = detail) {
-                            AliStageIconButton(Icons.Filled.Close, "取消固定：${pin.keyword} · $detail", { setPinned(pin, false) }, iconSize = 17.dp)
+                        SearchRow(pin.keyword, { openPin(pin) }, icon = stageIcon("pin", filled = true), detail = detail) {
+                            AliStageIconButton(stageIcon("x"), "取消固定：${pin.keyword} · $detail", { setPinned(pin, false) }, iconSize = 17.dp)
                         }
                     }
                     BiliHorizontalDivider(Modifier.padding(horizontal = 10.dp, vertical = 6.dp), color = colors.outlineVariant.copy(alpha = .4f))
@@ -153,8 +149,8 @@ internal fun SearchDiscovery(
                         } else {
                             val pin = PinnedSearch(word, kind, if (kind == ContentKind.Video) order.value else SearchOrder.Relevance.value)
                             val pinned = pin in pins
-                            SearchRow(word, { onSearch(word) }, icon = Icons.Filled.History) {
-                                AliStageIconButton(if (pinned) Icons.Filled.PushPin else Icons.Outlined.PushPin,
+                            SearchRow(word, { onSearch(word) }, icon = stageIcon("rotate-ccw-clock")) {
+                                AliStageIconButton(stageIcon("pin", filled = pinned),
                                     if (pinned) "取消固定：$word" else "固定搜索：$word",
                                     { setPinned(pin, !pinned) }, selected = pinned, iconSize = 17.dp)
                                 FillButton(word, onFill)
@@ -169,10 +165,10 @@ internal fun SearchDiscovery(
         }
         val trending: @Composable (Modifier) -> Unit = { modifier ->
             DiscoveryPanel(modifier, wide, header = {
-                PanelTitle(Icons.AutoMirrored.Filled.TrendingUp, "热搜")
+                PanelTitle(stageIcon("trending-up"), "热搜")
                 Spacer(Modifier.weight(1f))
                 if (trends.loading) BiliBusyIndicator(Modifier.padding(12.dp).size(18.dp))
-                else BiliHeaderAction(Icons.Filled.Refresh, "刷新热搜", refresh, showLabel = true, tonal = false)
+                else BiliHeaderAction(stageIcon("refresh-cw"), "刷新热搜", refresh, showLabel = true, tonal = false)
             }) {
                 if (trends.failed) Row(Modifier.padding(start = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(if (trends.words.isEmpty()) "热搜加载失败" else "刷新失败，仍显示上次的热搜",
@@ -224,7 +220,7 @@ private fun PanelTitle(icon: ImageVector, label: String) {
 
 @Composable
 private fun FillButton(word: String, onFill: (String) -> Unit) {
-    AliStageIconButton(Icons.Filled.NorthWest, "填入搜索框：$word", { onFill(word) }, iconSize = 17.dp)
+    AliStageIconButton(stageIcon("arrow-up-left"), "填入搜索框：$word", { onFill(word) }, iconSize = 17.dp)
 }
 
 @Composable
@@ -248,10 +244,10 @@ internal fun SearchSuggestionPanel(
         itemsIndexed(suggestions) { index, suggestion ->
             SearchRow(suggestion.label, { onSelect(suggestion) }, highlighted = index == selectedIndex, query = query,
                 icon = when (suggestion.source) {
-                    SearchSuggestionSource.Recent -> Icons.Filled.History
-                    SearchSuggestionSource.Trending -> Icons.AutoMirrored.Filled.TrendingUp
-                    SearchSuggestionSource.Link -> Icons.Filled.Link
-                    SearchSuggestionSource.Pinned -> Icons.Filled.PushPin
+                    SearchSuggestionSource.Recent -> stageIcon("rotate-ccw-clock")
+                    SearchSuggestionSource.Trending -> stageIcon("trending-up")
+                    SearchSuggestionSource.Link -> stageIcon("link")
+                    SearchSuggestionSource.Pinned -> stageIcon("pin", filled = true)
                 },
                 detail = suggestion.pin?.let { if (it.kind == ContentKind.Video) "${it.kind.searchLabel} · ${it.toQuery().order.label}" else it.kind.searchLabel }.orEmpty(),
             ) {

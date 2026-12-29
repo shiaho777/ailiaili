@@ -3,8 +3,6 @@ package app.ailiaili.feature.mine
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -129,11 +127,11 @@ fun MineRoute(
             AliStagePageHeader("我的", globalSearch = false) {
                 if (session.loggedIn) {
                     val labels = LocalWindowForm.current.useRail
-                    BiliHeaderAction(Icons.Filled.LiveTv, "我的追番", onFollowedSeasons, showLabel = labels, tonal = false)
+                    BiliHeaderAction(stageIcon("tv"), "我的追番", onFollowedSeasons, showLabel = labels, tonal = false)
                 }
                 if (updating || reading) Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) {
                     BiliBusyIndicator(Modifier.size(18.dp))
-                } else AliStageIconButton(Icons.Filled.Refresh, "刷新我的资料", refresh)
+                } else AliStageIconButton(stageIcon("refresh-cw"), "刷新我的资料", refresh)
                 AccountSwitcher(session, accounts, onLogin)
             }
             BiliRefreshBox(reload > 0 && (updating || reading), refresh, Modifier.fillMaxSize()) {

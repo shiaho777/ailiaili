@@ -15,10 +15,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -48,6 +44,7 @@ import app.ailiaili.core.designsystem.BiliFormField
 import app.ailiaili.core.designsystem.BiliTextButton
 import app.ailiaili.core.designsystem.aliControlFeedback
 import app.ailiaili.core.designsystem.aliMaterial
+import app.ailiaili.core.designsystem.stageIcon
 
 @Composable
 internal fun FavoritePageNavigation(page: Int, total: Int, hasNext: Boolean, enabled: Boolean, onPage: (Int) -> Unit) {
@@ -60,7 +57,7 @@ internal fun FavoritePageNavigation(page: Int, total: Int, hasNext: Boolean, ena
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(2.dp),
         ) {
-            AliStageIconButton(Icons.AutoMirrored.Filled.KeyboardArrowLeft, "上一页", { onPage(page - 1) }, enabled = enabled && page > 1)
+            AliStageIconButton(stageIcon("chevron-left"), "上一页", { onPage(page - 1) }, enabled = enabled && page > 1)
             if (total > 1) {
                 Row(
                     Modifier
@@ -86,7 +83,7 @@ internal fun FavoritePageNavigation(page: Int, total: Int, hasNext: Boolean, ena
                         maxLines = 1,
                     )
                     Icon(
-                        Icons.Filled.ExpandMore,
+                        stageIcon("chevron-down"),
                         null,
                         Modifier.size(18.dp),
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -101,7 +98,7 @@ internal fun FavoritePageNavigation(page: Int, total: Int, hasNext: Boolean, ena
                     maxLines = 1,
                 )
             }
-            AliStageIconButton(Icons.AutoMirrored.Filled.KeyboardArrowRight, "下一页", { onPage(page + 1) }, enabled = enabled && hasNext)
+            AliStageIconButton(stageIcon("chevron-right"), "下一页", { onPage(page + 1) }, enabled = enabled && hasNext)
         }
     }
     StageOverlayWhen(jump) {

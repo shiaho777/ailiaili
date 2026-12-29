@@ -10,8 +10,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -56,7 +54,7 @@ class CommentDeletion internal constructor(
                 ),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(Icons.Filled.DeleteOutline, "删除评论", Modifier.size(18.dp), tint = colors.onSurfaceVariant)
+            Icon(stageIcon("trash"), "删除评论", Modifier.size(18.dp), tint = colors.onSurfaceVariant)
         }
     }
 }

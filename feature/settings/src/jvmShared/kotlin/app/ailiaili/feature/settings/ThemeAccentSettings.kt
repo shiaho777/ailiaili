@@ -17,10 +17,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -52,6 +48,7 @@ import app.ailiaili.core.designsystem.appearanceColors
 import app.ailiaili.core.designsystem.isThemeSeed
 import app.ailiaili.core.designsystem.parseAccentHex
 import app.ailiaili.core.designsystem.platformDynamicAccent
+import app.ailiaili.core.designsystem.stageIcon
 import app.ailiaili.core.model.AppSettings
 import app.ailiaili.core.model.BackgroundTint
 import app.ailiaili.core.model.ThemeMode
@@ -93,25 +90,27 @@ internal fun ThemeAccentSettings(
     val colors = MaterialTheme.colorScheme
     val system = platformDynamicAccent(colors.surface.luminance() < .36f, canFollowSystemAccent())
     val usingSystem = followSystem && system != null
-    val seed = parseAccentHex(current) ?: DefaultThemeSeed
-    val selectedHex = seed.accentHex()
-    val isDefault = seed == DefaultThemeSeed
+    val seed = parseAccentHex(current)
+    val selectedHex = seed?.accentHex().orEmpty()
+    val isDefault = seed == null
     val preset = presets.find { it.hex == selectedHex }
-    val custom = preset == null && !usingSystem && !isThemeSeed(selectedHex)
-    val active = if (usingSystem) system else seed
-    val palette = remember(active) { AccentPalette.from(active) }
+    val custom = !isDefault && preset == null && !usingSystem && !isThemeSeed(selectedHex)
+    val active = if (usingSystem) system else seed ?: DefaultThemeSeed
+    val palette = remember(active, isDefault, usingSystem) {
+        if (isDefault && !usingSystem) AccentPalette.Default else AccentPalette.from(active)
+    }
     var editing by rememberSaveable { mutableStateOf(false) }
     val editor = AccentChoice("自定义", palette)
     val options = presets + editor
     var classic by rememberSaveable { mutableStateOf(false) }
-    ThemeSeedPicker(if (usingSystem) null else seed, paletteStyle) { onSelect(it.accentHex(), false, backgroundTint) }
+    ThemeSeedPicker(seed, paletteStyle, usingSystem) { onSelect(it?.accentHex().orEmpty(), false, backgroundTint) }
     Column(modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)) {
         Row(Modifier.fillMaxWidth().heightIn(min = 44.dp), verticalAlignment = Alignment.CenterVertically) {
             BiliTextButton({ classic = !classic }) { Text(if (classic) "收起经典色" else "经典色") }
             Text(
                 when {
                     usingSystem -> "跟随系统"
-                    isDefault -> "默认 · #$selectedHex"
+                    isDefault -> "默认配色"
                     preset == null -> "#$selectedHex"
                     else -> "${preset.label} · #$selectedHex"
                 },
@@ -158,7 +157,7 @@ internal fun ThemeAccentSettings(
         }
     }
     StageOverlayWhen(editing) {
-        val start = if (custom) seed else parseAccentHex(savedCustom) ?: active
+        val start = if (custom) active else parseAccentHex(savedCustom) ?: active
         fun selectSystem() {
             onSelect(current, true, backgroundTint)
             editing = false
@@ -194,7 +193,7 @@ private fun AccentSwatch(choice: AccentChoice, selected: Boolean, edit: Boolean,
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
-                        Icons.Filled.Edit, null,
+                        stageIcon("square-pen"), null,
                         Modifier.size(20.dp),
                         tint = colors.onSurface,
                     )
@@ -230,13 +229,13 @@ internal fun ThemePreview(seed: androidx.compose.ui.graphics.Color, tint: Backgr
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    Icon(Icons.Filled.PlayArrow, null, Modifier.size(34.dp).background(fill, CircleShape).padding(6.dp), tint = ink)
+                    Icon(stageIcon("play", filled = true), null, Modifier.size(34.dp).background(fill, CircleShape).padding(6.dp), tint = ink)
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                         Text(if (dark) "深色" else "浅色", color = scheme.onSurface,
                             style = MaterialTheme.typography.labelMedium, maxLines = 1)
                         BiliMeter(.56f, Modifier.fillMaxWidth().height(4.dp), ink, ink.copy(alpha = .15f))
                     }
-                    if (!compact) Icon(Icons.Filled.Favorite, null, Modifier.size(16.dp), tint = ink)
+                    if (!compact) Icon(stageIcon("heart", filled = true), null, Modifier.size(16.dp), tint = ink)
                 }
             }
         }

@@ -54,7 +54,6 @@ kotlin {
                 implementation(libs.compose.foundation)
                 implementation(libs.material3)
                 implementation(libs.compose.ui)
-                implementation(libs.compose.material.icons.extended)
                 implementation(libs.lifecycle.viewmodel)
                 implementation(libs.lifecycle.runtime)
                 implementation(libs.coil.compose)

@@ -19,9 +19,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -373,7 +370,7 @@ private fun RuleSection(title: String, count: Int, expanded: Boolean, onToggle: 
     ) {
         Text("$title · $count", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, color = colors.onSurface)
         Icon(
-            Icons.Filled.ExpandMore,
+            stageIcon("chevron-down"),
             if (expanded) "收起" else "展开",
             Modifier.size(20.dp).graphicsLayer { rotationZ = rotation },
             tint = colors.onSurfaceVariant,
@@ -385,6 +382,6 @@ private fun RuleSection(title: String, count: Int, expanded: Boolean, onToggle: 
 private fun RuleRow(label: String, onRemove: () -> Unit) {
     Row(Modifier.fillMaxWidth().padding(start = 12.dp), verticalAlignment = Alignment.CenterVertically) {
         Text(label, Modifier.weight(1f), maxLines = 2, overflow = TextOverflow.Ellipsis)
-        AliStageIconButton(Icons.Filled.Close, "移除屏蔽：$label", onRemove)
+        AliStageIconButton(stageIcon("x"), "移除屏蔽：$label", onRemove)
     }
 }

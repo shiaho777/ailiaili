@@ -6,8 +6,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -40,8 +38,8 @@ internal fun HistoryCalendar(
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text("${month.year} 年 ${month.monthValue} 月", Modifier.weight(1f),
                 style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-            AliStageIconButton(Icons.Filled.ChevronLeft, "上个月", { monthKey = month.minusMonths(1).toString() })
-            AliStageIconButton(Icons.Filled.ChevronRight, "下个月", { monthKey = month.plusMonths(1).toString() },
+            AliStageIconButton(stageIcon("chevron-left"), "上个月", { monthKey = month.minusMonths(1).toString() })
+            AliStageIconButton(stageIcon("chevron-right"), "下个月", { monthKey = month.plusMonths(1).toString() },
                 enabled = month < current)
         }
         Row(Modifier.fillMaxWidth().padding(bottom = 4.dp)) {
@@ -110,12 +108,12 @@ internal fun HistoryFilterList(counts: Map<HistoryFilter, Int>, active: HistoryF
     counts.forEach { (filter, count) ->
         val selected = active == filter
         val icon = when (filter) {
-            HistoryFilter.All -> Icons.Filled.History
-            HistoryFilter.Watching -> Icons.Filled.PlayCircleOutline
-            HistoryFilter.Short -> Icons.Filled.Timer
-            HistoryFilter.Finished -> Icons.Filled.TaskAlt
-            HistoryFilter.Noted -> Icons.Filled.Bookmarks
-            HistoryFilter.Live -> Icons.Filled.Sensors
+            HistoryFilter.All -> stageIcon("rotate-ccw-clock")
+            HistoryFilter.Watching -> stageIcon("circle-play")
+            HistoryFilter.Short -> stageIcon("timer")
+            HistoryFilter.Finished -> stageIcon("circle-check-big")
+            HistoryFilter.Noted -> stageIcon("notebook-tabs")
+            HistoryFilter.Live -> stageIcon("radio")
         }
         val ink = if (selected) colors.onPrimaryContainer else colors.onSurface
         val interaction = remember { MutableInteractionSource() }

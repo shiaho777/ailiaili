@@ -15,10 +15,6 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Comment
-import androidx.compose.material.icons.filled.Link
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -61,6 +57,7 @@ import app.ailiaili.core.designsystem.pageViewModel
 import app.ailiaili.core.designsystem.rememberCommentComposerFocus
 import app.ailiaili.core.designsystem.rememberCommentDeletion
 import app.ailiaili.core.designsystem.smoothWheelScroll
+import app.ailiaili.core.designsystem.stageIcon
 import app.ailiaili.core.designsystem.visibleComments
 import app.ailiaili.core.model.Comment
 import app.ailiaili.core.model.DynamicEntry
@@ -111,11 +108,11 @@ fun DynamicDetailRoute(
     }
     Scaffold(topBar = {
         AliStagePageHeader("动态详情", onBack = if (hasInnerPage) vm::leaveDiscussion else onBack) {
-            BiliHeaderAction(Icons.Filled.Link, "复制链接", {
+            BiliHeaderAction(stageIcon("link"), "复制链接", {
                 clipboard.setText(AnnotatedString("https://t.bilibili.com/$id"))
                 QuickActions.showToast("已复制动态链接")
             }, showLabel = LocalWindowForm.current.useRail, tonal = false)
-            AliStageIconButton(Icons.Filled.Refresh, "刷新动态", vm::reload, enabled = !vm.loading)
+            AliStageIconButton(stageIcon("refresh-cw"), "刷新动态", vm::reload, enabled = !vm.loading)
         }
     }) { padding ->
         AliStageBody(Modifier.padding(padding).imePadding(), maxWidth = 1250.dp) {
@@ -328,14 +325,14 @@ internal fun DynamicDetailContent(
                                         }
                                     }
                                 comments.isEmpty() -> item(key = "empty") {
-                                    BiliEmptyState("暂无可见评论", Modifier.fillMaxWidth(), icon = Icons.AutoMirrored.Filled.Comment)
+                                    BiliEmptyState("暂无可见评论", Modifier.fillMaxWidth(), icon = stageIcon("message-circle"))
                                 }
                             }
                         } else if (post != null) {
                             item(key = "unavailable") {
                                 BiliEmptyState(
                                     if (post.commentsClosed) "评论区已关闭" else "暂时无法获取评论区",
-                                    Modifier.fillMaxWidth(), icon = Icons.AutoMirrored.Filled.Comment,
+                                    Modifier.fillMaxWidth(), icon = stageIcon("message-circle"),
                                 )
                             }
                         }

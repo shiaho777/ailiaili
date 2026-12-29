@@ -25,6 +25,54 @@ import ui.feice.mochi.theme.lightColorScheme
 @OptIn(ExperimentalTestApi::class)
 class AppearanceTest {
     @Test
+    fun snowPaletteUsesTheSameColorsForMochiMaterialAndPreview() = runComposeUiTest {
+        val black = Color(0xFF1F2226)
+        val grey = Color(0xFF919AA4)
+        val white = Color(0xFFE6E8E5)
+        setContent {
+            for (mode in listOf(ThemeMode.Light, ThemeMode.Dark)) {
+                val dark = mode == ThemeMode.Dark
+                BiliTheme(mode, fontPath = SystemUiFontPath) {
+                    val colors = MaterialTheme.colorScheme
+                    val preview = appearanceColors(mode, null, false, BackgroundTint.Standard)
+                    assertEquals(if (dark) black else white, colors.background)
+                    assertEquals(if (dark) white else black, colors.primary)
+                    assertEquals(grey, colors.secondaryContainer)
+                    assertEquals(black, colors.onSecondaryContainer)
+                    assertEquals(white, colors.playbackAccent())
+                    assertEquals(colors.primary, preview.primary)
+                    assertEquals(colors.background, MochiTheme.colorScheme.background)
+                    assertEquals(grey, MochiTheme.colorScheme.secondaryContainer)
+                    assertEquals(AccentPalette(white, black), LocalSavedPalette.current)
+                }
+            }
+            val oled = appearanceColors(ThemeMode.Dark, null, false, BackgroundTint.Standard, AppearanceOptions(pureBlack = true))
+            assertEquals(Color.Black, oled.background)
+            assertEquals(grey, oled.secondaryContainer)
+            assertNotEquals(Color.Black, oled.surfaceContainer)
+        }
+    }
+
+    @Test
+    fun snowPaletteKeepsSmallTextLegibleAcrossTintLevels() {
+        for (dark in listOf(false, true)) for (tint in BackgroundTint.entries) {
+            val colors = AccentPalette.Default.colorScheme(dark, tint)
+            with(colors) {
+                val surfaces = listOf(background, surface, surfaceContainerLowest, surfaceContainerLow, surfaceContainer,
+                    surfaceContainerHigh, surfaceContainerHighest, surfaceBright, surfaceDim, surfaceVariant, selectionSurface)
+                for (fill in surfaces) for (ink in listOf(onSurface, onSurfaceVariant, primary)) {
+                    assertTrue(contrastRatio(fill, ink) >= 4.5f, "$tint $ink on $fill")
+                }
+                for ((fill, ink) in listOf(primary to onPrimary, primaryContainer to onPrimaryContainer,
+                    secondary to onSecondary, secondaryContainer to onSecondaryContainer,
+                    tertiary to onTertiary, tertiaryContainer to onTertiaryContainer, selectionSurface to onSelectionSurface)) {
+                    assertTrue(contrastRatio(fill, ink) >= 4.5f, "$tint $ink on $fill")
+                }
+            }
+        }
+    }
+
+    @Test
     fun materialAndMochiRolesFollowTheSelectedAlgorithm() = runComposeUiTest {
         val seed = Color(0xFFB0507A)
         setContent {

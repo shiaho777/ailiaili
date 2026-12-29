@@ -4,8 +4,6 @@ import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -40,7 +38,7 @@ internal fun SettingsPane.AppearanceSettings() {
         StageReveal(wallpaper) {
             WallpaperSwitch(prefs, update)
         }
-        StageReveal(!appearance.nothingPalette) {
+        StageReveal(!appearance.nothingPalette && (monet || parseAccentHex(prefs.accentHex) != null)) {
             AppearanceChoice("取色算法", listOf("Tonal", "Expressive", "Vibrant", "Neutral"), appearance.palette.ordinal) { index ->
                 change { it.copy(palette = ThemePalette.entries[index]) }
             }
@@ -156,7 +154,7 @@ private fun SettingsPane.FontSettings() {
             } finally { busy = false }
         }
     }
-    SettingsCard("界面字体", Icons.Filled.TextFields, anchor(SettingTarget.Font), action = {
+    SettingsCard("界面字体", stageIcon("type"), anchor(SettingTarget.Font), action = {
         BiliTextButton(onClick = { importFont() }, enabled = !busy) { Text(if (busy) "导入中…" else "导入字体") }
     }) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),

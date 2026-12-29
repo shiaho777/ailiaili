@@ -4,18 +4,6 @@ import androidx.compose.ui.graphics.Color
 import app.ailiaili.core.designsystem.BrowseRow
 import app.ailiaili.core.designsystem.BrowseBadge
 import androidx.compose.foundation.layout.*
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.ManageSearch
-import androidx.compose.material.icons.automirrored.outlined.PlaylistPlay
-import androidx.compose.material.icons.outlined.Apps
-import androidx.compose.material.icons.outlined.ChevronLeft
-import androidx.compose.material.icons.outlined.ChevronRight
-import androidx.compose.material.icons.outlined.Download
-import androidx.compose.material.icons.outlined.GridView
-import androidx.compose.material.icons.outlined.History
-import androidx.compose.material.icons.outlined.MoreHoriz
-import androidx.compose.material.icons.outlined.Refresh
-import androidx.compose.material.icons.outlined.Slideshow
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -48,6 +36,7 @@ import app.ailiaili.core.designsystem.ContentFilter
 import app.ailiaili.core.designsystem.LocalWindowForm
 import app.ailiaili.core.designsystem.WidthClass
 import app.ailiaili.core.designsystem.aliMaterial
+import app.ailiaili.core.designsystem.stageIcon
 import app.ailiaili.core.model.VideoItem
 
 @Composable
@@ -103,37 +92,37 @@ internal fun HomeDiscovery(
                     shape = MaterialTheme.shapes.extraLarge,
                     color = if (wide) MaterialTheme.colorScheme.surfaceContainer else Color.Transparent,
                 ) {
-                    BiliHeaderAction(Icons.Outlined.Slideshow, "片流", onFeed, showLabel = labeled, tonal = false)
+                    BiliHeaderAction(stageIcon("gallery-horizontal-end"), "片流", onFeed, showLabel = labeled, tonal = false)
                     if (showQueue) {
                         if (wide) ToolDivider()
                         BrowseBadge(count.takeIf { !labeled && it > 0 }?.toString()) {
-                            BiliHeaderAction(Icons.AutoMirrored.Outlined.PlaylistPlay, queueLabel, ::openQueue,
+                            BiliHeaderAction(stageIcon("list-video"), queueLabel, ::openQueue,
                                 showLabel = labeled, tonal = count > 0)
                         }
                     }
                 }
                 if (!wide) Box {
-                    BiliHeaderAction(Icons.Outlined.MoreHoriz, "更多首页操作", { menu = true })
+                    BiliHeaderAction(stageIcon("ellipsis"), "更多首页操作", { menu = true })
                     AliStageMenu(menu, { menu = false }) {
                         if (finding) {
-                            HomeMenuEntry("片流", Icons.Outlined.Slideshow) { menu = false; onFeed() }
-                            if (showQueue) HomeMenuEntry(queueLabel, Icons.AutoMirrored.Outlined.PlaylistPlay) {
+                            HomeMenuEntry("片流", stageIcon("gallery-horizontal-end")) { menu = false; onFeed() }
+                            if (showQueue) HomeMenuEntry(queueLabel, stageIcon("list-video")) {
                                 menu = false
                                 openQueue()
                             }
                         }
                         if (overflow && recommend) {
-                            if (feed.hasPrevious) HomeMenuEntry("上一批推荐", Icons.Outlined.ChevronLeft, !feed.loading) {
+                            if (feed.hasPrevious) HomeMenuEntry("上一批推荐", stageIcon("chevron-left"), !feed.loading) {
                                 menu = false
                                 feed.move(true)
                             }
-                            if (feed.hasNext) HomeMenuEntry("下一批推荐", Icons.Outlined.ChevronRight, !feed.loading) {
+                            if (feed.hasNext) HomeMenuEntry("下一批推荐", stageIcon("chevron-right"), !feed.loading) {
                                 menu = false
                                 feed.move(false)
                             }
                         }
-                        HomeMenuEntry("观看历史", Icons.Outlined.History) { menu = false; onHistory() }
-                        HomeMenuEntry("离线缓存", Icons.Outlined.Download) { menu = false; onOffline() }
+                        HomeMenuEntry("观看历史", stageIcon("rotate-ccw-clock")) { menu = false; onHistory() }
+                        HomeMenuEntry("离线缓存", stageIcon("download")) { menu = false; onOffline() }
                     }
                 }
             }
@@ -147,18 +136,18 @@ internal fun HomeDiscovery(
                 }
                 if (LocalWindowForm.current.widthClass == WidthClass.Expanded && wide) {
                     BiliHeaderAction(
-                        if (compact) Icons.Outlined.GridView else Icons.Outlined.Apps,
+                        stageIcon(if (compact) "layout-grid" else "grid-3x3"),
                         if (compact) "大图" else "紧凑", onDensityChange, showLabel = labeled, tonal = false,
                     )
                 }
                 if (queue.selecting && !feed.searching) FindAction(feed, false)
                 if (recommend && !overflow && feed.hasPrevious) {
-                    AliStageIconButton(Icons.Outlined.ChevronLeft, "上一批推荐", { feed.move(true) }, enabled = !feed.loading)
+                    AliStageIconButton(stageIcon("chevron-left"), "上一批推荐", { feed.move(true) }, enabled = !feed.loading)
                 }
                 if (recommend && !overflow && feed.hasNext) {
-                    AliStageIconButton(Icons.Outlined.ChevronRight, "下一批推荐", { feed.move(false) }, enabled = !feed.loading)
+                    AliStageIconButton(stageIcon("chevron-right"), "下一批推荐", { feed.move(false) }, enabled = !feed.loading)
                 }
-                BiliHeaderAction(Icons.Outlined.Refresh, if (recommend) "换一批" else "刷新", vm::refresh,
+                BiliHeaderAction(stageIcon("refresh-cw"), if (recommend) "换一批" else "刷新", vm::refresh,
                     modifier = if (wide) Modifier.aliMaterial(AliMaterial.Accent, MaterialTheme.shapes.medium) else Modifier,
                     enabled = !feed.loading, showLabel = wide, tonal = false)
             }
@@ -181,9 +170,9 @@ private fun FindAction(feed: HomeFeed, labeled: Boolean) {
             if (labeled) contentDescription = label
             if (filtering) stateDescription = ContentFilter.summary()
         }
-        if (labeled) BiliHeaderAction(Icons.AutoMirrored.Outlined.ManageSearch, "本页查找", action,
+        if (labeled) BiliHeaderAction(stageIcon("text-search"), "本页查找", action,
             modifier, showLabel = true, tonal = false)
-        else AliStageIconButton(Icons.AutoMirrored.Outlined.ManageSearch, label, action, modifier, selected = feed.searching)
+        else AliStageIconButton(stageIcon("text-search"), label, action, modifier, selected = feed.searching)
     }
 }
 

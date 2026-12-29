@@ -11,10 +11,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Reply
-import androidx.compose.material.icons.filled.ThumbDown
-import androidx.compose.material.icons.filled.ThumbUp
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -43,9 +39,9 @@ fun CommentActions(
 ) {
     FlowRow(horizontalArrangement = Arrangement.spacedBy(2.dp), itemVerticalAlignment = Alignment.CenterVertically) {
         val count = formatCount(comment.like.toLong())
-        ReactionButton(Icons.Filled.ThumbUp, count, "点赞", comment.liked, onLike)
-        ReactionButton(Icons.Filled.ThumbDown, "", "点踩", comment.disliked, onDislike)
-        ReactionButton(Icons.AutoMirrored.Filled.Reply, "回复", "回复", null, onReply)
+        ReactionButton(stageIcon("thumbs-up", filled = comment.liked), count, "点赞", comment.liked, onLike)
+        ReactionButton(stageIcon("thumbs-down", filled = comment.disliked), "", "点踩", comment.disliked, onDislike)
+        ReactionButton(stageIcon("reply"), "回复", "回复", null, onReply)
         trailing?.invoke()
     }
 }

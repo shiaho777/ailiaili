@@ -91,7 +91,6 @@ kotlin {
                 implementation(libs.mochi.icons)
                 implementation(libs.mochi.nothing)
                 implementation(libs.compose.ui)
-                implementation(libs.compose.material.icons.extended)
                 implementation(libs.lifecycle.viewmodel)
                 implementation(libs.lifecycle.runtime)
                 implementation(libs.coil.compose)

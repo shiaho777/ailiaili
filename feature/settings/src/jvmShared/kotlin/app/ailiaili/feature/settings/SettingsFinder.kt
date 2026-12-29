@@ -3,8 +3,6 @@ package app.ailiaili.feature.settings
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
@@ -13,7 +11,6 @@ import androidx.compose.ui.backhandler.BackHandler
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.*
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.unit.dp
@@ -23,15 +20,15 @@ import app.ailiaili.core.model.RecommendSource
 import app.ailiaili.core.model.qnLabel
 import app.ailiaili.feature.settings.SettingsSection.*
 
-internal enum class SettingsSection(val title: String, val icon: ImageVector) {
-    Look("外观", Icons.Outlined.Palette),
-    General("通用", Icons.Outlined.Tune),
-    Video("播放", Icons.Outlined.PlayCircleOutline),
-    Captions("字幕与弹幕", Icons.Outlined.ClosedCaption),
-    Connection("网络", Icons.Outlined.Wifi),
-    Storage("下载与存储", Icons.Outlined.Download),
-    Shortcuts("快捷键", Icons.Outlined.Keyboard),
-    Info("关于", Icons.Outlined.Info),
+internal enum class SettingsSection(val title: String, val iconName: String) {
+    Look("外观", "palette"),
+    General("通用", "sliders-horizontal"),
+    Video("播放", "circle-play"),
+    Captions("字幕与弹幕", "captions"),
+    Connection("网络", "wifi"),
+    Storage("下载与存储", "download"),
+    Shortcuts("快捷键", "keyboard"),
+    Info("关于", "info"),
 }
 
 internal enum class SettingTarget(val section: SettingsSection, val label: String, val terms: String = "") {
@@ -41,7 +38,7 @@ internal enum class SettingTarget(val section: SettingsSection, val label: Strin
     AppearanceGuide(Look, "外观引导", "重新打开 下次启动时显示"),
     Palette(Look, "主题色板", "主色 辅助色 第三色 容器"),
     Surfaces(Look, "表面层级", "容器 背景"),
-    Accent(Look, "主题色", "浅蓝 浅绿 浅粉 烟紫 米白 图标 颜色 自定义 色号 选色 HEX 调色 跟随系统 背景 底色浓度 柔和 标准 浓郁"),
+    Accent(Look, "主题色", "玄武黑 风雪灰 雪浪白 默认配色 浅蓝 浅绿 浅粉 烟紫 米白 图标 颜色 自定义 色号 选色 HEX 调色 跟随系统 背景 底色浓度 柔和 标准 浓郁"),
     Font(Look, "界面字体", "导入 MiSans 系统字体"),
     Start(General, "启动页面", "默认首页 启动页 分区 动态 我的"),
     Grid(General, "首页封面", "大图 紧凑 密度"),
@@ -189,7 +186,7 @@ internal fun SettingsSearchLayout(
                         }
                         items(results, key = { it.name }) { item ->
                             BiliSettingsRow(
-                                item.label, icon = item.section.icon,
+                                item.label, icon = stageIcon(item.section.iconName),
                                 supporting = listOfNotNull(item.section.title, item.summary(prefs)).joinToString("  ·  "),
                                 onClick = { open(item) },
                             )

@@ -4,8 +4,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -86,13 +84,13 @@ internal fun FeedPane(
                 BiliFilterChip(unread, { unread = !unread }, if (compact) "未读" else "未读 ${unreadKeys.size}")
                 if (!page.archive) BiliFilterChip(original, { original = !original }, if (compact) "原创" else "只看原创")
                 Spacer(Modifier.weight(1f))
-                if (videos.isNotEmpty()) BiliHeaderAction(Icons.Filled.PlayArrow, "连播 ${videos.size} 条", {
+                if (videos.isNotEmpty()) BiliHeaderAction(stageIcon("play", filled = true), "连播 ${videos.size} 条", {
                     rows.firstOrNull { it.video != null }?.let { vm.mark(setOf(it.readKey), true) }
                     onPlayAll(videos)
                 }, showLabel = showPlay)
-                if (unreadKeys.isNotEmpty()) BiliHeaderAction(Icons.Filled.DoneAll, "标为已读", { onMark(unreadKeys) },
+                if (unreadKeys.isNotEmpty()) BiliHeaderAction(stageIcon("check-check"), "标为已读", { onMark(unreadKeys) },
                     showLabel = showRead, tonal = false)
-                AliStageIconButton(if (searching) Icons.Filled.Close else Icons.Filled.Search,
+                AliStageIconButton(stageIcon(if (searching) "x" else "search"),
                     if (searching) "退出搜索" else "搜索动态", {
                         searching = !searching
                         query = ""
@@ -193,7 +191,7 @@ internal fun FeedPane(
                 }
             }
             if (page === vm.home && fresh > 0) {
-                BiliHeaderAction(Icons.Filled.ArrowUpward, "$fresh 条新动态", vm::acceptUpdates,
+                BiliHeaderAction(stageIcon("arrow-up"), "$fresh 条新动态", vm::acceptUpdates,
                     modifier = Modifier.align(Alignment.TopCenter).padding(top = 6.dp)
                         .aliMaterial(AliMaterial.Floating, MaterialTheme.shapes.medium), showLabel = true)
             }
@@ -201,7 +199,7 @@ internal fun FeedPane(
                 derivedStateOf { if (grid) gridState.firstVisibleItemIndex > 5 else listState.firstVisibleItemIndex > 3 }
             }
             if (scrolled && rows.isNotEmpty()) {
-                AliStageIconButton(Icons.Filled.ArrowUpward, "回到顶部", {
+                AliStageIconButton(stageIcon("arrow-up"), "回到顶部", {
                     scope.launch { if (grid) gridState.animateScrollToItem(0) else listState.animateScrollToItem(0) }
                 }, Modifier.align(Alignment.BottomEnd).padding(bottom = bottom + 12.dp, end = 8.dp), emphasized = true)
             }
@@ -255,7 +253,7 @@ internal fun LivePane(vm: DynamicViewModel, rooms: List<VideoItem>, onVideo: (Vi
                             Text(caption,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall, maxLines = 1)
                         },
-                        trailing = { AliStageIconButton(Icons.Filled.Person, "打开主页 · ${room.author}", { onAuthor(room) }) },
+                        trailing = { AliStageIconButton(stageIcon("user-round"), "打开主页 · ${room.author}", { onAuthor(room) }) },
                     )
                 }
             }

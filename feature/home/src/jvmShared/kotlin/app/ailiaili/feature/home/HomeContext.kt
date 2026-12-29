@@ -4,10 +4,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ExpandMore
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Leaderboard
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -90,7 +86,7 @@ internal fun HomeFindInput(vm: HomeViewModel, reset: () -> Unit, modifier: Modif
     }, horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
         Box {
             BiliFilterChip(feed.findScope != FindScope.All, { menu = true }, feed.findScope.label(live),
-                leadingIcon = { Icon(Icons.Filled.ExpandMore, "选择查找范围", Modifier.size(16.dp)) },
+                leadingIcon = { Icon(stageIcon("chevron-down"), "选择查找范围", Modifier.size(16.dp)) },
             )
             AliStageMenu(menu, { menu = false }) {
                 FindScope.entries.forEach { scope ->
@@ -163,7 +159,7 @@ private fun RankJumps(all: List<VideoItem>, shown: List<VideoItem>, grid: LazyGr
     }
     Row(Modifier.fillMaxWidth().padding(start = discoveryInset(), bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        Icon(Icons.Filled.Leaderboard, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary)
+        Icon(stageIcon("chart-no-axes-column"), null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary)
         Text("全站榜", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurface)
         StageLazyRow(Modifier.weight(1f).smoothWheelScroll(row, LocalWheelSpeed.current),
             state = row, horizontalArrangement = Arrangement.spacedBy(5.dp),

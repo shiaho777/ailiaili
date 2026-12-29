@@ -10,15 +10,6 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.OpenInNew
-import androidx.compose.material.icons.automirrored.filled.Reply
-import androidx.compose.material.icons.filled.AlternateEmail
-import androidx.compose.material.icons.filled.ChevronRight
-import androidx.compose.material.icons.filled.DoneAll
-import androidx.compose.material.icons.filled.Notifications
-import androidx.compose.material.icons.filled.ThumbUp
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -27,7 +18,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
@@ -48,6 +38,7 @@ import app.ailiaili.core.designsystem.LocalWheelSpeed
 import app.ailiaili.core.designsystem.aliControlFeedback
 import app.ailiaili.core.designsystem.aliMaterial
 import app.ailiaili.core.designsystem.smoothWheelScroll
+import app.ailiaili.core.designsystem.stageIcon
 import app.ailiaili.core.model.InteractionNotice
 import app.ailiaili.core.model.MessageCounts
 import app.ailiaili.core.model.MsgSession
@@ -57,11 +48,11 @@ import app.ailiaili.core.model.cdnThumb
 import app.ailiaili.core.model.formatRelativeTime
 import coil3.compose.AsyncImage
 
-internal enum class BrowserNotice(val kind: NoticeKind?, val label: String, val path: String, val icon: ImageVector) {
-    Replies(NoticeKind.Replies, "回复我的", "reply", Icons.AutoMirrored.Filled.Reply),
-    Mentions(NoticeKind.Mentions, "提到我", "at", Icons.Filled.AlternateEmail),
-    Likes(NoticeKind.Likes, "收到的赞", "love", Icons.Filled.ThumbUp),
-    System(null, "系统通知", "system", Icons.Filled.Notifications);
+internal enum class BrowserNotice(val kind: NoticeKind?, val label: String, val path: String, val iconName: String) {
+    Replies(NoticeKind.Replies, "回复我的", "reply", "reply"),
+    Mentions(NoticeKind.Mentions, "提到我", "at", "at-sign"),
+    Likes(NoticeKind.Likes, "收到的赞", "love", "thumbs-up"),
+    System(null, "系统通知", "system", "bell");
 
     fun count(counts: MessageCounts?): Int = when (this) {
         Replies -> counts?.replies
@@ -119,7 +110,7 @@ internal fun NoticeCategories(
                     if (compact) {
                         Column(modifier.padding(vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                             Box(Modifier.fillMaxWidth().height(30.dp)) {
-                                Icon(entry.icon, null, Modifier.size(22.dp).align(Alignment.Center), tint = colors.primary)
+                                Icon(stageIcon(entry.iconName), null, Modifier.size(22.dp).align(Alignment.Center), tint = colors.primary)
                                 Box(Modifier.align(Alignment.TopEnd)) { badge() }
                             }
                             label()
@@ -131,12 +122,12 @@ internal fun NoticeCategories(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             Box(Modifier.size(36.dp).background(colors.surface, CircleShape), contentAlignment = Alignment.Center) {
-                                Icon(entry.icon, null, Modifier.size(20.dp), tint = colors.primary)
+                                Icon(stageIcon(entry.iconName), null, Modifier.size(20.dp), tint = colors.primary)
                             }
                             Box(Modifier.weight(1f)) { label() }
                             badge()
                             if (unread == 0 || entry.kind == null) Icon(
-                                if (entry.kind == null) Icons.AutoMirrored.Filled.OpenInNew else Icons.Filled.ChevronRight, null,
+                                stageIcon(if (entry.kind == null) "external-link" else "chevron-right"), null,
                                 Modifier.size(17.dp), tint = colors.onSurfaceVariant,
                             )
                         }
@@ -185,7 +176,7 @@ internal fun MessageOverview(
                     Modifier.fillMaxWidth().padding(top = 20.dp, bottom = 10.dp),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Icon(Icons.Filled.DoneAll, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary)
+                    Icon(stageIcon("check-check"), null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary)
                     Text(
                         if (sessions.isEmpty()) "暂无私信" else "当前列表没有未读私信",
                         color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium,
@@ -242,9 +233,9 @@ internal fun NoticeList(
     val state = rememberLazyListState()
     Column(Modifier.fillMaxSize().padding(10.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            AliStageIconButton(Icons.AutoMirrored.Filled.ArrowBack, "返回消息概览", onBack)
+            AliStageIconButton(stageIcon("arrow-left"), "返回消息概览", onBack)
             Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-            AliStageIconButton(Icons.AutoMirrored.Filled.OpenInNew, "在浏览器打开$title", onWeb)
+            AliStageIconButton(stageIcon("external-link"), "在浏览器打开$title", onWeb)
         }
         LoadBox(pager.loading, pager.error, pager.items.isEmpty(), "暂无相关通知", onRefresh,
             onRefresh = onRefresh, refreshEnabled = !pager.paging) {

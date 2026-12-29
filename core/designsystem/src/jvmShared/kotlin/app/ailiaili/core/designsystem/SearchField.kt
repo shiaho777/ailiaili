@@ -1,6 +1,5 @@
 package app.ailiaili.core.designsystem
 
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -9,8 +8,6 @@ import androidx.compose.foundation.layout.PaddingValues
 import ui.feice.mochi.basic.MochiSearchBar
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -98,9 +95,9 @@ private fun SearchControls(
             height = BiliToolbarControlHeight,
         )
         if (onClose != null && !focused) {
-            AliStageIconButton(Icons.Filled.Close, closeLabel, onClose)
+            AliStageIconButton(stageIcon("x"), closeLabel, onClose)
         } else if (value.isEmpty() && onPaste != null) {
-            AliStageIconButton(Icons.Filled.ContentPaste, "粘贴", {
+            AliStageIconButton(stageIcon("clipboard-paste"), "粘贴", {
                 focus.requestFocus()
                 onPaste()
             }, Modifier.size(40.dp), iconSize = 18.dp)

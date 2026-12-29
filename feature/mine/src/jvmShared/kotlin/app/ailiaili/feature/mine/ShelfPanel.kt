@@ -2,9 +2,6 @@ package app.ailiaili.feature.mine
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
-import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -68,11 +65,11 @@ internal fun ShelfPanel(
             Row(Modifier.fillMaxWidth().padding(start = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("我的资料库", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium,
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
-                if (canReturn && onProfile == null) AliStageIconButton(Icons.Filled.VerticalAlignTop, "回到资料库顶部", top)
-                if (onProfile != null) AliStageIconButton(Icons.Filled.AccountCircle, "查看账号资料", onProfile)
-                if (onPickCreator != null) AliStageIconButton(Icons.Filled.PeopleOutline, "按 UP 主回看", onPickCreator)
-                if (tab == ShelfType.Folder && !guest) AliStageIconButton(Icons.Filled.CreateNewFolder, "新建收藏夹", onCreate)
-                BiliHeaderAction(Icons.Filled.Search, "搜索资料库", { search(true) },
+                if (canReturn && onProfile == null) AliStageIconButton(stageIcon("arrow-up-to-line"), "回到资料库顶部", top)
+                if (onProfile != null) AliStageIconButton(stageIcon("circle-user-round"), "查看账号资料", onProfile)
+                if (onPickCreator != null) AliStageIconButton(stageIcon("users-round"), "按 UP 主回看", onPickCreator)
+                if (tab == ShelfType.Folder && !guest) AliStageIconButton(stageIcon("folder-plus"), "新建收藏夹", onCreate)
+                BiliHeaderAction(stageIcon("search"), "搜索资料库", { search(true) },
                     showLabel = LocalWindowForm.current.useRail && onPickCreator == null)
             }
         }
@@ -80,7 +77,7 @@ internal fun ShelfPanel(
             Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("只看  ${creator.name}", Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis,
                     style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
-                AliStageIconButton(Icons.Filled.Close, "取消 UP 主筛选", clearCreator)
+                AliStageIconButton(stageIcon("x"), "取消 UP 主筛选", clearCreator)
             }
         }
         if (!filtered) {
@@ -180,7 +177,7 @@ private fun VideoFilters(filter: VideoFilter, select: (VideoFilter) -> Unit) {
             }
         } else {
             StageDropdown(
-                "筛选视频", VideoFilter.entries.map { it.label }, filter.ordinal, Icons.Filled.Tune, showLabel = true,
+                "筛选视频", VideoFilter.entries.map { it.label }, filter.ordinal, stageIcon("sliders-horizontal"), showLabel = true,
             ) { select(VideoFilter.entries[it]) }
         }
     }
@@ -220,7 +217,7 @@ private fun LibraryVideo(
                         .mineButton(if (expanded) "收起笔记" else "展开笔记", toggle).padding(horizontal = 7.dp, vertical = 4.dp),
                         verticalAlignment = Alignment.CenterVertically) {
                         Text("${video.notes.size} 条笔记", style = MaterialTheme.typography.labelMedium, color = colors.onPrimaryContainer)
-                        Icon(if (expanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore, null,
+                        Icon(stageIcon(if (expanded) "chevron-up" else "chevron-down"), null,
                             Modifier.size(16.dp), tint = colors.onPrimaryContainer)
                     }
                 }
@@ -228,14 +225,14 @@ private fun LibraryVideo(
                     Row(Modifier.clip(MaterialTheme.shapes.small).mineButton("播放离线版本") { local(cache) }
                         .padding(horizontal = 3.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                        Icon(Icons.Filled.OfflinePin, null, Modifier.size(15.dp), tint = colors.primary)
+                        Icon(stageIcon("circle-check"), null, Modifier.size(15.dp), tint = colors.primary)
                         Text("离线播放", style = MaterialTheme.typography.labelMedium, color = colors.primary)
                     }
                 }
             }
         },
         trailing = {
-            if (!narrow) Icon(Icons.Filled.PlayCircle, null, tint = colors.primary)
+            if (!narrow) Icon(stageIcon("circle-play"), null, tint = colors.primary)
         },
     )
 }
@@ -250,7 +247,7 @@ private fun NoteHeader(group: List<TimeNote>) {
             Text(mark.video.title, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
             Detail(listOf(mark.partLabel, mark.video.author).filter(String::isNotBlank).joinToString(" · "))
         }
-        AliStageIconButton(Icons.Filled.ContentCopy, "复制本组 ${group.size} 条笔记", {
+        AliStageIconButton(stageIcon("copy"), "复制本组 ${group.size} 条笔记", {
             clipboard.setText(AnnotatedString(group.outline()))
             QuickActions.showToast("已复制 ${group.size} 条笔记和时间点")
         })
@@ -269,7 +266,7 @@ private fun LazyListScope.noteRows(
                 color = MaterialTheme.colorScheme.onPrimaryContainer, style = MaterialTheme.typography.labelMedium)
             Text(note.text.ifBlank { "时间标记" }, Modifier.weight(1f), maxLines = 3, overflow = TextOverflow.Ellipsis,
                 style = MaterialTheme.typography.bodyMedium)
-            AliStageIconButton(Icons.Filled.Edit, "编辑 $time 的笔记", { edit(note) })
+            AliStageIconButton(stageIcon("square-pen"), "编辑 $time 的笔记", { edit(note) })
         }
     }
 }
@@ -297,14 +294,14 @@ private fun FolderRow(folder: FavFolder, pinned: Boolean, open: () -> Unit, pin:
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Box(Modifier.size(70.dp, 51.dp).clip(MaterialTheme.shapes.small).background(colors.primaryContainer),
             contentAlignment = Alignment.Center) {
-            Icon(Icons.Filled.Folder, null, tint = colors.onPrimaryContainer)
+            Icon(stageIcon("folder"), null, tint = colors.onPrimaryContainer)
             if (folder.cover.isNotBlank()) AsyncImage(cdnThumb(folder.cover, 180, 128), null, Modifier.matchParentSize(), contentScale = ContentScale.Crop)
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(folder.title.ifBlank { "收藏夹" }, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Detail("${folder.count} 个视频" + if (folder.privateFolder) " · 私密" else "")
         }
-        AliStageIconButton(if (pinned) Icons.Filled.PushPin else Icons.Outlined.PushPin,
+        AliStageIconButton(stageIcon("pin", filled = pinned),
             (if (pinned) "取消置顶" else "置顶") + folder.title, { pin(folder.id, !pinned) }, selected = pinned)
     }
 }
@@ -332,7 +329,7 @@ internal fun NoteReview(notes: List<TimeNote>, open: (ResumePlayback) -> Unit) {
                 Text(listOf(mark.video.title, mark.partLabel).filter(String::isNotBlank).joinToString(" · "),
                     style = MaterialTheme.typography.bodyMedium, color = colors.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Icon(Icons.Filled.PlayCircle, null, Modifier.size(19.dp), tint = colors.primary)
+                    Icon(stageIcon("circle-play"), null, Modifier.size(19.dp), tint = colors.primary)
                     Text("从 ${formatClock(mark.positionMs)} 播放", color = colors.primary, style = MaterialTheme.typography.labelLarge)
                 }
             }

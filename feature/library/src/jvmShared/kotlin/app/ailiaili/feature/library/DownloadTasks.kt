@@ -17,10 +17,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Download
-import androidx.compose.material.icons.filled.Pause
-import androidx.compose.material.icons.filled.VerticalAlignTop
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -52,6 +48,7 @@ import app.ailiaili.core.designsystem.BiliTonalButton
 import app.ailiaili.core.designsystem.LocalWheelSpeed
 import app.ailiaili.core.designsystem.QuickActions
 import app.ailiaili.core.designsystem.smoothWheelScroll
+import app.ailiaili.core.designsystem.stageIcon
 import app.ailiaili.core.model.CacheEntry
 import app.ailiaili.core.model.cdnThumb
 import app.ailiaili.core.model.formatClock
@@ -94,7 +91,7 @@ internal fun DownloadTaskList(
     }
     if (tasks.isEmpty()) {
         AliStageNotice(
-            "队列为空", "可从播放器添加视频或分 P。完成后会显示在「已缓存」。", Icons.Filled.Download,
+            "队列为空", "可从播放器添加视频或分 P。完成后会显示在「已缓存」。", stageIcon("download"),
             actionLabel = "查看已缓存", onAction = onOpenCache,
         )
         return
@@ -228,7 +225,7 @@ private fun DownloadTaskCard(
                     Modifier.size(68.dp, 44.dp).clip(MaterialTheme.shapes.small).background(colors.surfaceContainer),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Icon(Icons.Filled.Download, null, Modifier.size(20.dp), tint = colors.onSurfaceVariant)
+                    Icon(stageIcon("download"), null, Modifier.size(20.dp), tint = colors.onSurfaceVariant)
                     if (task.request.cover.isNotBlank()) {
                         AsyncImage(cdnThumb(task.request.cover, 192), null, Modifier.matchParentSize(), contentScale = ContentScale.Crop)
                     }
@@ -252,10 +249,10 @@ private fun DownloadTaskCard(
                     }
                 }
                 if (onPrioritize != null) {
-                    AliStageIconButton(Icons.Filled.VerticalAlignTop, "优先下载", onPrioritize)
+                    AliStageIconButton(stageIcon("arrow-up-to-line"), "优先下载", onPrioritize)
                 }
                 if (task.phase.canPause) {
-                    AliStageIconButton(Icons.Filled.Pause, "暂停下载", { AppGraph.downloads.pause(task.request.key) })
+                    AliStageIconButton(stageIcon("pause", filled = true), "暂停下载", { AppGraph.downloads.pause(task.request.key) })
                 }
             }
             task.error?.let { Text(it.removePrefix("下载失败，"), color = colors.error, style = MaterialTheme.typography.bodySmall) }

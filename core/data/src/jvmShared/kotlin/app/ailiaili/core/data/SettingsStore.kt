@@ -22,7 +22,7 @@ class SettingsStore(private val file: AppFile) {
 
     fun load() {
         _settings.value = runCatching {
-            if (!file.exists()) return@runCatching AppSettings(accentFollowSystem = canFollowSystemAccent())
+            if (!file.exists()) return@runCatching AppSettings()
             decodeAppSettings(JSONObject(file.readText()))
         }.getOrDefault(AppSettings())
     }

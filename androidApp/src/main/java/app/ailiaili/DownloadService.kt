@@ -98,7 +98,7 @@ class DownloadService : Service() {
                     setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE)
                 }
             }
-            .setSmallIcon(android.R.drawable.stat_sys_download)
+            .setSmallIcon(R.drawable.ic_mochi_download)
             .setContentTitle(if (notice.count > 0) "离线下载 · ${notice.count} 项" else "准备离线下载")
             .setContentText(notice.title ?: "正在准备任务")
             .setVisibility(Notification.VISIBILITY_PRIVATE)

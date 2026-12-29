@@ -186,7 +186,7 @@ internal fun FavoritePicker(
                 },
                 trailing = {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        if (folder.id in pins) Icon(stageIcon("pin"), "已置顶", Modifier.size(16.dp), tint = colors.primary)
+                        if (folder.id in pins) Icon(stageIcon("pin", filled = true), "已置顶", Modifier.size(16.dp), tint = colors.primary)
                         M3Checkbox(folder.favored, null, enabled = enabled)
                     }
                 },

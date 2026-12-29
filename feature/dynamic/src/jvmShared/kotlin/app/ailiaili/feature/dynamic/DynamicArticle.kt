@@ -10,10 +10,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowForward
-import androidx.compose.material.icons.automirrored.filled.Comment
-import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -75,7 +71,7 @@ internal fun DynamicArticle(
                     Text(listOfNotNull(time, kind).joinToString(" · "), style = MaterialTheme.typography.bodySmall,
                         color = colors.onSurfaceVariant)
                 }
-                if (entry.authorMid > 0) Icon(Icons.Filled.ChevronRight, null, tint = colors.onSurfaceVariant)
+                if (entry.authorMid > 0) Icon(stageIcon("chevron-right"), null, tint = colors.onSurfaceVariant)
             }
             if (entry.desc.isNotBlank()) {
                 SelectionContainer {
@@ -96,7 +92,7 @@ internal fun DynamicArticle(
                     Text(original.authorName, Modifier.weight(1f), style = MaterialTheme.typography.labelLarge,
                         maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text("查看原动态", style = MaterialTheme.typography.labelMedium, color = colors.primary)
-                    Icon(Icons.AutoMirrored.Filled.ArrowForward, null, Modifier.size(16.dp), tint = colors.primary)
+                    Icon(stageIcon("arrow-right"), null, Modifier.size(16.dp), tint = colors.primary)
                 }
             }
             if (post != null && (post.title.isNotBlank() || post.text.isNotBlank() && post.text != entry.desc)) {
@@ -124,15 +120,15 @@ internal fun DynamicArticle(
             }
             if (post != null) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    BiliActionPill(Icons.Filled.ThumbUp, "点赞 ${formatCount(post.likeCount)}".trim(),
+                    BiliActionPill(stageIcon("thumbs-up", filled = post.liked), "点赞 ${formatCount(post.likeCount)}".trim(),
                         Modifier.weight(1f), active = post.liked, accent = colors.primary, onClick = vm::togglePostLike)
                     if (post.canComment) {
-                        BiliActionPill(Icons.AutoMirrored.Filled.Comment, "评论 ${formatCount(total)}".trim(),
+                        BiliActionPill(stageIcon("message-circle"), "评论 ${formatCount(total)}".trim(),
                             Modifier.weight(1f), onClick = showComments)
                     }
                     if (video != null && video.aid > 0) {
                         val added = video.aid in LocalWatchLaterAids.current
-                        AliStageIconButton(Icons.Filled.WatchLater, if (added) "已在稍后再看" else "稍后再看",
+                        AliStageIconButton(stageIcon("clock", filled = added), if (added) "已在稍后再看" else "稍后再看",
                             { QuickActions.addWatchLater(video) }, selected = added, enabled = !added)
                     }
                 }
@@ -182,7 +178,7 @@ internal fun DynamicGallery(pics: List<String>, author: String) {
                     }
                 }
             }
-            AliStageIconButton(Icons.Filled.OpenInFull, "放大查看", { preview = index },
+            AliStageIconButton(stageIcon("expand"), "放大查看", { preview = index },
                 Modifier.align(Alignment.TopEnd).padding(6.dp).aliMaterial(AliMaterial.Floating, MaterialTheme.shapes.medium))
             if (multiple) {
                 BiliBadge("${index + 1} / ${pics.size}", Modifier.align(Alignment.BottomEnd).padding(8.dp),
@@ -198,7 +194,7 @@ internal fun DynamicGallery(pics: List<String>, author: String) {
                 }
             }
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                AliStageIconButton(Icons.Filled.ChevronLeft, "上一张图片", { select(index - 1) }, enabled = index > 0)
+                AliStageIconButton(stageIcon("chevron-left"), "上一张图片", { select(index - 1) }, enabled = index > 0)
                 StageLazyRow(state = strip, modifier = Modifier.weight(1f),
                     horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally)) {
                     itemsIndexed(pics) { i, url ->
@@ -216,7 +212,7 @@ internal fun DynamicGallery(pics: List<String>, author: String) {
                         )
                     }
                 }
-                AliStageIconButton(Icons.Filled.ChevronRight, "下一张图片", { select(index + 1) }, enabled = index < pics.lastIndex)
+                AliStageIconButton(stageIcon("chevron-right"), "下一张图片", { select(index + 1) }, enabled = index < pics.lastIndex)
             }
         }
     }

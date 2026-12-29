@@ -30,6 +30,8 @@ class AliContrastTest {
 
     @Test
     fun selectionAndPlaybackUseTheIvoryIconColors() {
+        val lightScheme = AccentPalette.Ivory.colorScheme(false)
+        val darkScheme = AccentPalette.Ivory.colorScheme(true)
         val pale = Color(0xFFECEDE7)
         val deep = Color(0xFF484639)
         assertEquals(pale, lightScheme.primaryContainer)
@@ -45,9 +47,9 @@ class AliContrastTest {
     }
 
     @Test
-    fun defaultSurfacesUseIvoryWhileVideoStaysNeutral() {
-        val light = lightScheme
-        val dark = darkScheme
+    fun ivorySurfacesStayWarmWhileVideoStaysNeutral() {
+        val light = AccentPalette.Ivory.colorScheme(false)
+        val dark = AccentPalette.Ivory.colorScheme(true)
         for (scheme in listOf(light, dark)) {
             assertTrue(scheme.primary.blue < minOf(scheme.primary.green, scheme.primary.red))
             assertTrue(contrastRatio(scheme.primaryContainer, scheme.surface) in 1.1f..1.65f)

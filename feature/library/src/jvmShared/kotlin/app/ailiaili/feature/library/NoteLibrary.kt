@@ -3,9 +3,6 @@ package app.ailiaili.feature.library
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Bookmarks
-import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -42,7 +39,7 @@ internal fun NoteLibrary(
     }
     when {
         notes.isEmpty() -> BiliEmptyState("还没有时间笔记", Modifier.fillMaxSize(),
-            message = "在视频标题旁点「记下此刻」，就能从这里回到那一秒。", icon = Icons.Filled.Bookmarks)
+            message = "在视频标题旁点「记下此刻」，就能从这里回到那一秒。", icon = stageIcon("notebook-tabs"))
         allowed.isEmpty() -> BiliEmptyState("笔记已被内容筛选隐藏", Modifier.fillMaxSize(),
             action = { BiliTextButton(onClick = manageFilters) { Text("调整内容筛选") } })
         shown.isEmpty() -> BiliEmptyState("没找到相关笔记", Modifier.fillMaxSize(),
@@ -73,7 +70,7 @@ internal fun NoteLibrary(
                                 maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant)
                         },
-                        trailing = { AliStageIconButton(Icons.Filled.Edit, "编辑 $time 的笔记", { editing = note }) },
+                        trailing = { AliStageIconButton(stageIcon("square-pen"), "编辑 $time 的笔记", { editing = note }) },
                     )
                 }
             }

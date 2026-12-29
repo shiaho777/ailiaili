@@ -2,8 +2,6 @@ package app.ailiaili.feature.mine
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -50,7 +48,7 @@ internal fun AccountSwitcher(session: Session, savedAccounts: List<SavedAccount>
                 BiliBusyIndicator(Modifier.size(18.dp))
             }
         } else {
-            BiliHeaderAction(Icons.Filled.SwapHoriz, "切换账号", { accountMenuOpen = true }, showLabel = LocalWindowForm.current.useRail)
+            BiliHeaderAction(stageIcon("arrow-left-right"), "切换账号", { accountMenuOpen = true }, showLabel = LocalWindowForm.current.useRail)
         }
         AliStageMenu(expanded = accountMenuOpen, width = 292.dp, onDismissRequest = { accountMenuOpen = false }) {
             savedAccounts.forEach { account ->
@@ -68,7 +66,7 @@ internal fun AccountSwitcher(session: Session, savedAccounts: List<SavedAccount>
                                 contentScale = ContentScale.Crop,
                             )
                         }),
-                        trailingIcon = if (isCurrent) ({ Icon(Icons.Filled.Check, null, tint = MaterialTheme.colorScheme.primary) }) else null,
+                        trailingIcon = if (isCurrent) ({ Icon(stageIcon("check"), null, tint = MaterialTheme.colorScheme.primary) }) else null,
                         onClick = {
                             accountMenuOpen = false
                             if (!isCurrent && !switchingAccount) {
@@ -90,7 +88,7 @@ internal fun AccountSwitcher(session: Session, savedAccounts: List<SavedAccount>
                             }
                         },
                     )
-                    AliStageIconButton(Icons.Filled.Close, "移除账号：${account.name.ifBlank { account.uid }}", {
+                    AliStageIconButton(stageIcon("x"), "移除账号：${account.name.ifBlank { account.uid }}", {
                         accountMenuOpen = false
                         removingUid = account.uid
                     })

@@ -2,8 +2,6 @@ package app.ailiaili.feature.space
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.*
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
@@ -89,11 +87,11 @@ fun SpaceRoute(
                 ) {
                     if (inline) tabs(Modifier.width(tabsWidth).padding(end = 14.dp))
                     AliStageIconButton(
-                        if (pane.searching) Icons.Filled.Close else Icons.Filled.Search,
+                        stageIcon(if (pane.searching) "x" else "search"),
                         if (pane.searching) "关闭搜索" else pane.hint,
                         { if (pane.searching) closeSearch() else pane.searching = true },
                     )
-                    AliStageIconButton(Icons.Filled.Refresh, "刷新${if (detail) pane.title else vm.section.label}",
+                    AliStageIconButton(stageIcon("refresh-cw"), "刷新${if (detail) pane.title else vm.section.label}",
                         vm::refresh, enabled = !refreshing && (pager != null || !vm.loading))
                 }
                 if (!inline) tabs(Modifier.widthIn(max = 600.dp).fillMaxWidth())
@@ -249,7 +247,7 @@ fun SpaceRoute(
                                         if (pager.rows.isNotEmpty() && pane.term.isEmpty() && pane.filter == 0 &&
                                             (pane !is VideoPane || pane.length == VideoLength.Any) && ContentFilter.active) {
                                             val edit = rememberContentFilterEditor()
-                                            AliStageNotice("内容已被筛选", ContentFilter.summary(), Icons.Filled.FilterList,
+                                            AliStageNotice("内容已被筛选", ContentFilter.summary(), stageIcon("list-filter"),
                                                 actionLabel = "调整内容筛选", onAction = edit)
                                         } else BiliEmptyState(when {
                                             pane.term.isNotBlank() || pager.rows.isNotEmpty() -> "没有匹配的内容"

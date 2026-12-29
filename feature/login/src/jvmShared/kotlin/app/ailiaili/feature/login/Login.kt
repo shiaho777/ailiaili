@@ -13,10 +13,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.QrCodeScanner
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -53,6 +49,7 @@ import app.ailiaili.core.designsystem.aliAmbient
 import app.ailiaili.core.designsystem.aliMaterial
 import app.ailiaili.core.designsystem.aliSpring
 import app.ailiaili.core.designsystem.appIconPainter
+import app.ailiaili.core.designsystem.stageIcon
 import app.ailiaili.core.model.QrStatus
 import kotlinx.coroutines.delay
 
@@ -121,7 +118,7 @@ fun LoginRoute(onBack: () -> Unit, onSuccess: () -> Unit) {
         topBar = {
             AliStagePageHeader("扫码登录", onBack = onBack) {
                 AliStageIconButton(
-                    Icons.Filled.Refresh, "刷新二维码", { refresh++ },
+                    stageIcon("refresh-cw"), "刷新二维码", { refresh++ },
                     enabled = bitmap != null || failed,
                 )
             }
@@ -182,11 +179,11 @@ fun LoginRoute(onBack: () -> Unit, onSuccess: () -> Unit) {
                                         }
                                     }
                                     2 -> Icon(
-                                        Icons.Filled.QrCodeScanner, null, Modifier.size(36.dp),
+                                        stageIcon("scan-qr-code"), null, Modifier.size(36.dp),
                                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
                                     else -> Icon(
-                                        Icons.Filled.Check, null, Modifier.size(44.dp),
+                                        stageIcon("check"), null, Modifier.size(44.dp),
                                         tint = MaterialTheme.colorScheme.primary,
                                     )
                                 }
@@ -205,7 +202,7 @@ fun LoginRoute(onBack: () -> Unit, onSuccess: () -> Unit) {
                                     verticalArrangement = Arrangement.spacedBy(6.dp),
                                 ) {
                                     Icon(
-                                        Icons.Filled.Check, null, Modifier.size(30.dp),
+                                        stageIcon("check"), null, Modifier.size(30.dp),
                                         tint = MaterialTheme.colorScheme.primary,
                                     )
                                     Text(
@@ -239,7 +236,7 @@ fun LoginRoute(onBack: () -> Unit, onSuccess: () -> Unit) {
 @Composable
 private fun LoginActionButton(label: String, onClick: () -> Unit) {
     BiliPrimaryButton(onClick) {
-        Icon(Icons.Filled.Refresh, null, Modifier.size(18.dp))
+        Icon(stageIcon("refresh-cw"), null, Modifier.size(18.dp))
         Text(label)
     }
 }

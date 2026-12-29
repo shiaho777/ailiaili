@@ -12,7 +12,7 @@ data class AccentPalette(val pale: Color, val deep: Color) {
         val Blush = AccentPalette(Color(0xFFFFE3EC), Color(0xFF802F50))
         val Lavender = AccentPalette(Color(0xFFEBE5F6), Color(0xFF554071))
         val Ivory = AccentPalette(Color(0xFFECEDE7), Color(0xFF484639))
-        val Default = Ivory
+        val Default = AccentPalette(Color(0xFFE6E8E5), Color(0xFF1F2226))
 
         private val presets = listOf(Ivory, PaleBlue, Mint, Blush, Lavender).associateBy { it.pale }
 

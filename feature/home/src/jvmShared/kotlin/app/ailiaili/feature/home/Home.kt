@@ -13,13 +13,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.PlaylistPlay
-import androidx.compose.material.icons.automirrored.outlined.ManageSearch
-import androidx.compose.material.icons.filled.FilterList
-import androidx.compose.material.icons.filled.KeyboardArrowUp
-import androidx.compose.material.icons.outlined.Refresh
-import androidx.compose.material.icons.outlined.Slideshow
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
@@ -60,6 +53,7 @@ import app.ailiaili.core.designsystem.accountViewModel
 import app.ailiaili.core.designsystem.offerUndo
 import app.ailiaili.core.designsystem.rememberFilteredVideos
 import app.ailiaili.core.designsystem.shellBottomClearance
+import app.ailiaili.core.designsystem.stageIcon
 import app.ailiaili.core.model.VideoItem
 
 import kotlinx.coroutines.launch
@@ -199,7 +193,7 @@ internal fun HomeBrowse(
                 Row(Modifier.fillMaxWidth().padding(horizontal = discoveryInset()), verticalAlignment = Alignment.CenterVertically) {
                     Text("刷新未成功，已保留当前内容", Modifier.weight(1f), style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2)
-                    BiliHeaderAction(Icons.Outlined.Refresh, "重试", vm::refresh, showLabel = true)
+                    BiliHeaderAction(stageIcon("refresh-cw"), "重试", vm::refresh, showLabel = true)
                 }
             }
             val resumeCard: (@Composable () -> Unit)? = if (shelf) {
@@ -228,12 +222,12 @@ internal fun HomeBrowse(
                                     BiliEmptyState(
                                         title = if (blockedOut) "本页内容已被筛选隐藏" else "已加载的内容中没有匹配项",
                                         message = if (blockedOut) ContentFilter.summary() else null,
-                                        icon = Icons.Filled.FilterList, modifier = Modifier.fillMaxSize(),
+                                        icon = stageIcon("list-filter"), modifier = Modifier.fillMaxSize(),
                                         action = {
                                             if (blockedOut && !feed.searching) {
-                                                BiliHeaderAction(Icons.AutoMirrored.Outlined.ManageSearch, "查找与筛选", { feed.searching = true }, showLabel = true)
+                                                BiliHeaderAction(stageIcon("text-search"), "查找与筛选", { feed.searching = true }, showLabel = true)
                                             } else if (feed.narrowed) {
-                                                BiliHeaderAction(Icons.Filled.FilterList, "清除本页条件", { feed.resetFind() }, showLabel = true)
+                                                BiliHeaderAction(stageIcon("list-filter"), "清除本页条件", { feed.resetFind() }, showLabel = true)
                                             }
                                             footer?.invoke()
                                         },
@@ -251,12 +245,12 @@ internal fun HomeBrowse(
                                         extraMenuItems = { video, close ->
                                             if (!video.isLive) {
                                                 val label = if (video.bvid in selected) "移出临时队列" else "加入临时队列"
-                                                HomeMenuEntry(label, Icons.AutoMirrored.Filled.PlaylistPlay) {
+                                                HomeMenuEntry(label, stageIcon("list-video")) {
                                                     close()
                                                     queue.toggle(video)
                                                 }
                                             }
-                                            HomeMenuEntry("从这里看片流", Icons.Outlined.Slideshow) {
+                                            HomeMenuEntry("从这里看片流", stageIcon("gallery-horizontal-end")) {
                                                 close()
                                                 preview(shown.indexOfFirst { it.stableKey == video.stableKey })
                                             }
@@ -266,7 +260,7 @@ internal fun HomeBrowse(
                                         derivedStateOf { grid.firstVisibleItemIndex > 0 || grid.firstVisibleItemScrollOffset > 240 }
                                     }
                                     StageReveal(away, modifier = Modifier.align(Alignment.BottomEnd)) {
-                                        BiliFloatButton(Icons.Filled.KeyboardArrowUp, "回到顶部",
+                                        BiliFloatButton(stageIcon("chevron-up"), "回到顶部",
                                             Modifier.padding(end = 12.dp, bottom = 16.dp + bottom)) {
                                             scope.launch { grid.animateScrollToItem(0) }
                                         }

@@ -5,10 +5,6 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.*
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.ExpandMore
-import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -90,7 +86,7 @@ fun SettingsPicker(
             MochiBlurText(current, Modifier.weight(1f, fill = false), style = MaterialTheme.typography.labelLarge,
                 color = scheme.onSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Spacer(Modifier.width(4.dp))
-            StageGlyph(Icons.Filled.ExpandMore, 18.dp, scheme.onSurfaceVariant)
+            StageGlyph(stageIcon("chevron-down"), 18.dp, scheme.onSurfaceVariant)
         }
     }
 }
@@ -158,11 +154,11 @@ fun SettingsSlider(
         onValueChangeFinished = commit,
         hapticProfile = MochiHapticProfile.Rich,
         leading = {
-            AliStageIconButton(Icons.Filled.Remove, "减小$title", { applyValue(value - step) },
+            AliStageIconButton(stageIcon("minus"), "减小$title", { applyValue(value - step) },
                 Modifier.onPlaced { track.minus = it }, enabled = value > range.first)
         },
         trailing = {
-            AliStageIconButton(Icons.Filled.Add, "增大$title", { applyValue(value + step) },
+            AliStageIconButton(stageIcon("plus"), "增大$title", { applyValue(value + step) },
                 Modifier.onPlaced { track.plus = it }, enabled = value < range.last)
         },
     )

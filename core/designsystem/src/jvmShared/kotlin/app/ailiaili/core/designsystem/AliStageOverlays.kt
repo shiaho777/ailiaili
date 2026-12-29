@@ -2,8 +2,6 @@ package app.ailiaili.core.designsystem
 
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.*
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.LocalTextStyle
@@ -306,7 +304,7 @@ fun StageDropdown(
             val ink = ui.feice.mochi.theme.LocalContentColor.current
             if (icon != null) Icon(icon, null, Modifier.size(18.dp), tint = ink)
             Text(options.getOrNull(selected) ?: label, style = MaterialTheme.typography.labelLarge, color = ink)
-            Icon(Icons.Filled.ArrowDropDown, null, Modifier.size(18.dp), tint = ink)
+            Icon(stageIcon("chevron-down"), null, Modifier.size(18.dp), tint = ink)
         }
     }
 }

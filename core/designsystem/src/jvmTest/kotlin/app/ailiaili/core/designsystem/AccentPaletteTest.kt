@@ -19,8 +19,9 @@ class AccentPaletteTest {
     }
 
     @Test
-    fun emptyAndInvalidSettingsUseIvoryAndSavedBlueKeepsItsPalette() {
-        for (hex in listOf("", "invalid", "#ecede7")) assertEquals(AccentPalette.Ivory, AccentPalette.fromHex(hex))
+    fun emptyAndInvalidSettingsUseSnowAndClassicChoicesRemainAvailable() {
+        for (hex in listOf("", "invalid")) assertEquals(AccentPalette.Default, AccentPalette.fromHex(hex))
+        assertEquals(AccentPalette.Ivory, AccentPalette.fromHex("#ecede7"))
         assertEquals(AccentPalette.PaleBlue, AccentPalette.fromHex("E3ECFF"))
     }
 

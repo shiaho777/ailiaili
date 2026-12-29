@@ -193,7 +193,7 @@ private fun SettingsNavigation(
     }
     AliStagePanel(contentPadding = PaddingValues(vertical = 8.dp)) {
         pages.forEach { page ->
-            SettingsDestination(page.title, page.icon, page == section) { select(page) }
+            SettingsDestination(page.title, stageIcon(page.iconName, filled = page == section), page == section) { select(page) }
         }
     }
 }

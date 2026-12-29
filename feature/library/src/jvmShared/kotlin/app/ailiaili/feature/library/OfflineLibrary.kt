@@ -3,8 +3,6 @@ package app.ailiaili.feature.library
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -164,13 +162,13 @@ internal fun OfflinePage(
         Column(Modifier.fillMaxSize()) {
             AliStagePageHeader("离线", onBack = onBack, globalSearch = false,
                 subtitle = if (videos.isEmpty()) null else "${videos.size} 个视频 · ${formatBytes(bytes)}") {
-                BiliHeaderAction(Icons.Filled.PlaylistPlay, "随身片单", onStudio, showLabel = width >= 490.dp)
-                if (wide && count > 0 && collapsed && !onlyTasks) BiliHeaderAction(Icons.Filled.Download, "下载任务 $count",
+                BiliHeaderAction(stageIcon("list-video"), "随身片单", onStudio, showLabel = width >= 490.dp)
+                if (wide && count > 0 && collapsed && !onlyTasks) BiliHeaderAction(stageIcon("download"), "下载任务 $count",
                     { collapsed = false }, showLabel = true)
                 if (videos.isNotEmpty() || count > 0 || loading || error != null) {
-                    BiliHeaderAction(Icons.Filled.Add, "新建下载", { onAdd(null) }, showLabel = width >= 490.dp)
+                    BiliHeaderAction(stageIcon("plus"), "新建下载", { onAdd(null) }, showLabel = width >= 490.dp)
                 }
-                AliStageIconButton(Icons.Filled.Refresh, "刷新缓存", refresh, enabled = !loading && !deleting)
+                AliStageIconButton(stageIcon("refresh-cw"), "刷新缓存", refresh, enabled = !loading && !deleting)
             }
             AliStageBody(Modifier.weight(1f), maxWidth = if (onlyTasks) 760.dp else 1460.dp) {
                 if (!wide && count > 0 && !onlyTasks) {
@@ -190,7 +188,7 @@ internal fun OfflinePage(
                             if (split || onlyTasks) Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp),
                                 verticalAlignment = Alignment.CenterVertically) {
                                 Text("下载任务 · $count", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-                                if (split) AliStageIconButton(Icons.Filled.ChevronRight, "收起下载任务", { collapsed = true })
+                                if (split) AliStageIconButton(stageIcon("chevron-right"), "收起下载任务", { collapsed = true })
                             }
                             DownloadTaskList(tasks.value, network, queueList, taskFilter, saved, onPlay,
                                 onFilter = {

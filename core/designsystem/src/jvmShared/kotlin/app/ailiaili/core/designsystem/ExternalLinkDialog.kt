@@ -4,10 +4,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.OpenInNew
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -56,7 +52,7 @@ fun ExternalLinkDialog(
         onDismissRequest = onDismiss,
         title = {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Icon(Icons.AutoMirrored.Filled.OpenInNew, null, Modifier.size(21.dp), tint = colors.primary)
+                Icon(stageIcon("external-link"), null, Modifier.size(21.dp), tint = colors.primary)
                 Text("打开外部链接", fontWeight = FontWeight.Bold)
             }
         },
@@ -84,7 +80,7 @@ fun ExternalLinkDialog(
                         .onSuccess { copied = true; failure = null }
                         .onFailure { failure = "复制失败，请选中上方地址复制。" }
                 }, contentPadding = PaddingValues(horizontal = 4.dp)) {
-                    Icon(if (copied) Icons.Filled.Check else Icons.Filled.ContentCopy, null, Modifier.size(17.dp))
+                    Icon(stageIcon(if (copied) "check" else "copy"), null, Modifier.size(17.dp))
                     Spacer(Modifier.width(6.dp))
                     Text(if (copied) "已复制" else "复制链接")
                 }

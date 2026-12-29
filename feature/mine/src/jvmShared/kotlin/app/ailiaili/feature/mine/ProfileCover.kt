@@ -5,9 +5,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -80,7 +77,7 @@ internal fun ProfileCover(
                                 if (user.face.isNotBlank()) {
                                     AsyncImage(cdnThumb(user.face, 160), "个人空间", avatar, contentScale = ContentScale.Crop)
                                 } else Box(avatar.background(colors.primaryContainer), contentAlignment = Alignment.Center) {
-                                    Icon(Icons.Filled.Person, "个人空间", tint = colors.onPrimaryContainer)
+                                    Icon(stageIcon("user-round"), "个人空间", tint = colors.onPrimaryContainer)
                                 }
                                 Column(Modifier.weight(1f)) {
                                     Row(Modifier.clip(MaterialTheme.shapes.small)
@@ -89,14 +86,14 @@ internal fun ProfileCover(
                                         Text(user.name.ifBlank { if (status == ProfileState.Loading) "正在加载…" else "我的账号" },
                                             Modifier.weight(1f, fill = false), style = MaterialTheme.typography.titleLarge,
                                             maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                        if (user.mid > 0) Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, Modifier.size(20.dp))
+                                        if (user.mid > 0) Icon(stageIcon("chevron-right"), null, Modifier.size(20.dp))
                                     }
                                     if (user.mid > 0) Row(Modifier.clip(MaterialTheme.shapes.small).mineButton("复制 UID") {
                                         clipboard.setText(AnnotatedString(user.mid.toString()))
                                         QuickActions.showToast("已复制 UID")
                                     }.padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
                                         Text("UID  ${user.mid}", style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
-                                        Icon(Icons.Filled.ContentCopy, null, Modifier.padding(start = 6.dp).size(13.dp), tint = colors.onSurfaceVariant)
+                                        Icon(stageIcon("copy"), null, Modifier.padding(start = 6.dp).size(13.dp), tint = colors.onSurfaceVariant)
                                     }
                                 }
                             }
@@ -106,7 +103,7 @@ internal fun ProfileCover(
                                 FlowRow(horizontalArrangement = Arrangement.spacedBy(7.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                                     BiliBadge("LV${user.level}")
                                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                        Icon(Icons.Filled.MonetizationOn, "硬币", Modifier.size(16.dp), tint = colors.primary)
+                                        Icon(stageIcon("coins"), "硬币", Modifier.size(16.dp), tint = colors.primary)
                                         Text(formatCoins(user.coins), style = MaterialTheme.typography.labelMedium)
                                     }
                                     if (user.expNext > 0 || user.expCurrent > 0) {

@@ -11,19 +11,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Article
-import androidx.compose.material.icons.automirrored.filled.OpenInNew
-import androidx.compose.material.icons.filled.BugReport
-import androidx.compose.material.icons.filled.Code
-import androidx.compose.material.icons.filled.ContentCopy
-import androidx.compose.material.icons.filled.Description
-import androidx.compose.material.icons.filled.Download
-import androidx.compose.material.icons.filled.FontDownload
-import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -60,6 +47,7 @@ import app.ailiaili.core.designsystem.StageOverlay
 import app.ailiaili.core.designsystem.StageOverlayWhen
 import app.ailiaili.core.designsystem.appIconPainter
 import app.ailiaili.core.designsystem.appearanceFlingBehavior
+import app.ailiaili.core.designsystem.stageIcon
 import app.ailiaili.core.model.APP_VERSION
 import app.ailiaili.core.model.isNewerVersion
 
@@ -114,7 +102,7 @@ internal fun AboutSettings(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            AliStageIconButton(Icons.Filled.ContentCopy, "复制版本号", onClick = {
+            AliStageIconButton(stageIcon("copy"), "复制版本号", onClick = {
                 clipboard.setText(AnnotatedString(APP_VERSION))
                 QuickActions.showToast("版本号已复制")
             })
@@ -122,17 +110,17 @@ internal fun AboutSettings(
         BiliSettingsRow(
             title = "首次启动说明",
             supporting = "重读欢迎页和完整使用声明",
-            icon = Icons.AutoMirrored.Filled.Article,
+            icon = stageIcon("newspaper"),
             onClick = onOpenGuide,
         )
     }
 
-    SettingsCard("应用更新", Icons.Filled.SystemUpdate) {
+    SettingsCard("应用更新", stageIcon("arrow-down-to-line")) {
         BiliSettingsRow(
             title = "检查更新",
             modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
             supporting = updateStatus,
-            icon = Icons.Filled.Refresh,
+            icon = stageIcon("refresh-cw"),
             tone = MetricTone.Danmaku,
             onClick = onCheckUpdate.takeUnless { checkingUpdate },
             loading = checkingUpdate,
@@ -140,7 +128,7 @@ internal fun AboutSettings(
         ExternalLinkRow(
             title = if (newerRelease == null) "发布记录" else "下载新版本",
             supporting = if (newerRelease == null) "在 GitHub 查看发布说明和安装包" else "在 GitHub 查看 v${newerRelease.tag}",
-            icon = Icons.Filled.Download,
+            icon = stageIcon("download"),
             url = newerRelease?.page ?: APP_RELEASES_URL,
             onOpen = onOpenUrl,
         )
@@ -149,52 +137,52 @@ internal fun AboutSettings(
             checked = autoCheckUpdate,
             onCheckedChange = onAutoCheckUpdateChange,
             supporting = "应用启动后自动查询正式版本",
-            icon = Icons.Filled.SystemUpdate,
+            icon = stageIcon("arrow-down-to-line"),
             tone = MetricTone.Online,
         )
     }
 
     var report by remember { mutableStateOf<String?>(null) }
-    SettingsCard("项目与反馈", Icons.Filled.BugReport) {
+    SettingsCard("项目与反馈", stageIcon("bug")) {
         ExternalLinkRow(
             title = "反馈问题",
             supporting = "在 GitHub Issues 搜索或提交反馈",
-            icon = Icons.Filled.BugReport,
+            icon = stageIcon("bug"),
             url = APP_ISSUES_URL,
             onOpen = onOpenUrl,
         )
         BiliSettingsRow(
             title = "查看诊断信息",
             supporting = "先预览，再选择是否复制",
-            icon = Icons.Filled.Info,
+            icon = stageIcon("info"),
             tone = MetricTone.Neutral,
             onClick = { report = Diagnostics.build(APP_VERSION) },
         )
         ExternalLinkRow(
             title = "项目主页",
             supporting = "在 GitHub 查看源码和贡献指南",
-            icon = Icons.Filled.Code,
+            icon = stageIcon("code"),
             url = APP_PROJECT_URL,
             onOpen = onOpenUrl,
         )
         ExternalLinkRow(
             title = "开源许可",
             supporting = "GPL-3.0",
-            icon = Icons.Filled.Description,
+            icon = stageIcon("file-text"),
             url = "$APP_PROJECT_URL/blob/main/LICENSE",
             onOpen = onOpenUrl,
         )
         ExternalLinkRow(
             title = "MiSans 字体",
             supporting = "前往小米 MiSans 字体官网",
-            icon = Icons.Filled.FontDownload,
+            icon = stageIcon("type"),
             url = "https://hyperos.mi.com/font/zh/",
             onOpen = onOpenUrl,
         )
         BiliSettingsRow(
             title = "作者 $APP_AUTHOR_NAME",
             supporting = "打开哔哩哔哩主页",
-            icon = Icons.Filled.Person,
+            icon = stageIcon("user-round"),
             tone = MetricTone.Like,
             onClick = { onOpenAuthor(APP_AUTHOR_MID) },
         )
@@ -232,7 +220,7 @@ private fun ExternalLinkRow(
 ) {
     var confirming by remember(url) { mutableStateOf(false) }
     BiliSettingsRow(title, supporting = supporting, icon = icon, onClick = { confirming = true }) {
-        Icon(Icons.AutoMirrored.Filled.OpenInNew, "外部链接", Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        Icon(stageIcon("external-link"), "外部链接", Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
     }
     StageOverlayWhen(confirming) {
         ExternalLinkDialog(title, url, { confirming = false }, onOpen)

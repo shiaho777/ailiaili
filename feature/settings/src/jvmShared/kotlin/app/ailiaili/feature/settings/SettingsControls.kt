@@ -2,8 +2,6 @@ package app.ailiaili.feature.settings
 
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -78,7 +76,7 @@ internal fun EditSetting(
     var editing by remember { mutableStateOf(false) }
     var draft by remember { mutableStateOf(current) }
     BiliSettingsRow(title, modifier, supporting = summary, onClick = { draft = current; editing = true }) {
-        Icon(Icons.Filled.Edit, null, Modifier.size(19.dp), tint = MaterialTheme.colorScheme.primary)
+        Icon(stageIcon("square-pen"), null, Modifier.size(19.dp), tint = MaterialTheme.colorScheme.primary)
     }
     val error = remember(editing, draft) { if (editing) validate(draft.trim()) else null }
     AliStageDialog(

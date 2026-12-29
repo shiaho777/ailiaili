@@ -3,8 +3,6 @@ package app.ailiaili.core.designsystem
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -41,7 +39,7 @@ fun TimeNoteEditor(library: PersonalLibrary, note: TimeNote, onClose: () -> Unit
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(if (deleting) "删除这条笔记？" else "时间笔记", Modifier.weight(1f))
                 if (existing != null && !deleting) {
-                    AliStageIconButton(Icons.Filled.DeleteOutline, "删除笔记", { deleting = true }, enabled = !saving)
+                    AliStageIconButton(stageIcon("trash"), "删除笔记", { deleting = true }, enabled = !saving)
                 }
             }
         },

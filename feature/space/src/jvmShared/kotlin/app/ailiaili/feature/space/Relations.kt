@@ -18,8 +18,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Text
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Person
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -42,12 +40,11 @@ import app.ailiaili.core.designsystem.LocalWheelSpeed
 import app.ailiaili.core.designsystem.RegisterPageRefresh
 import app.ailiaili.core.designsystem.shellBottomClearance
 import app.ailiaili.core.designsystem.smoothWheelScroll
+import app.ailiaili.core.designsystem.stageIcon
 import app.ailiaili.core.model.FollowUser
 import app.ailiaili.core.model.cdnThumb
 import coil3.compose.AsyncImage
 
-import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.lifecycle.ViewModel
@@ -86,7 +83,7 @@ fun RelationsRoute(
     }
     Column(Modifier.fillMaxSize()) {
         AliStagePageHeader(title, onBack = onBack) {
-            if (session.loggedIn) AliStageIconButton(Icons.Filled.Refresh, "刷新$title", page::refresh, enabled = !page.loading)
+            if (session.loggedIn) AliStageIconButton(stageIcon("refresh-cw"), "刷新$title", page::refresh, enabled = !page.loading)
         }
         if (!session.loggedIn) {
             BiliEmptyState("登录后查看$title", action = { BiliTextButton(onLogin) { Text("登录") } })
@@ -100,7 +97,7 @@ fun RelationsRoute(
                     if (hiddenRelations(page.error)) {
                         BiliEmptyState(
                             "${title}列表未公开", message = "这位 UP 主设置了访问权限",
-                            icon = Icons.Filled.Lock, modifier = Modifier.fillMaxSize(),
+                            icon = stageIcon("lock"), modifier = Modifier.fillMaxSize(),
                         )
                         return@SaveableStateProvider
                     }
@@ -151,7 +148,7 @@ private fun RelationRow(user: FollowUser, onClick: () -> Unit) {
             leadingSize = 44.dp,
             leading = {
                 StageAvatar(44.dp) {
-                    if (user.face.isBlank()) Icon(Icons.Filled.Person, null, Modifier.size(24.dp))
+                    if (user.face.isBlank()) Icon(stageIcon("user-round"), null, Modifier.size(24.dp))
                     else AsyncImage(cdnThumb(user.face, 120), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
                 }
             },

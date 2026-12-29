@@ -9,27 +9,6 @@ import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ViewList
-import androidx.compose.material.icons.automirrored.outlined.ViewList
-import androidx.compose.material.icons.filled.Download
-import androidx.compose.material.icons.filled.Email
-import androidx.compose.material.icons.filled.GridView
-import androidx.compose.material.icons.filled.History
-import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.Schedule
-import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.Star
-import androidx.compose.material.icons.outlined.Download
-import androidx.compose.material.icons.outlined.Email
-import androidx.compose.material.icons.outlined.GridView
-import androidx.compose.material.icons.outlined.History
-import androidx.compose.material.icons.outlined.Home
-import androidx.compose.material.icons.outlined.Person
-import androidx.compose.material.icons.outlined.Schedule
-import androidx.compose.material.icons.outlined.Settings
-import androidx.compose.material.icons.outlined.StarOutline
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -100,6 +79,7 @@ import app.ailiaili.core.designsystem.QuickActions
 import app.ailiaili.core.designsystem.StageNavigation
 import app.ailiaili.core.designsystem.aliAxisPressDrag
 import app.ailiaili.core.designsystem.desktopShortcut
+import app.ailiaili.core.designsystem.stageIcon
 import app.ailiaili.core.designsystem.stagePlayback
 import app.ailiaili.core.designsystem.stagePlayerEnter
 import app.ailiaili.core.designsystem.stagePlayerExit
@@ -222,16 +202,16 @@ private fun AppShell(session: Session, openDownloads: Boolean, onDownloadsOpened
         }
     }
     val channels = listOf(
-        AliChannel("首页", Icons.Filled.Home, Icons.Outlined.Home),
-        AliChannel("分区", Icons.Filled.GridView, Icons.Outlined.GridView),
-        AliChannel("动态", Icons.AutoMirrored.Filled.ViewList, Icons.AutoMirrored.Outlined.ViewList),
-        AliChannel("消息", Icons.Filled.Email, Icons.Outlined.Email, unread = counts?.total ?: 0),
-        AliChannel("稍后再看", Icons.Filled.Schedule, Icons.Outlined.Schedule, ChannelGroup.Library, inDock = false),
-        AliChannel("历史", Icons.Filled.History, Icons.Outlined.History, ChannelGroup.Library, inDock = false),
-        AliChannel("离线", Icons.Filled.Download, Icons.Outlined.Download, ChannelGroup.Library, inDock = false),
-        AliChannel("收藏夹", Icons.Filled.Star, Icons.Outlined.StarOutline, ChannelGroup.Library, inDock = false),
-        AliChannel("我的", Icons.Filled.Person, Icons.Outlined.Person, ChannelGroup.Personal, inDock = true),
-        AliChannel("设置", Icons.Filled.Settings, Icons.Outlined.Settings, ChannelGroup.Personal, inDock = false),
+        AliChannel("首页", "house"),
+        AliChannel("分区", "layout-grid"),
+        AliChannel("动态", "newspaper"),
+        AliChannel("消息", "mail", unread = counts?.total ?: 0),
+        AliChannel("稍后再看", "clock", ChannelGroup.Library, inDock = false),
+        AliChannel("历史", "rotate-ccw-clock", ChannelGroup.Library, inDock = false),
+        AliChannel("离线", "download", ChannelGroup.Library, inDock = false),
+        AliChannel("收藏夹", "star", ChannelGroup.Library, inDock = false),
+        AliChannel("我的", "user-round", ChannelGroup.Personal, inDock = true),
+        AliChannel("设置", "settings", ChannelGroup.Personal, inDock = false),
     )
     val axisIndex = axisSelection(base)
     var heldOverlay by remember { mutableStateOf<Dest?>(null) }
@@ -795,7 +775,7 @@ private fun Route(
                         AliStageNotice(
                             "离线缓存不可用",
                             "文件可能已移动或删除。返回离线缓存页后刷新列表。",
-                            Icons.Filled.Download,
+                            stageIcon("download"),
                             actionLabel = "返回离线缓存",
                             onAction = onPop,
                         )

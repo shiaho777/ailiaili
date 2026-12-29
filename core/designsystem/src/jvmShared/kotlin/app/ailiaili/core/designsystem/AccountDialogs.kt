@@ -15,8 +15,6 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -118,7 +116,7 @@ internal fun CommentEmotePicker(onInsert: (String) -> Unit, onDismiss: () -> Uni
     Column(modifier.fillMaxWidth().padding(bottom = 6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             BiliSearchField(query, { query = it }, null, "查找表情", Modifier.weight(1f), accessibilityLabel = "查找表情")
-            AliStageIconButton(Icons.Filled.Close, "关闭表情面板", onDismiss, iconSize = 18.dp)
+            AliStageIconButton(stageIcon("x"), "关闭表情面板", onDismiss, iconSize = 18.dp)
         }
         when {
             error != null -> Row(verticalAlignment = Alignment.CenterVertically) {

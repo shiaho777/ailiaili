@@ -4,8 +4,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -70,7 +68,7 @@ internal fun DynamicScreen(
             AliStageNotice(
                 title = "关注动态",
                 message = "登录后查看关注作者的视频、动态和直播。",
-                icon = Icons.Filled.People,
+                icon = stageIcon("users-round"),
                 modifier = Modifier.padding(bottom = bottom),
                 actionLabel = "登录哔哩哔哩",
                 onAction = onLogin,
@@ -94,15 +92,15 @@ internal fun DynamicScreen(
         val side = if (maxWidth >= 980.dp) 258.dp else 224.dp
         Column(Modifier.fillMaxSize()) {
             AliStagePageHeader(title, globalSearch = source == "all" && wide) {
-                if (!wide) BiliHeaderAction(Icons.Filled.People, "关注", { picker = true }, showLabel = source == "all")
+                if (!wide) BiliHeaderAction(stageIcon("users-round"), "关注", { picker = true }, showLabel = source == "all")
                 if (selected != null) {
-                    AliStageIconButton(Icons.Filled.Person, "打开 UP 主主页", {
+                    AliStageIconButton(stageIcon("user-round"), "打开 UP 主主页", {
                         onAuthor(VideoItem(ownerMid = selected.mid, author = selected.name))
                     })
                 }
-                if (source != "all") AliStageIconButton(Icons.Filled.Close, "返回全部关注", { vm.select() })
-                AliStageIconButton(Icons.Filled.FilterList, "内容筛选", manageFilters, selected = ContentFilter.active)
-                AliStageIconButton(Icons.Filled.Refresh, "刷新动态", vm::refresh)
+                if (source != "all") AliStageIconButton(stageIcon("x"), "返回全部关注", { vm.select() })
+                AliStageIconButton(stageIcon("list-filter"), "内容筛选", manageFilters, selected = ContentFilter.active)
+                AliStageIconButton(stageIcon("refresh-cw"), "刷新动态", vm::refresh)
             }
             Row(Modifier.fillMaxSize().padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                 if (wide) {
@@ -188,11 +186,11 @@ private fun FollowingList(
     }
     Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
         BiliSearchField(query, onQuery, null, "查找关注的人", Modifier.fillMaxWidth(), accessibilityLabel = "搜索 UP 主或 UID")
-        FollowingScope("全部关注", Icons.Filled.People, vm.selected == null && !vm.starredOnly, unread.values.sum()) {
+        FollowingScope("全部关注", stageIcon("users-round"), vm.selected == null && !vm.starredOnly, unread.values.sum()) {
             vm.select()
             close()
         }
-        FollowingScope("星标动态", Icons.Filled.Star, vm.starredOnly, unread.filterKeys { it in vm.stars }.values.sum()) {
+        FollowingScope("星标动态", stageIcon("star", filled = vm.starredOnly), vm.starredOnly, unread.filterKeys { it in vm.stars }.values.sum()) {
             vm.select(starred = true)
             close()
         }
@@ -224,7 +222,7 @@ private fun FollowingList(
                         if (caption.isNotBlank()) Text(caption, style = MaterialTheme.typography.labelSmall,
                             color = if (playing) colors.primary else colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
-                    AliStageIconButton(if (star) Icons.Filled.Star else Icons.Filled.StarBorder,
+                    AliStageIconButton(stageIcon("star", filled = star),
                         (if (star) "取消星标" else "星标") + " · ${author.name}", { vm.toggleStar(author.mid) })
                 }
             }
@@ -241,7 +239,7 @@ private fun FollowingList(
 @Composable
 private fun FollowingScope(title: String, icon: ImageVector, active: Boolean, count: Int, onClick: () -> Unit) {
     val colors = MaterialTheme.colorScheme
-    val ink = if (active) colors.onSecondaryContainer else colors.onSurface
+    val ink = if (active) colors.onSelectionSurface else colors.onSurface
     StageOptionRow(title, onClick, Modifier.fillMaxWidth(), selected = active,
         leading = { Icon(icon, null, Modifier.size(19.dp), tint = ink) },
         trailing = if (count == 0) null else ({
@@ -255,7 +253,7 @@ internal fun FeedAvatar(name: String, url: String, modifier: Modifier = Modifier
     Box(modifier) {
         StageAvatar(34.dp) {
             if (url.isBlank()) {
-                Text(name.take(1), color = MaterialTheme.colorScheme.onSecondaryContainer, style = MaterialTheme.typography.labelLarge)
+                Text(name.take(1), color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.labelLarge)
             } else {
                 AsyncImage(cdnThumb(url, 96), name, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
             }

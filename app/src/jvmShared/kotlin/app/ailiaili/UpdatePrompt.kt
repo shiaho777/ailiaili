@@ -1,5 +1,7 @@
 package app.ailiaili
 
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Icon
 import app.ailiaili.core.designsystem.StageLazyColumn
 import app.ailiaili.core.designsystem.StageOverlay
 import androidx.compose.foundation.layout.Arrangement
@@ -35,6 +37,7 @@ import app.ailiaili.core.designsystem.ExternalLinkDialog
 import app.ailiaili.core.designsystem.BiliBadge
 import app.ailiaili.core.designsystem.BiliBadgeStyle
 import app.ailiaili.core.designsystem.BiliBadgeTone
+import app.ailiaili.core.designsystem.stageIcon
 import app.ailiaili.core.model.isNewerVersion
 import kotlinx.coroutines.delay
 
@@ -71,7 +74,7 @@ fun UpdatePrompt(enabled: Boolean, skippedVersion: String, defer: Boolean = fals
                             tone = BiliBadgeTone.Neutral,
                             style = BiliBadgeStyle.Soft,
                         )
-                        Text("→")
+                        Icon(stageIcon("arrow-right"), null, Modifier.size(18.dp))
                         BiliBadge(
                             text = message.tag,
                             style = BiliBadgeStyle.Solid,

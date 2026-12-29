@@ -337,7 +337,7 @@ fun VideoCard(
     val hovered by interaction.collectIsHoveredAsState()
     val surface by animateColorAsState(
         when {
-            checked == true -> colors.secondaryContainer
+            checked == true -> colors.selectionSurface
             hovered -> colors.surfaceContainerHigh
             else -> colors.surface
         },

@@ -22,9 +22,6 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.appendInlineContent
 import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -62,6 +59,7 @@ import app.ailiaili.core.designsystem.aliMaterial
 import app.ailiaili.core.designsystem.aliSpringTo
 import app.ailiaili.core.designsystem.biliPressScale
 import app.ailiaili.core.designsystem.smoothWheelScroll
+import app.ailiaili.core.designsystem.stageIcon
 import app.ailiaili.core.model.MsgItem
 import app.ailiaili.core.model.UrlHit
 import coil3.compose.AsyncImage
@@ -125,10 +123,10 @@ internal fun ConversationHistory(
                 )
                 if (term.isNotEmpty()) {
                     Text("${position + 1}/${matches.size}", style = MaterialTheme.typography.labelMedium)
-                    AliStageIconButton(Icons.Filled.KeyboardArrowUp, "更早一条", {
+                    AliStageIconButton(stageIcon("chevron-up"), "更早一条", {
                         selected = matches[(position + 1) % matches.size]
                     }, enabled = matches.size > 1)
-                    AliStageIconButton(Icons.Filled.KeyboardArrowDown, "更新一条", {
+                    AliStageIconButton(stageIcon("chevron-down"), "更新一条", {
                         selected = matches[(position + matches.size - 1) % matches.size]
                     }, enabled = matches.size > 1)
                 }
@@ -205,7 +203,7 @@ internal fun ConversationHistory(
                 val modifier = Modifier.align(Alignment.BottomEnd).padding(12.dp)
                 val jump: () -> Unit = { scope.launch { list.animateScrollToItem(0) } }
                 if (pending > 0) BiliTonalButton(jump, modifier) { Text("$pending 条新消息") }
-                else BiliFloatButton(Icons.Filled.KeyboardArrowDown, "回到最新消息", modifier, onClick = jump)
+                else BiliFloatButton(stageIcon("chevron-down"), "回到最新消息", modifier, onClick = jump)
             }
         }
     }

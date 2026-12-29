@@ -3,9 +3,6 @@ package app.ailiaili.feature.region
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ViewList
-import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -84,13 +81,13 @@ internal fun RegionBrowser(
         val wide = maxWidth >= 760.dp
         Column(Modifier.fillMaxSize()) {
             AliStagePageHeader(if (wide) "分区" else name, onBack = onBack) {
-                if (wide) BiliHeaderAction(Icons.Filled.FilterList, "内容筛选", editor, showLabel = true, tonal = false)
-                if (!wide) AliStageIconButton(Icons.Filled.GridView, "切换分区", { picker = true })
+                if (wide) BiliHeaderAction(stageIcon("list-filter"), "内容筛选", editor, showLabel = true, tonal = false)
+                if (!wide) AliStageIconButton(stageIcon("layout-grid"), "切换分区", { picker = true })
                 AliStageIconButton(
-                    if (listMode) Icons.Filled.GridView else Icons.AutoMirrored.Filled.ViewList,
+                    stageIcon(if (listMode) "layout-grid" else "list"),
                     if (listMode) "封面视图" else "列表视图", { listMode = !listMode },
                 )
-                AliStageIconButton(Icons.Filled.Refresh, "刷新分区", reload, enabled = !loading)
+                AliStageIconButton(stageIcon("refresh-cw"), "刷新分区", reload, enabled = !loading)
             }
             if (!wide) {
                 val order = remember(pins) {
@@ -103,7 +100,7 @@ internal fun RegionBrowser(
                     items(order, key = { it }) { id ->
                         BiliFilterChip(active == id, { select(id) }, regions[id]?.name ?: "混合浏览",
                             leadingIcon = if (id in pins) {
-                                { Icon(Icons.Filled.PushPin, null, Modifier.size(14.dp)) }
+                                { Icon(stageIcon("pin", filled = true), null, Modifier.size(14.dp)) }
                             } else null)
                     }
                 }
@@ -171,9 +168,9 @@ internal fun RegionTools(
             if (wide) Modifier.width(244.dp) else Modifier.weight(1f),
             underline = true,
         )
-        AliStageIconButton(Icons.Filled.Tune, "筛选分区视频", { expanded = !expanded },
+        AliStageIconButton(stageIcon("sliders-horizontal"), "筛选分区视频", { expanded = !expanded },
             selected = expanded || filter.filtered)
-        BiliHeaderAction(Icons.Filled.PlayArrow, "连播", onPlay, enabled = count > 0, showLabel = wide)
+        BiliHeaderAction(stageIcon("play", filled = true), "连播", onPlay, enabled = count > 0, showLabel = wide)
     }
     val moreAction: @Composable () -> Unit = {
         if (filter.manual && onMore != null) BiliAssistChip("再加载一批", onMore)
@@ -185,9 +182,9 @@ internal fun RegionTools(
                     "在已加载的视频中查找标题、UP 主或 BV 号", Modifier.weight(1f),
                     accessibilityLabel = "查找分区视频")
                 if (filter.query.isNotBlank()) {
-                    BiliHeaderAction(Icons.Filled.Search, "全站搜", { onSearch(filter.query.trim()) }, showLabel = true, tonal = false)
+                    BiliHeaderAction(stageIcon("search"), "全站搜", { onSearch(filter.query.trim()) }, showLabel = true, tonal = false)
                 }
-                AliStageIconButton(Icons.Filled.Close, "收起筛选", { expanded = false })
+                AliStageIconButton(stageIcon("x"), "收起筛选", { expanded = false })
             }
             FlowRow(Modifier.fillMaxWidth().padding(top = 6.dp),
                 horizontalArrangement = Arrangement.spacedBy(5.dp),

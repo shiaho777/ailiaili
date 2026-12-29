@@ -30,11 +30,13 @@ import app.ailiaili.core.model.BackgroundTint
 import app.ailiaili.core.model.HeaderStyle
 import app.ailiaili.core.model.ThemeMode
 import org.jetbrains.compose.resources.Font
+import ui.feice.mochi.icons.MochiLucide
 import ui.feice.mochi.material3.MochiMaterialTheme
 import ui.feice.mochi.nothing.NothingColors
 import ui.feice.mochi.nothing.nothingControlPalette
 import ui.feice.mochi.shape.MochiRoundedRectangle
 import ui.feice.mochi.theme.LocalMochiControlPalette
+import ui.feice.mochi.theme.LocalMochiIconProvider
 import ui.feice.mochi.theme.MochiHostTheme
 import ui.feice.mochi.theme.MochiMaterials
 import ui.feice.mochi.theme.MochiScrollEdge
@@ -45,6 +47,7 @@ import ui.feice.mochi.theme.darkColorScheme as darkMochiColors
 import ui.feice.mochi.theme.lightColorScheme as lightMochiColors
 
 fun AccentPalette.colorScheme(dark: Boolean, tint: BackgroundTint = BackgroundTint.Standard): ColorScheme {
+    if (this == AccentPalette.Default) return snowColors(dark).tinted(tint).materialColors()
     val roles = if (dark) darkMochiColors(deep, PaletteStyle.Expressive) else lightMochiColors(deep, PaletteStyle.Expressive)
     val strength = when (tint) {
         BackgroundTint.Soft -> if (dark) .14f else .38f
@@ -140,8 +143,8 @@ fun AccentPalette.colorScheme(dark: Boolean, tint: BackgroundTint = BackgroundTi
 }
 
 fun themeIconPalette(accentHex: String, nothingPalette: Boolean, systemAccent: Color? = null): AccentPalette {
-    val seed = if (nothingPalette) NothingColors.Accent else systemAccent ?: parseAccentHex(accentHex) ?: DefaultThemeSeed
-    return AccentPalette.from(seed)
+    val seed = if (nothingPalette) NothingColors.Accent else systemAccent ?: parseAccentHex(accentHex)
+    return seed?.let(AccentPalette::from) ?: AccentPalette.Default
 }
 
 const val SystemUiFontPath = ":system"
@@ -176,8 +179,8 @@ fun BiliTheme(
         themeIconPalette(accentHex, appearance.nothingPalette, systemAccent)
     }
     val palette = remember(preview.value, savedPalette) { preview.value?.let(AccentPalette::from) ?: savedPalette }
-    val seed = preview.value ?: parseAccentHex(accentHex) ?: DefaultThemeSeed
-    val target = appearanceColors(mode, seed, followSystem && preview.value == null, backgroundTint, appearance, animate = preview.value == null)
+    val seed = preview.value ?: parseAccentHex(accentHex)
+    val target = appearanceColors(mode, seed, systemAccent != null && preview.value == null, backgroundTint, appearance, animate = preview.value == null)
     val fontFamily = if (fontPath == SystemUiFontPath) {
         null
     } else {
@@ -195,6 +198,7 @@ fun BiliTheme(
     }
     androidx.compose.runtime.CompositionLocalProvider(
         LocalAppearance provides appearance,
+        LocalMochiIconProvider provides MochiLucide.Provider,
         ui.feice.mochi.navigation.LocalMochiPredictiveBack provides appearance.predictiveBack,
         androidx.compose.material3.LocalContentColor provides target.onSurface,
         LocalBiliFontFamily provides fontFamily,

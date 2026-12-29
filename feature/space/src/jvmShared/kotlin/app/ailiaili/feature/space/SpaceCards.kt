@@ -6,8 +6,6 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -68,7 +66,7 @@ internal fun Profile(
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             val avatar = Modifier.size(if (LocalWindowForm.current.useRail) 66.dp else 50.dp).clip(CircleShape)
                 .background(colors.surfaceContainerHigh)
-            if (info.face.isBlank()) Icon(Icons.Filled.Person, null, avatar.padding(10.dp))
+            if (info.face.isBlank()) Icon(stageIcon("user-round"), null, avatar.padding(10.dp))
             else AsyncImage(cdnThumb(info.face, 180), "预览头像", avatar.action("预览头像") { preview = true },
                 contentScale = ContentScale.Crop)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -82,7 +80,7 @@ internal fun Profile(
                     QuickActions.showToast("已复制 UID")
                 }.padding(vertical = 4.dp), style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
             }
-            AliStageIconButton(Icons.Filled.Link, "复制空间链接", {
+            AliStageIconButton(stageIcon("link"), "复制空间链接", {
                 clipboard.setText(AnnotatedString("https://space.bilibili.com/${vm.mid}"))
                 QuickActions.showToast("已复制空间链接")
             })
@@ -90,9 +88,9 @@ internal fun Profile(
                 val followed = vm.followed
                 BiliHeaderAction(
                     when (followed) {
-                        true -> Icons.Filled.Check
-                        null -> if (loggedIn) Icons.Filled.Refresh else Icons.Filled.Add
-                        false -> Icons.Filled.Add
+                        true -> stageIcon("check")
+                        null -> stageIcon(if (loggedIn) "refresh-cw" else "plus")
+                        false -> stageIcon("plus")
                     },
                     when {
                         !loggedIn -> "登录关注"
@@ -160,7 +158,7 @@ internal fun PostCard(
             if (entry.pubTs > 0) Text(formatRelativeTime(entry.pubTs), style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
             Spacer(Modifier.weight(1f))
-            AliStageIconButton(Icons.Filled.Link, "复制动态链接", {
+            AliStageIconButton(stageIcon("link"), "复制动态链接", {
                 clipboard.setText(AnnotatedString("https://t.bilibili.com/${entry.id}"))
                 QuickActions.showToast("已复制动态链接")
             })
@@ -182,9 +180,9 @@ internal fun PostCard(
             }
         }
         if (post != null) MetaRow(listOf(
-            MetaSpec(Icons.Filled.ThumbUp, formatCount(post.likeCount).ifBlank { "0" }, if (post.liked) MetricTone.Like else MetricTone.Neutral),
-            MetaSpec(Icons.Filled.ChatBubbleOutline, if (post.commentsClosed) "评论已关闭" else formatCount(post.commentCount).ifBlank { "0" }),
-            MetaSpec(Icons.Filled.Share, formatCount(post.forwardCount).ifBlank { "0" }),
+            MetaSpec(stageIcon("thumbs-up", filled = post.liked), formatCount(post.likeCount).ifBlank { "0" }, if (post.liked) MetricTone.Like else MetricTone.Neutral),
+            MetaSpec(stageIcon("message-circle"), if (post.commentsClosed) "评论已关闭" else formatCount(post.commentCount).ifBlank { "0" }),
+            MetaSpec(stageIcon("forward"), formatCount(post.forwardCount).ifBlank { "0" }),
         ), Modifier.padding(top = 8.dp), maxItems = 3)
     }
 }
@@ -196,7 +194,7 @@ internal fun CollectionCard(item: SpaceCollection, onClick: () -> Unit) {
         Box(Modifier.fillMaxWidth().aspectRatio(16f / 9).clip(MaterialTheme.shapes.medium)
             .background(MaterialTheme.colorScheme.surfaceContainerHigh)) {
             if (cover.isNotBlank()) AsyncImage(cdnThumb(cover, 640), null, Modifier.matchParentSize(), contentScale = ContentScale.Crop)
-            else Icon(Icons.Filled.VideoLibrary, null, Modifier.align(Alignment.Center), tint = MaterialTheme.colorScheme.primary)
+            else Icon(stageIcon("library-big"), null, Modifier.align(Alignment.Center), tint = MaterialTheme.colorScheme.primary)
             BiliBadge("${if (item.series) "系列" else "合集"} · ${item.count} 个视频",
                 Modifier.align(Alignment.BottomEnd).padding(6.dp), tone = BiliBadgeTone.Dark, style = BiliBadgeStyle.Solid)
         }
@@ -211,7 +209,7 @@ internal fun FolderRow(folder: FavFolder, compact: Boolean = false, onClick: () 
         horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         Box(Modifier.width(if (compact) 44.dp else 94.dp).height(54.dp).clip(MaterialTheme.shapes.small)
             .background(MaterialTheme.colorScheme.surfaceContainerHigh), contentAlignment = Alignment.Center) {
-            if (folder.cover.isBlank()) Icon(Icons.Filled.Folder, null, tint = MaterialTheme.colorScheme.primary)
+            if (folder.cover.isBlank()) Icon(stageIcon("folder"), null, tint = MaterialTheme.colorScheme.primary)
             else AsyncImage(cdnThumb(folder.cover, 220), null, Modifier.matchParentSize(), contentScale = ContentScale.Crop)
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -219,7 +217,7 @@ internal fun FolderRow(folder: FavFolder, compact: Boolean = false, onClick: () 
                 maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text("${folder.count} 个视频", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelMedium)
         }
-        if (!compact) Icon(Icons.Filled.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (!compact) Icon(stageIcon("chevron-right"), null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
@@ -236,7 +234,7 @@ internal fun CollectionPreview(
                 previews.sortedByDescending { term.isNotBlank() && it.spaceMatches(term) }.take(3).forEach { video ->
                     Row(Modifier.fillMaxWidth().action("播放${video.title}") { onVideo(video) }.padding(vertical = 9.dp),
                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Icon(Icons.Filled.PlayArrow, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary)
+                        Icon(stageIcon("play", filled = true), null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.primary)
                         Text(video.title, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium,
                             maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(video.durationText, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)

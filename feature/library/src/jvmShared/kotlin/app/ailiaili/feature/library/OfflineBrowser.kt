@@ -4,8 +4,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.*
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -94,9 +92,9 @@ internal fun OfflineBrowser(
                             Text("已选 ${selection.size} 项", style = MaterialTheme.typography.labelLarge)
                             Text(formatBytes(selection.totalBytes()), style = MaterialTheme.typography.bodySmall)
                         }
-                        AliStageIconButton(Icons.Filled.PlayArrow, "离线播放所选", { onPlaylist(selection) },
+                        AliStageIconButton(stageIcon("play", filled = true), "离线播放所选", { onPlaylist(selection) },
                             enabled = selection.isNotEmpty())
-                        LibraryChip(Icons.Filled.Delete, "删除", { confirm = selection },
+                        LibraryChip(stageIcon("trash"), "删除", { confirm = selection },
                             enabled = selection.isNotEmpty() && !deleting, danger = true)
                         BiliTextButton({ finish() }) { Text("完成") }
                     }
@@ -108,12 +106,12 @@ internal fun OfflineBrowser(
                         BiliSearchField(query, { query = it; grid.requestScrollToItem(0) }, null, "搜索标题、分 P 或 BV 号",
                             Modifier.weight(1f), accessibilityLabel = "搜索离线缓存")
                         StageDropdown(
-                            "排序", OfflineOrder.entries.map { it.label }, order.ordinal, Icons.Filled.Sort, showLabel = roomy,
+                            "排序", OfflineOrder.entries.map { it.label }, order.ordinal, stageIcon("arrow-down-wide-narrow"), showLabel = roomy,
                         ) { index ->
                             order = OfflineOrder.entries[index]
                             grid.requestScrollToItem(0)
                         }
-                        BiliHeaderAction(Icons.Filled.Checklist, "管理缓存", { editing = true }, showLabel = roomy,
+                        BiliHeaderAction(stageIcon("list-checks"), "管理缓存", { editing = true }, showLabel = roomy,
                             enabled = !deleting && selectable.isNotEmpty())
                     }
                     Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 7.dp),
@@ -138,7 +136,7 @@ internal fun OfflineBrowser(
                             Text(summary, style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
-                        if (results.isNotEmpty()) AliStageIconButton(Icons.Filled.PlayArrow, "按当前顺序离线播放",
+                        if (results.isNotEmpty()) AliStageIconButton(stageIcon("play", filled = true), "按当前顺序离线播放",
                             { onPlaylist(results.map { it.entry }) })
                     }
                 }
@@ -150,7 +148,7 @@ internal fun OfflineBrowser(
                         OfflineStart(suggestions.filterNot { "${it.video.bvid}/${it.video.cid}" in taskKeys },
                             taskKeys.isNotEmpty(), onAdd)
                     !loading && error == null && results.isEmpty() ->
-                        BiliEmptyState("没有匹配的离线视频", Modifier.fillMaxSize(), icon = Icons.Filled.Search,
+                        BiliEmptyState("没有匹配的离线视频", Modifier.fillMaxSize(), icon = stageIcon("search"),
                             action = { BiliTextButton({ reset() }) { Text("显示全部视频") } })
                     else -> LoadBox(loading, error, results.isEmpty(), "还没有离线视频", refresh,
                         onRefresh = refresh, refreshEnabled = !editing) {
@@ -181,7 +179,7 @@ internal fun OfflineBrowser(
                                     }),
                                     meta = { OfflineMetadata(video, protected) },
                                     trailing = if (editing) null else ({
-                                        AliStageIconButton(Icons.Filled.PlayArrow,
+                                        AliStageIconButton(stageIcon("play", filled = true),
                                             if (video.watching) "继续播放" else "离线播放", { onPlay(entry) })
                                     }),
                                 )
@@ -217,7 +215,7 @@ private fun OfflineMetadata(video: OfflineVideo, protected: Boolean) {
 private fun OfflineStart(recent: List<ResumePlayback>, pending: Boolean, onAdd: (VideoItem?) -> Unit) {
     if (recent.isEmpty()) {
         BiliEmptyState(if (pending) "下载完成后就能离线观看" else "还没有离线视频",
-            Modifier.fillMaxSize(), icon = Icons.Filled.Download,
+            Modifier.fillMaxSize(), icon = stageIcon("download"),
             message = if (pending) "可以在下载任务中查看进度或调整顺序。" else "粘贴视频链接或 BV 号，选择画质和分 P 后下载。",
             action = if (pending) null else ({ BiliPrimaryButton({ onAdd(null) }) { Text("新建下载") } }))
         return
@@ -234,7 +232,7 @@ private fun OfflineStart(recent: List<ResumePlayback>, pending: Boolean, onAdd: 
                             Text("用视频链接、BV 号或 av 号添加下载。", style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
-                        BiliHeaderAction(Icons.Filled.Add, "新建下载", { onAdd(null) }, showLabel = true)
+                        BiliHeaderAction(stageIcon("plus"), "新建下载", { onAdd(null) }, showLabel = true)
                     }
                 }
             }
@@ -254,7 +252,7 @@ private fun OfflineStart(recent: List<ResumePlayback>, pending: Boolean, onAdd: 
                             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1, overflow = TextOverflow.Ellipsis)
                     },
-                    trailing = { AliStageIconButton(Icons.Filled.Download, "选择下载画质", { onAdd(item.video) }) },
+                    trailing = { AliStageIconButton(stageIcon("download"), "选择下载画质", { onAdd(item.video) }) },
                 )
             }
         }

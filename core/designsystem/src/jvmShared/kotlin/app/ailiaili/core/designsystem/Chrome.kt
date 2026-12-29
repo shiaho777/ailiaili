@@ -33,10 +33,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.outlined.Menu
-import androidx.compose.material.icons.outlined.MoreHoriz
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -101,8 +97,7 @@ enum class ChannelGroup { Discover, Library, Personal }
 
 data class AliChannel(
     val label: String,
-    val icon: ImageVector,
-    val inactiveIcon: ImageVector = icon,
+    val iconName: String,
     val group: ChannelGroup = ChannelGroup.Discover,
     val inDock: Boolean = true,
     val unread: Int = 0,
@@ -215,7 +210,7 @@ private fun ChannelRail(
             channels.mapIndexed { index, channel ->
                 MochiTabItem(channel.label, badge = channel.badgeText) { tint ->
                     MochiMorphIcon(
-                        if (selected == index) channel.icon else channel.inactiveIcon,
+                        stageIcon(channel.iconName, filled = selected == index),
                         modifier = Modifier.semantics {
                             contentDescription = channel.label
                             if (channel.unread > 0) stateDescription = "${channel.unread} 条未读"
@@ -234,7 +229,7 @@ private fun ChannelRail(
             modifier.background(colors.surfaceContainerLow).statusBarsPadding().navigationBarsPadding(),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            if (onToggle != null) AliStageIconButton(Icons.Outlined.Menu, "展开侧栏", onToggle)
+            if (onToggle != null) AliStageIconButton(stageIcon("menu"), "展开侧栏", onToggle)
             else Image(appIconPainter(), "ailiaili", Modifier.padding(vertical = 8.dp).size(32.dp))
             MochiNavigationRail(
                 items = items,
@@ -260,7 +255,7 @@ private fun ChannelRail(
             horizontalArrangement = Arrangement.Start,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            if (onToggle != null) AliStageIconButton(Icons.Outlined.Menu, "折叠侧栏", onToggle)
+            if (onToggle != null) AliStageIconButton(stageIcon("menu"), "折叠侧栏", onToggle)
             Image(appIconPainter(), contentDescription = null, modifier = Modifier.size(32.dp))
             Text(
                 "ailiaili", Modifier.padding(start = 8.dp), color = colors.onSurface, fontWeight = FontWeight.Bold,
@@ -298,7 +293,7 @@ private fun ChannelRail(
 
 @Composable
 private fun RailLabel(channel: AliChannel, active: Boolean) {
-    val icon = if (active) channel.icon else channel.inactiveIcon
+    val icon = stageIcon(channel.iconName, filled = active)
     val label = channel.label
     val colors = MaterialTheme.colorScheme
     val ink by animateColorAsState(if (active) MochiDefaults.selectedContent() else colors.onSurfaceVariant, aliSpring(AliSpring.Snappy))
@@ -345,9 +340,15 @@ fun AliAxisRuler(
         buildList {
             direct.forEach { index ->
                 val channel = channels[index]
-                add(MochiTabItem(channel.label, channel.inactiveIcon, channel.icon, channel.badgeText))
+                add(MochiTabItem(
+                    channel.label,
+                    selectedIcon = { tint -> Icon(stageIcon(channel.iconName, filled = true), null, Modifier.size(24.dp), tint) },
+                    badge = channel.badgeText,
+                ) { tint -> Icon(stageIcon(channel.iconName), null, Modifier.size(24.dp), tint) })
             }
-            if (extra.isNotEmpty()) add(MochiTabItem("更多", Icons.Outlined.MoreHoriz))
+            if (extra.isNotEmpty()) add(MochiTabItem("更多") { tint ->
+                Icon(stageIcon("ellipsis"), null, Modifier.size(24.dp), tint)
+            })
         }.toImmutableList()
     }
     var menu by remember { mutableStateOf(false) }
@@ -388,7 +389,7 @@ fun AliAxisRuler(
                         val channel = channels[entry]
                         BiliMenuItem(
                             text = channel.label,
-                            leadingIcon = { Icon(channel.inactiveIcon, null) },
+                            leadingIcon = { Icon(stageIcon(channel.iconName), null) },
                             selected = selected == entry,
                             onClick = { menu = false; onSelect(entry) },
                         )
@@ -414,7 +415,7 @@ fun AliSearchCapsule(
         minHeight = 52.dp,
     ) {
         Icon(
-            Icons.Filled.Search,
+            stageIcon("search"),
             contentDescription = "搜索",
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.size(19.dp),

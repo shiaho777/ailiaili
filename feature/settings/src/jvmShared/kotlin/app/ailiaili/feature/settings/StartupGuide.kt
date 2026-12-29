@@ -3,9 +3,6 @@ package app.ailiaili.feature.settings
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.text.selection.SelectionContainer
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -94,7 +91,7 @@ private fun GuideArticle(
                     if (showStatement) {
                         Column(Modifier.fillMaxWidth()) {
                             Row(Modifier.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                                AliStageIconButton(Icons.AutoMirrored.Filled.ArrowBack, "返回首次启动说明", { read(false) })
+                                AliStageIconButton(stageIcon("arrow-left"), "返回首次启动说明", { read(false) })
                                 Text("完整使用声明", Modifier.semantics { heading() }, color = ink,
                                     style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
                             }
@@ -135,7 +132,7 @@ private fun GuideArticle(
                             BiliTextButton(onClick = { read(true) }, contentPadding = PaddingValues(0.dp)) {
                                 Text("查看完整声明", color = ink)
                                 Spacer(Modifier.width(6.dp))
-                                Icon(Icons.AutoMirrored.Filled.ArrowForward, null, Modifier.size(16.dp), tint = ink)
+                                Icon(stageIcon("arrow-right"), null, Modifier.size(16.dp), tint = ink)
                             }
                         }
                     }

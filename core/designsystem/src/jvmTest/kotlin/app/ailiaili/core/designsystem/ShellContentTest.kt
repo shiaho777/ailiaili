@@ -17,9 +17,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
@@ -46,8 +43,8 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 private val testChannels = listOf(
-    AliChannel("首页", Icons.Filled.Home, Icons.Outlined.Home),
-    AliChannel("动态", Icons.Filled.Home, Icons.Outlined.Home),
+    AliChannel("首页", "house"),
+    AliChannel("动态", "newspaper"),
 )
 
 @OptIn(ExperimentalTestApi::class)
@@ -63,7 +60,7 @@ class ShellContentTest {
                     LocalWindowForm provides WindowForm.from(width, 720.dp),
                     LocalWindowSize provides DpSize(width, 720.dp),
                 ) {
-                    val channels = testChannels + AliChannel("消息", Icons.Filled.Home, unread = unread)
+                    val channels = testChannels + AliChannel("消息", "mail", unread = unread)
                     BiliShell(BiliChrome.Axis, channels, chosen, { chosen = it }, {}) {}
                 }
             }
@@ -97,7 +94,7 @@ class ShellContentTest {
         var chosen = -1
         var chrome by mutableStateOf(BiliChrome.Axis)
         val channels = testChannels + listOf("历史", "收藏夹").map {
-            AliChannel(it, Icons.Filled.Home, group = ChannelGroup.Library, inDock = false)
+            AliChannel(it, "house", group = ChannelGroup.Library, inDock = false)
         }
         setContent {
             MaterialTheme {
@@ -138,7 +135,7 @@ class ShellContentTest {
     fun compactDockCommitsDragOnceAndReselectsTheCurrentDestination() = runComposeUiTest {
         var current by mutableStateOf(0)
         val calls = mutableListOf<Int>()
-        val channels = testChannels + AliChannel("我的", Icons.Filled.Home)
+        val channels = testChannels + AliChannel("我的", "user-round")
         setContent {
             BiliTheme(ThemeMode.Light, fontPath = SystemUiFontPath) {
                 AliAxisRuler(channels, current, { calls += it; current = it }, Modifier.size(360.dp, 84.dp))
@@ -158,7 +155,7 @@ class ShellContentTest {
         var chosen = -1
         val channels = listOf(
             testChannels.first(),
-            AliChannel("历史", Icons.Filled.Home, group = ChannelGroup.Library, inDock = false),
+            AliChannel("历史", "rotate-ccw-clock", group = ChannelGroup.Library, inDock = false),
             testChannels.last(),
         )
         setContent {

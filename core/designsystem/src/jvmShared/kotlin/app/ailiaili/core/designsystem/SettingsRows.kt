@@ -1,8 +1,6 @@
 package app.ailiaili.core.designsystem
 
 import androidx.compose.foundation.layout.*
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -51,6 +49,11 @@ fun SettingsGroup(
 }
 
 @Composable
+internal fun SettingsChevron() {
+    Icon(stageIcon("chevron-right"), null, Modifier.size(18.dp), tint = MochiListDefaults.colors().chevron)
+}
+
+@Composable
 private fun SettingsEntry(
     title: String,
     modifier: Modifier,
@@ -70,7 +73,6 @@ private fun SettingsEntry(
             onClick = onClick,
             enabled = enabled,
             loading = loading,
-            chevron = onClick != null && trailing == null,
             role = when {
                 checked != null -> Role.Switch
                 onClick != null -> Role.Button
@@ -81,13 +83,15 @@ private fun SettingsEntry(
             leadingSize = 36.dp,
             leading = icon?.let { glyph ->
                 {
-                    MochiListIconTile(MaterialTheme.colorScheme.secondaryContainer, size = 36.dp) {
+                    MochiListIconTile(MaterialTheme.colorScheme.selectionSurface, size = 36.dp) {
                         StageGlyph(glyph, 20.dp, metricToneColor(tone))
                     }
                 }
             },
-            trailing = trailing?.let { slot ->
-                { Row(verticalAlignment = Alignment.CenterVertically, content = slot) }
+            trailing = when {
+                trailing != null -> ({ Row(verticalAlignment = Alignment.CenterVertically, content = trailing) })
+                onClick != null && !loading -> ({ SettingsChevron() })
+                else -> null
             },
             modifier = if (LocalSettingsGroup.current) modifier else Modifier,
         )
@@ -121,7 +125,7 @@ fun BiliSwitchRow(
 ) {
     SettingsEntry(title, modifier, supporting, icon, tone, { onCheckedChange(!checked) }, enabled, checked) {
         M3Switch(checked, onCheckedChange, Modifier.focusProperties { canFocus = false }.clearAndSetSemantics {}, enabled = enabled) {
-            Icon(Icons.Filled.Check, null, Modifier.size(16.dp))
+            Icon(stageIcon("check"), null, Modifier.size(16.dp))
         }
     }
 }

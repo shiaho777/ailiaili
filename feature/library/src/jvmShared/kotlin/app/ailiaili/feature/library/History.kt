@@ -2,8 +2,6 @@ package app.ailiaili.feature.library
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -51,7 +49,7 @@ fun HistoryRoute(
             AliStagePageHeader("历史", onBack = onBack, globalSearch = false) {
                 if (cloud) {
                     if (vm.mutating) Text("正在删除…", style = MaterialTheme.typography.labelMedium)
-                    AliStageIconButton(Icons.Filled.Refresh, "刷新", vm::reload, enabled = !vm.loading && !vm.mutating)
+                    AliStageIconButton(stageIcon("refresh-cw"), "刷新", vm::reload, enabled = !vm.loading && !vm.mutating)
                 }
             }
             AliStageBody(Modifier.weight(1f), maxWidth = 1240.dp) {
@@ -87,7 +85,7 @@ fun HistoryRoute(
 @Composable
 private fun GuestHistory(recent: List<ResumePlayback>, login: () -> Unit, play: (ResumePlayback) -> Unit) {
     if (recent.isEmpty()) {
-        AliStageNotice("登录后同步观看记录", "本机时间笔记可以直接查看。", Icons.Filled.History,
+        AliStageNotice("登录后同步观看记录", "本机时间笔记可以直接查看。", stageIcon("rotate-ccw-clock"),
             actionLabel = "登录哔哩哔哩", onAction = login)
         return
     }
@@ -233,8 +231,8 @@ internal fun HistoryBrowser(
                 BiliSearchField(query, { query = it; changed() }, null,
                     if (live) "搜索主播、直播标题或房间号" else if (wide) "搜索标题、UP 主、BV 号或笔记" else "搜索观看记录",
                     Modifier.weight(1f), accessibilityLabel = "搜索观看记录")
-                if (!wide) AliStageIconButton(Icons.Filled.CalendarMonth, "观看日历", { calendar = true }, selected = day.isNotEmpty())
-                BiliHeaderAction(if (editing) Icons.Filled.Close else Icons.Filled.Checklist, if (editing) "取消" else "多选",
+                if (!wide) AliStageIconButton(stageIcon("calendar-days"), "观看日历", { calendar = true }, selected = day.isNotEmpty())
+                BiliHeaderAction(stageIcon(if (editing) "x" else "list-checks"), if (editing) "取消" else "多选",
                     { if (editing) finish() else editing = true }, enabled = !vm.mutating, showLabel = wide, tonal = editing)
             }
             Row(Modifier.weight(1f).fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -259,7 +257,7 @@ internal fun HistoryBrowser(
                     } else if (!wide || day.isNotEmpty()) {
                         StageLazyRow(Modifier.fillMaxWidth().padding(horizontal = 4.dp),
                             horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                            if (day.isNotEmpty()) item { LibraryChip(Icons.Filled.Close, historyLabel(day, today), { chooseDay("") }, selected = true) }
+                            if (day.isNotEmpty()) item { LibraryChip(stageIcon("x"), historyLabel(day, today), { chooseDay("") }, selected = true) }
                             if (!wide) items(results.counts.keys.toList()) { option ->
                                 BiliFilterChip(filter == option, { select(option) }, option.label)
                             }

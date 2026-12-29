@@ -53,7 +53,7 @@ fun AppearanceGuide(prefs: AppSettings, update: ((AppSettings) -> AppSettings) -
                     val palette = when {
                         prefs.appearance.nothingPalette -> "Nothing"
                         monet -> "壁纸取色"
-                        else -> "#${(parseAccentHex(prefs.accentHex) ?: DefaultThemeSeed).accentHex()}"
+                        else -> parseAccentHex(prefs.accentHex)?.let { "#${it.accentHex()}" } ?: "玄武黑 · 风雪灰 · 雪浪白"
                     }
                     ThemeCompletion("$shade · $palette")
                 } else {
@@ -66,10 +66,9 @@ fun AppearanceGuide(prefs: AppSettings, update: ((AppSettings) -> AppSettings) -
                         if (!prefs.appearance.nothingPalette) {
                             AppearanceGroup("主题色", Modifier.aliAppear()) {
                                 if (wallpaper) WallpaperSwitch(prefs, update)
-                                ThemeSeedPicker(
-                                    if (monet) null else parseAccentHex(prefs.accentHex) ?: DefaultThemeSeed,
-                                    prefs.appearance.palette,
-                                ) { color -> update { it.withAccent(color.accentHex(), false) } }
+                                ThemeSeedPicker(parseAccentHex(prefs.accentHex), prefs.appearance.palette, monet) { color ->
+                                    update { it.withAccent(color?.accentHex().orEmpty(), false) }
+                                }
                             }
                         }
                         AppearanceGroup("界面", Modifier.aliAppear()) {

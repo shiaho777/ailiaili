@@ -10,8 +10,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarDuration
@@ -61,11 +59,11 @@ fun BiliMenuItem(
     val active = selected == true
     val ink = when {
         destructive -> colors.error
-        active -> colors.onSecondaryContainer
+        active -> colors.onSelectionSurface
         else -> colors.onSurface
     }
     val fill by animateColorAsState(
-        if (active) colors.secondaryContainer else Color.Transparent,
+        if (active) colors.selectionSurface else Color.Transparent,
         aliSpring(AliSpring.Snappy),
     )
     CompositionLocalProvider(LocalContentColor provides ink) {
@@ -167,7 +165,7 @@ fun BiliSendButton(
     ) {
         StageSwap(busy, alignment = Alignment.Center) { sending ->
             if (sending) BiliBusyIndicator(Modifier.size(20.dp), ink)
-            else StageGlyph(Icons.AutoMirrored.Filled.Send, 19.dp, ink)
+            else StageGlyph(stageIcon("send-horizontal"), 19.dp, ink)
         }
     }
 }

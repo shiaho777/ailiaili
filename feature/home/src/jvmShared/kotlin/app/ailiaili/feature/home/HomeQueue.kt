@@ -4,11 +4,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.PlaylistAdd
-import androidx.compose.material.icons.automirrored.filled.Sort
-import androidx.compose.material.icons.automirrored.filled.Undo
-import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -99,7 +94,7 @@ internal fun QueueBar(queue: HomeQueue, shown: List<VideoItem>, onPlay: (List<Vi
         val small = maxWidth < 390.dp * scale
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(if (wide) 6.dp else 0.dp)) {
-            AliStageIconButton(Icons.Filled.Close, "结束选片", { queue.selecting = false })
+            AliStageIconButton(stageIcon("x"), "结束选片", { queue.selecting = false })
             Column(Modifier.weight(1f)) {
                 Text(if (filled) "已选 ${queue.items.size} 条" else "选片",
                     style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = colors.onSurface, maxLines = 1)
@@ -107,29 +102,29 @@ internal fun QueueBar(queue: HomeQueue, shown: List<VideoItem>, onPlay: (List<Vi
                     else if (wide) "点击封面加入队列，可跨频道选择" else "点选视频",
                     style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            if (!small) AliStageIconButton(Icons.AutoMirrored.Filled.Undo, "撤销上次选片操作", queue::undo, enabled = queue.canUndo)
+            if (!small) AliStageIconButton(stageIcon("undo-2"), "撤销上次选片操作", queue::undo, enabled = queue.canUndo)
             Box {
-                BiliHeaderAction(Icons.AutoMirrored.Filled.PlaylistAdd, "批量加入", { menu = true }, showLabel = wide, tonal = false)
+                BiliHeaderAction(stageIcon("list-plus"), "批量加入", { menu = true }, showLabel = wide, tonal = false)
                 AliStageMenu(menu, { menu = false }) {
-                    if (small) HomeMenuEntry("撤销上次选片操作", Icons.AutoMirrored.Filled.Undo, queue.canUndo) {
+                    if (small) HomeMenuEntry("撤销上次选片操作", stageIcon("undo-2"), queue.canUndo) {
                         menu = false
                         queue.undo()
                     }
-                    if (available.size > 5) HomeMenuEntry("加入前 5 条未选视频", Icons.Filled.Add) {
+                    if (available.size > 5) HomeMenuEntry("加入前 5 条未选视频", stageIcon("plus")) {
                         menu = false
                         queue.append(available.take(5))
                     }
                     HomeMenuEntry(if (available.isEmpty()) "没有可加入的视频" else "加入当前结果中未选的 ${available.size} 条",
-                        Icons.Filled.DoneAll, available.isNotEmpty()) {
+                        stageIcon("check-check"), available.isNotEmpty()) {
                         menu = false
                         queue.append(available)
                     }
                 }
             }
-            BiliHeaderAction(Icons.Filled.Tune, "编排", { queue.editing = true }, enabled = filled || queue.canUndo,
+            BiliHeaderAction(stageIcon("sliders-horizontal"), "编排", { queue.editing = true }, enabled = filled || queue.canUndo,
                 showLabel = wide, tonal = false)
             BiliPrimaryButton({ queue.play(onPlay = onPlay) }, enabled = filled) {
-                Icon(Icons.Filled.PlayArrow, null, Modifier.size(18.dp))
+                Icon(stageIcon("play", filled = true), null, Modifier.size(18.dp))
                 Text("连播")
             }
         }
@@ -155,7 +150,7 @@ internal fun QueueSidebar(queue: HomeQueue, modifier: Modifier) {
         if (entries.isEmpty()) {
             Column(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.Center,
                 horizontalAlignment = Alignment.CenterHorizontally) {
-                Icon(Icons.AutoMirrored.Filled.PlaylistAdd, null, Modifier.size(36.dp), tint = colors.primary)
+                Icon(stageIcon("list-plus"), null, Modifier.size(36.dp), tint = colors.primary)
                 Spacer(Modifier.height(10.dp))
                 Text("从左侧挑选视频", style = MaterialTheme.typography.titleSmall)
                 Text("切换频道也会保留已选内容", style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
@@ -165,7 +160,7 @@ internal fun QueueSidebar(queue: HomeQueue, modifier: Modifier) {
             itemsIndexed(entries, key = { _, video -> video.bvid }) { index, video ->
                 MediaPickRow(video, index, index == 0, Modifier,
                     if (index == 0) "第一条" else "移到队首", if (index == 0) null else ({ queue.move(video, -index) })) {
-                    AliStageIconButton(Icons.Filled.Close, "移出队列：${video.title}", { queue.toggle(video) }, Modifier.size(34.dp))
+                    AliStageIconButton(stageIcon("x"), "移出队列：${video.title}", { queue.toggle(video) }, Modifier.size(34.dp))
                 }
             }
         }
@@ -178,8 +173,8 @@ internal fun QueueSidebar(queue: HomeQueue, modifier: Modifier) {
 private fun QueueSortMenu(queue: HomeQueue) {
     StageDropdown(
         "调整播放顺序", listOf("短片优先", "倒序排列", "随机打乱"),
-        icon = Icons.AutoMirrored.Filled.Sort, enabled = queue.items.size > 1,
-        optionIcons = listOf(Icons.Filled.Timer, Icons.Filled.SwapVert, Icons.Filled.Shuffle),
+        icon = stageIcon("arrow-down-wide-narrow"), enabled = queue.items.size > 1,
+        optionIcons = listOf(stageIcon("timer"), stageIcon("arrow-up-down"), stageIcon("shuffle")),
     ) { index ->
         when (index) {
             0 -> queue.shortestFirst()
@@ -250,9 +245,9 @@ internal fun QueueDialog(queue: HomeQueue, onPlay: (List<VideoItem>) -> Unit, on
                     Text("临时队列", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                     Text(entries.queueSummary(), style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant)
                 }
-                AliStageIconButton(Icons.AutoMirrored.Filled.Undo, "撤销编排", queue::undo, enabled = queue.canUndo)
+                AliStageIconButton(stageIcon("undo-2"), "撤销编排", queue::undo, enabled = queue.canUndo)
                 QueueSortMenu(queue)
-                AliStageIconButton(Icons.Filled.Close, "关闭队列", { queue.editing = false })
+                AliStageIconButton(stageIcon("x"), "关闭队列", { queue.editing = false })
             }
         },
         text = {
@@ -275,25 +270,25 @@ internal fun QueueDialog(queue: HomeQueue, onPlay: (List<VideoItem>) -> Unit, on
                                 if (narrow) {
                                     var open by remember { mutableStateOf(false) }
                                     Box {
-                                        AliStageIconButton(Icons.Filled.MoreVert, "编排第 ${index + 1} 条", { open = true })
+                                        AliStageIconButton(stageIcon("ellipsis-vertical"), "编排第 ${index + 1} 条", { open = true })
                                         AliStageMenu(open, { open = false }) {
-                                            HomeMenuEntry("移到队首", Icons.Filled.VerticalAlignTop, index > 0) {
+                                            HomeMenuEntry("移到队首", stageIcon("arrow-up-to-line"), index > 0) {
                                                 open = false
                                                 queue.move(video, -index)
                                             }
-                                            HomeMenuEntry("上移", Icons.Filled.KeyboardArrowUp, index > 0) { open = false; queue.move(video, -1) }
-                                            HomeMenuEntry("下移", Icons.Filled.KeyboardArrowDown, index < entries.lastIndex) { open = false; queue.move(video, 1) }
-                                            HomeMenuEntry("移除", Icons.Filled.Close) { open = false; queue.toggle(video) }
+                                            HomeMenuEntry("上移", stageIcon("chevron-up"), index > 0) { open = false; queue.move(video, -1) }
+                                            HomeMenuEntry("下移", stageIcon("chevron-down"), index < entries.lastIndex) { open = false; queue.move(video, 1) }
+                                            HomeMenuEntry("移除", stageIcon("x")) { open = false; queue.toggle(video) }
                                         }
                                     }
                                 } else {
-                                    AliStageIconButton(Icons.Filled.VerticalAlignTop, "置顶第 ${index + 1} 条", { queue.move(video, -index) },
+                                    AliStageIconButton(stageIcon("arrow-up-to-line"), "置顶第 ${index + 1} 条", { queue.move(video, -index) },
                                         Modifier.size(34.dp), enabled = index > 0)
-                                    AliStageIconButton(Icons.Filled.KeyboardArrowUp, "上移第 ${index + 1} 条", { queue.move(video, -1) },
+                                    AliStageIconButton(stageIcon("chevron-up"), "上移第 ${index + 1} 条", { queue.move(video, -1) },
                                         Modifier.size(34.dp), enabled = index > 0)
-                                    AliStageIconButton(Icons.Filled.KeyboardArrowDown, "下移第 ${index + 1} 条", { queue.move(video, 1) },
+                                    AliStageIconButton(stageIcon("chevron-down"), "下移第 ${index + 1} 条", { queue.move(video, 1) },
                                         Modifier.size(34.dp), enabled = index < entries.lastIndex)
-                                    AliStageIconButton(Icons.Filled.Close, "移除第 ${index + 1} 条", { queue.toggle(video) }, Modifier.size(34.dp))
+                                    AliStageIconButton(stageIcon("x"), "移除第 ${index + 1} 条", { queue.toggle(video) }, Modifier.size(34.dp))
                                 }
                             }
                         }

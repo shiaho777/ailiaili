@@ -124,7 +124,7 @@ B 站 JSON 字幕和弹幕由两端共用的 Compose 浮层绘制，时间取自
 
 ### Material 3 主题和动效
 
-[Theme.kt](../../core/designsystem/src/jvmShared/kotlin/app/ailiaili/core/designsystem/Theme.kt) 通过 `MochiMaterialTheme` 共享颜色、字阶和连续圆角。[Appearance.kt](../../core/designsystem/src/jvmShared/kotlin/app/ailiaili/core/designsystem/Appearance.kt) 使用 Mochi 的 `ThemeController` 生成色板，或读取 `mochi-nothing` 的固定色板。用 `animateMochiColorScheme` 处理配色过渡，明暗切换时通过外层 `MochiThemeRevealHost` 揭开新主题。保持单一内容树，避免切换主题时重建页面。颜色预览只更新组合中的草稿，系统图标读取已保存颜色。
+[Theme.kt](../../core/designsystem/src/jvmShared/kotlin/app/ailiaili/core/designsystem/Theme.kt) 通过 `MochiMaterialTheme` 共享颜色、字阶和连续圆角。[Appearance.kt](../../core/designsystem/src/jvmShared/kotlin/app/ailiaili/core/designsystem/Appearance.kt) 在没有自选颜色和壁纸取色时使用固定三色。玄武黑（`#1F2226`）和雪浪白（`#E6E8E5`）随明暗互换，导航选中项使用风雪灰（`#919AA4`）配玄武黑。带次要文字的选中行用 `selectionSurface` 和 `onSelectionSurface` 保持对比度。自选颜色或壁纸取色通过 Mochi 的 `ThemeController` 生成色板，开启 Nothing 时优先使用 `mochi-nothing` 的固定色板。用 `animateMochiColorScheme` 处理配色过渡，明暗切换时通过外层 `MochiThemeRevealHost` 揭开新主题。保持单一内容树，避免切换主题时重建页面。颜色预览只更新组合中的草稿，系统图标读取已保存颜色。
 
 [外观引导](../../feature/settings/src/jvmShared/kotlin/app/ailiaili/feature/settings/AppearanceGuide.kt) 和外观设置共用 AppSettings。明暗与壁纸取色独立保存，Nothing 配色暂时覆盖种子色。首次引导由 AppRoot 在用户接受说明后显示。最小宽度在主题根节点按当前窗口短边换算 LocalDensity，保留系统字体缩放。WindowForm 继续检查实际可用空间。预测性返回只预览普通路由，手势完成后才出栈，播放层独立处理返回。
 
@@ -132,7 +132,9 @@ B 站 JSON 字幕和弹幕由两端共用的 Compose 浮层绘制，时间取自
 
 [MochiControls.kt](../../core/designsystem/src/jvmShared/kotlin/app/ailiaili/core/designsystem/MochiControls.kt) 封装按钮、滑块、计数和任务进度。按钮、工具提示和分隔线直接使用 Mochi 组件。色号编辑器的 HSV 滑杆通过 `MochiSlider` 的 Material 3 适配按指针的绝对位置取值。播放器进度条通过同一适配接入 `MochiSlider`，在滑块下绘制播放和缓冲区间。鼠标预览、章节和回跳标记共用 `StageTimelineInset`，拖动仅更新预览，松手提交一次跳转。设置开关和复选框取自 [Mochi 的 Material 3 模块](https://github.com/feice11/mochi-compose/tree/b3dd732df88efa3c50ee420a329669eb7a5c3c9f/mochi-material3)，上游来源和适配说明见[许可文件](../../core/designsystem/src/commonMain/composeResources/files/mochi-license.txt)。升级到包含这些控件的正式版时，核对拖动、读屏与禁用状态，避免同时保留两套实现。
 
-[PlaybackControls.kt](../../core/designsystem/src/jvmShared/kotlin/app/ailiaili/core/designsystem/PlaybackControls.kt) 封装视频上的按钮、状态图标、分段选择、列表行和容器。桌面端和 Android 的播放器、小窗及悬停预览通过 `stageIcon` 读取 `mochi-icons` 的 Lucide 图标。桌面顶栏直接用图标矢量生成阴影，避免手动描边。Android 横屏互动按钮通过 `MochiLucideIcon` 显示图标，空间不足时把计数放入读屏状态。上下栏共用横向安全区和边距，电量图标按全屏键的中心定位。播放键和静音键用 `MochiMorphIcon`，分集与合集切换用 `MochiSegmentedControl`。需要长按三连、右键菜单或悬停暂停过期计时的控件保留手势处理，使用 `mochiPressIndication` 和 `mochiFocusRing`。弹幕输入使用 `MochiTextField`，字数显示与输入框分开排版，避免窄屏单行编辑器变高。
+Android 和桌面端共用 Mochi 的 Lucide 图标。`BiliTheme` 为组件提供 `MochiLucide.Provider`。在导航、分区和设置等数据中保存图标名，渲染时用 `stageIcon("star", filled = selected)` 获取矢量图。Android 系统通知需要原生资源，下载和开播提醒分别使用 [ic_mochi_download.xml](../../androidApp/src/main/res/drawable/ic_mochi_download.xml) 和 [ic_mochi_bell.xml](../../core/data/src/androidMain/res/drawable/ic_mochi_bell.xml)。升级 `mochi-icons` 时对照 Android 包中 `assets/mochi-icons/lucide.txt` 的 `download` 和 `bell` 路径核对这两个资源。
+
+[PlaybackControls.kt](../../core/designsystem/src/jvmShared/kotlin/app/ailiaili/core/designsystem/PlaybackControls.kt) 封装视频上的按钮、状态图标、分段选择、列表行和容器。桌面顶栏直接用图标矢量生成阴影，避免手动描边。Android 横屏互动按钮通过 `MochiLucideIcon` 显示图标，空间不足时把计数放入读屏状态。上下栏共用横向安全区和边距，电量图标按全屏键的中心定位。播放键和静音键用 `MochiMorphIcon`，分集与合集切换用 `MochiSegmentedControl`。需要长按三连、右键菜单或悬停暂停过期计时的控件保留手势处理，使用 `mochiPressIndication` 和 `mochiFocusRing`。弹幕输入使用 `MochiTextField`，字数显示与输入框分开排版，避免窄屏单行编辑器变高。
 
 [MochiFields.kt](../../core/designsystem/src/jvmShared/kotlin/app/ailiaili/core/designsystem/MochiFields.kt) 区分普通输入、带校验的表单和需要保留光标、选区及输入法组合文本的编辑器。页内查找用 `MochiSearchBar`，需要控制选区和输入法组合文本的全站搜索继续使用 `TextFieldValue`。标准页面顶栏使用 `MochiTitleBar`，左右操作区保留返回和全站搜索。视频卡片和列表行使用 `MochiSurface`，需要长按或右键菜单时让同一个交互源驱动按压、悬停和键盘焦点。
 

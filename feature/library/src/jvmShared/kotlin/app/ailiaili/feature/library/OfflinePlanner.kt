@@ -4,8 +4,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -93,9 +91,9 @@ internal fun OfflinePlanner(
             val label = maxWidth >= 510.dp
             Column(Modifier.fillMaxSize()) {
                 AliStagePageHeader("离线", globalSearch = false) {
-                    BiliHeaderAction(Icons.Filled.FolderOpen, if (taskCount > 0) "下载任务 $taskCount" else "已缓存",
+                    BiliHeaderAction(stageIcon("folder-open"), if (taskCount > 0) "下载任务 $taskCount" else "已缓存",
                         onLibrary, showLabel = true, tonal = false)
-                    BiliHeaderAction(Icons.Filled.Add, "新建下载", onAdd, showLabel = label)
+                    BiliHeaderAction(stageIcon("plus"), "新建下载", onAdd, showLabel = label)
                 }
                 AliStageBody(Modifier.weight(1f), maxWidth = 1380.dp) {
                     Column(Modifier.fillMaxSize().padding(horizontal = if (wide) 16.dp else 10.dp)
@@ -121,7 +119,7 @@ internal fun OfflinePlanner(
                                             }, listOf("已缓存", "最近在看", "稍后再看")[index])
                                         }
                                     }
-                                    AliStageIconButton(Icons.Filled.PlaylistAdd, "批量粘贴链接", onImport, enabled = !saving)
+                                    AliStageIconButton(stageIcon("list-plus"), "批量粘贴链接", onImport, enabled = !saving)
                                 }
                                 if (sources[source].isNotEmpty()) {
                                     BiliSearchField(query, { query = it; list.requestScrollToItem(0) }, null, "搜索标题或 BV 号",
@@ -143,7 +141,7 @@ internal fun OfflinePlanner(
                                                 if (source == 2 && signedIn && query.isEmpty())
                                                     BiliTextButton(onLater) { Text("重新读取") }
                                                 else if (query.isNotEmpty()) BiliTextButton({ query = "" }) { Text("清除搜索") }
-                                                else LibraryChip(Icons.Filled.PlaylistAdd, "批量粘贴链接", onImport)
+                                                else LibraryChip(stageIcon("list-plus"), "批量粘贴链接", onImport)
                                             }
                                         }
                                         else -> StageLazyColumn(Modifier.fillMaxSize().smoothWheelScroll(list, LocalWheelSpeed.current)
@@ -173,7 +171,7 @@ internal fun OfflinePlanner(
                                                         Text("$timing · ${row.status}", style = MaterialTheme.typography.bodySmall,
                                                             color = MaterialTheme.colorScheme.onSurfaceVariant)
                                                     },
-                                                    trailing = { AliStageIconButton(if (picked) Icons.Filled.Check else Icons.Filled.Add,
+                                                    trailing = { AliStageIconButton(stageIcon(if (picked) "check" else "plus"),
                                                         if (picked) "从片单移出" else "加入片单", toggle, selected = picked, enabled = !saving) },
                                                 )
                                             }
@@ -182,7 +180,7 @@ internal fun OfflinePlanner(
                                 }
                                 if (items.isNotEmpty()) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    LibraryChip(Icons.Filled.AutoAwesome, "按剩余时间补齐", {
+                                    LibraryChip(stageIcon("sparkles"), "按剩余时间补齐", {
                                         val more = fillOfflinePlan(selected, items.filter { it.video.cid > 0 || it.file != null }, plan.minutes)
                                         if (more.isEmpty()) QuickActions.showToast("当前结果中没有时长合适的视频")
                                         else {
@@ -207,7 +205,7 @@ internal fun OfflinePlanner(
                                 if (selected.isEmpty()) {
                                     Column(Modifier.fillMaxWidth().weight(1f), horizontalAlignment = Alignment.CenterHorizontally,
                                         verticalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterVertically)) {
-                                        Icon(Icons.Filled.PlaylistPlay, null, Modifier.size(38.dp), tint = MaterialTheme.colorScheme.primary)
+                                        Icon(stageIcon("list-video"), null, Modifier.size(38.dp), tint = MaterialTheme.colorScheme.primary)
                                         Text("先挑最想看的", style = MaterialTheme.typography.titleMedium)
                                         Text("按剩余时间补齐，手选顺序会保留。", style = MaterialTheme.typography.bodySmall)
                                         if (!wide) BiliTextButton({ review = false }) { Text("去选片") }
@@ -230,12 +228,12 @@ internal fun OfflinePlanner(
                                                     Text("$time · ${item.status}", style = MaterialTheme.typography.bodySmall,
                                                         color = if (item.file == null) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary)
                                                 }
-                                                if (index > 0) AliStageIconButton(Icons.Filled.ArrowUpward, "上移第 ${index+1} 条", {
+                                                if (index > 0) AliStageIconButton(stageIcon("arrow-up"), "上移第 ${index+1} 条", {
                                                     val next = plan.items.toMutableList()
                                                     next.add(index - 1, next.removeAt(index))
                                                     change(plan.copy(items = next))
                                                 }, enabled = !saving)
-                                                AliStageIconButton(Icons.Filled.Close, "移出第 ${index+1} 条", {
+                                                AliStageIconButton(stageIcon("x"), "移出第 ${index+1} 条", {
                                                     change(plan.copy(items = plan.items.filterNot { it.partKey == item.key }), true)
                                                 }, enabled = !saving)
                                             }
@@ -244,11 +242,11 @@ internal fun OfflinePlanner(
                                     Text(if (!autoplay) "自动连播已关闭，可在播放器中手动切换" else "${available.size} / ${selected.size} 已就绪 · 仅播放本地文件",
                                         Modifier.padding(vertical = 6.dp), style = MaterialTheme.typography.bodySmall)
                                     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                                        if (available.isNotEmpty()) LibraryChip(Icons.Filled.PlayArrow,
+                                        if (available.isNotEmpty()) LibraryChip(stageIcon("play", filled = true),
                                             if (available.size == selected.size) "离线播放" else "播放已就绪", { onPlay(available) }, selected = true)
-                                        if (missing > 0) LibraryChip(Icons.Filled.Download, "下载 $missing 项", onDownload, enabled = !saving)
+                                        if (missing > 0) LibraryChip(stageIcon("download"), "下载 $missing 项", onDownload, enabled = !saving)
                                         if (missing == 0 && available.size < selected.size)
-                                            LibraryChip(Icons.Filled.Downloading, "查看任务", onLibrary)
+                                            LibraryChip(stageIcon("circle-arrow-down"), "查看任务", onLibrary)
                                     }
                                 }
                             }
@@ -287,9 +285,9 @@ private fun TripTimeControls(
                     progress, Modifier.size(if (small) 38.dp else 46.dp).testTag("trip-time-progress"), accent,
                 ) {
                     Icon(when {
-                        over -> Icons.Filled.PriorityHigh
-                        full -> Icons.Filled.Check
-                        else -> Icons.Filled.Schedule
+                        over -> stageIcon("circle-exclamation-point")
+                        full -> stageIcon("check")
+                        else -> stageIcon("clock")
                     }, null, Modifier.size(if (small) 19.dp else 23.dp), tint = accent)
                 }
                 Column(Modifier.weight(1f)) {
@@ -300,7 +298,7 @@ private fun TripTimeControls(
                 if (singleRow) {
                     TripDurationPicker(minutes, choose, customize, Modifier.width(370.dp * fontScale))
                 } else if (collapse) {
-                    LibraryChip(Icons.Filled.Edit, "$minutes 分钟", customize)
+                    LibraryChip(stageIcon("square-pen"), "$minutes 分钟", customize)
                 }
             }
             if (!singleRow && !collapse) TripDurationPicker(minutes, choose, customize, Modifier.fillMaxWidth())
@@ -321,7 +319,7 @@ private fun TripDurationPicker(minutes: Int, choose: (Int) -> Unit, customize: (
     val custom = minutes !in tripPresets
     Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         TripPresets(minutes, choose, Modifier.weight(1f))
-        LibraryChip(Icons.Filled.Edit, if (custom) "$minutes 分钟" else "自定义", customize, selected = custom)
+        LibraryChip(stageIcon("square-pen"), if (custom) "$minutes 分钟" else "自定义", customize, selected = custom)
     }
 }
 
@@ -362,21 +360,21 @@ private fun EmptyTrip(importLinks: () -> Unit, later: () -> Unit, single: () -> 
             }
             item {
                 VideoListRow("批量粘贴链接", "", importLinks, panel = true, coverPlaceholder = false, videoActions = false,
-                    leading = { Icon(Icons.Filled.PlaylistAdd, null, Modifier.padding(10.dp)) },
+                    leading = { Icon(stageIcon("list-plus"), null, Modifier.padding(10.dp)) },
                     meta = { Text("每行一个链接或 BV 号，保留分 P 和粘贴顺序", style = MaterialTheme.typography.bodySmall) },
-                    trailing = { Icon(Icons.Filled.ChevronRight, null) })
+                    trailing = { Icon(stageIcon("chevron-right"), null) })
             }
             item {
                 VideoListRow("从稍后再看挑选", "", later, panel = true, coverPlaceholder = false, videoActions = false,
-                    leading = { Icon(Icons.Filled.Schedule, null, Modifier.padding(10.dp)) },
+                    leading = { Icon(stageIcon("clock"), null, Modifier.padding(10.dp)) },
                     meta = { Text("按可用时间搭配视频，确认后再下载", style = MaterialTheme.typography.bodySmall) },
-                    trailing = { Icon(Icons.Filled.ChevronRight, null) })
+                    trailing = { Icon(stageIcon("chevron-right"), null) })
             }
             item {
                 VideoListRow("只下载一条", "", single, panel = true, coverPlaceholder = false, videoActions = false,
-                    leading = { Icon(Icons.Filled.Download, null, Modifier.padding(10.dp)) },
+                    leading = { Icon(stageIcon("download"), null, Modifier.padding(10.dp)) },
                     meta = { Text("选择画质、分 P、字幕和弹幕", style = MaterialTheme.typography.bodySmall) },
-                    trailing = { Icon(Icons.Filled.ChevronRight, null) })
+                    trailing = { Icon(stageIcon("chevron-right"), null) })
             }
         }
     }

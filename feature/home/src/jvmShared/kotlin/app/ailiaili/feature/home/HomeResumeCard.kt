@@ -6,8 +6,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -67,7 +65,7 @@ internal fun HomeResumeShelf(
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text("继续观看", color = colors.onSurface, style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold, maxLines = 1)
-                AliStageIconButton(if (collapsed) Icons.Filled.KeyboardArrowDown else Icons.Filled.KeyboardArrowUp,
+                AliStageIconButton(stageIcon(if (collapsed) "chevron-down" else "chevron-up"),
                     if (collapsed) "展开继续观看" else "收起继续观看", { collapsed = !collapsed }, Modifier.size(36.dp))
                 if (roomy && !collapsed && entries.size > 1) {
                     Spacer(Modifier.width(6.dp))
@@ -75,12 +73,12 @@ internal fun HomeResumeShelf(
                 }
                 Spacer(Modifier.weight(1f))
                 if (canPage) {
-                    AliStageIconButton(Icons.Filled.ChevronLeft, "上一组续看",
+                    AliStageIconButton(stageIcon("chevron-left"), "上一组续看",
                         { scope.launch { pager.animateScrollToPage((pager.currentPage - 1).coerceAtLeast(0)) } },
                         Modifier.size(36.dp), enabled = pager.currentPage > 0)
                     if (roomy) Text("${pager.currentPage + 1} / ${groups.size}", style = MaterialTheme.typography.labelMedium,
                         color = colors.onSurfaceVariant)
-                    AliStageIconButton(Icons.Filled.ChevronRight, "下一组续看",
+                    AliStageIconButton(stageIcon("chevron-right"), "下一组续看",
                         { scope.launch { pager.animateScrollToPage((pager.currentPage + 1).coerceAtMost(groups.lastIndex)) } },
                         Modifier.size(36.dp), enabled = pager.currentPage < groups.lastIndex)
                 }
@@ -174,7 +172,7 @@ private fun HomeResumeCard(
                     contentAlignment = Alignment.Center) {
                     if (playback.video.cover.isNotBlank()) {
                         AsyncImage(cdnThumb(playback.video.cover, 280), null, Modifier.matchParentSize(), contentScale = ContentScale.Crop)
-                    } else Icon(Icons.Filled.PlayArrow, null, Modifier.size(24.dp), tint = colors.onSurfaceVariant)
+                    } else Icon(stageIcon("play", filled = true), null, Modifier.size(24.dp), tint = colors.onSurfaceVariant)
                 }
                 Column(Modifier.weight(1f).height(height), verticalArrangement = Arrangement.SpaceBetween) {
                     Text(playback.video.title, color = colors.onSurface, style = MaterialTheme.typography.titleSmall,
@@ -191,7 +189,7 @@ private fun HomeResumeCard(
                     }
                 }
             }
-            AliStageIconButton(Icons.Filled.Close, "移出继续观看：${playback.video.title}", onDismiss, Modifier.size(34.dp), iconSize = 17.dp)
+            AliStageIconButton(stageIcon("x"), "移出继续观看：${playback.video.title}", onDismiss, Modifier.size(34.dp), iconSize = 17.dp)
         }
     }
 }

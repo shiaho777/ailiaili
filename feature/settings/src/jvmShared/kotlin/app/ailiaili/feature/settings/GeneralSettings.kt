@@ -1,8 +1,6 @@
 package app.ailiaili.feature.settings
 
 import androidx.compose.foundation.layout.*
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -18,7 +16,7 @@ internal fun SettingsPane.GeneralSettings(
     tray: Boolean, loggedIn: Boolean, canNotify: Boolean, notifyChanged: (Boolean) -> Unit, logout: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
-    SettingsCard("启动与浏览", Icons.Filled.Home) {
+    SettingsCard("启动与浏览", stageIcon("house")) {
         val pages = StartupPage.entries
         ChoiceLine("启动页面", pages.map { it.label }, prefs.startupPage.ordinal, anchor(SettingTarget.Start), "下次启动时打开") { index ->
             update { it.copy(startupPage = pages[index]) }
@@ -35,7 +33,7 @@ internal fun SettingsPane.GeneralSettings(
     }
     if (desktop) {
         val defaults = remember { AppSettings() }
-        SettingsCard("鼠标与窗口", Icons.Filled.Mouse, anchor(SettingTarget.Wheel), action = {
+        SettingsCard("鼠标与窗口", stageIcon("mouse"), anchor(SettingTarget.Wheel), action = {
             BiliTextButton(
                 onClick = { update { it.copy(wheelSpeedPercent = defaults.wheelSpeedPercent) } },
                 enabled = prefs.wheelSpeedPercent != defaults.wheelSpeedPercent,
@@ -55,7 +53,7 @@ internal fun SettingsPane.GeneralSettings(
     }
     if (loggedIn) {
         var confirming by remember { mutableStateOf(false) }
-        SettingsCard("账号与通知", Icons.Filled.Notifications) {
+        SettingsCard("账号与通知", stageIcon("bell")) {
             BiliSwitchRow(
                 "开播提醒", prefs.liveStartNotify && canNotify,
                 { on ->
@@ -78,7 +76,7 @@ internal fun SettingsPane.GeneralSettings(
 
 @Composable
 internal fun SettingsPane.PlaybackSettings(windows: Boolean) {
-    SettingsCard("画面与操作", Icons.Filled.PlayCircle) {
+    SettingsCard("画面与操作", stageIcon("circle-play")) {
         ChoicePicker("播放画质", prefs.defaultQn, qualities, ::qnLabel, anchor(SettingTarget.Quality), "优先选择，实际画质取决于片源和账号") { qn ->
             update { it.copy(defaultQn = qn) }
         }
@@ -99,7 +97,7 @@ internal fun SettingsPane.PlaybackSettings(windows: Boolean) {
         ChoiceLine("长按倍速", listOf("1.5×", "2×", "3×"), prefs.holdPlaybackSpeed.ordinal, anchor(SettingTarget.Speed),
             "松开后恢复原速") { index -> update { it.copy(holdPlaybackSpeed = HoldPlaybackSpeed.entries[index]) } }
     }
-    SettingsCard("接下来播放", Icons.Filled.SkipNext) {
+    SettingsCard("接下来播放", stageIcon("skip-forward")) {
         BiliSwitchRow("自动连播", prefs.autoPlayNext, { on -> update { it.copy(autoPlayNext = on) } },
             anchor(SettingTarget.Next), "自动播放下一集或队列中的下一条，倒计时 5 秒内可取消")
         StageReveal(prefs.autoPlayNext) {
@@ -111,7 +109,7 @@ internal fun SettingsPane.PlaybackSettings(windows: Boolean) {
     }
     SettingsCard(modifier = anchor(SettingTarget.Sponsor)) {
         BiliSwitchRow("跳过赞助片段", prefs.sponsorBlock, { on -> update { it.copy(sponsorBlock = on) } },
-            supporting = "依据社区标记自动跳过，播放时可撤回", icon = Icons.Filled.FastForward)
+            supporting = "依据社区标记自动跳过，播放时可撤回", icon = stageIcon("fast-forward"))
         StageReveal(prefs.sponsorBlock) {
             Column(Modifier.fillMaxWidth()) {
                 val selected = SponsorCategories.sanitize(prefs.sponsorCategories).split(',').toSet()
@@ -131,7 +129,7 @@ internal fun SettingsPane.PlaybackSettings(windows: Boolean) {
             }
         }
     }
-    if (desktop) SettingsCard("解码与音频", Icons.Filled.Memory) {
+    if (desktop) SettingsCard("解码与音频", stageIcon("cpu")) {
         BiliSwitchRow("视频硬件解码", prefs.desktopHardwareDecoding, { on -> update { it.copy(desktopHardwareDecoding = on) } },
             anchor(SettingTarget.Decode), "有声无画面时可关闭，下次打开视频生效")
         if (windows) BiliSwitchRow("高质量音频重采样", prefs.desktopHighQualityAudio,

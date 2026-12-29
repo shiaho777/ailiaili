@@ -9,7 +9,6 @@ import app.ailiaili.core.designsystem.AliStageNotice
 import app.ailiaili.core.designsystem.AliStagePageHeader
 import app.ailiaili.core.designsystem.BiliEmptyState
 import app.ailiaili.core.designsystem.ContentFilter
-import androidx.compose.material.icons.Icons
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -19,10 +18,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import app.ailiaili.core.designsystem.stageIcon
 import app.ailiaili.core.model.VideoItem
 import kotlinx.coroutines.launch
 import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.filled.FilterList
 import app.ailiaili.core.designsystem.QuickActions
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.isActive
@@ -148,9 +147,9 @@ internal fun FilteredEmptyState(manageFilters: () -> Unit, footer: (@Composable 
         BiliEmptyState(
             title = "没有符合筛选条件的内容",
             message = ContentFilter.summary(),
-            icon = Icons.Filled.FilterList,
+            icon = stageIcon("list-filter"),
             action = {
-                LibraryChip(Icons.Filled.FilterList, "调整内容筛选", manageFilters)
+                LibraryChip(stageIcon("list-filter"), "调整内容筛选", manageFilters)
                 footer?.invoke()
             },
         )

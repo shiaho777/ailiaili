@@ -18,15 +18,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.Comment
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.MoreHoriz
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.RadioButtonUnchecked
-import androidx.compose.material.icons.filled.Share
-import androidx.compose.material.icons.filled.ThumbUp
-import androidx.compose.material.icons.filled.WatchLater
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -61,6 +52,7 @@ import app.ailiaili.core.designsystem.aliControlFeedback
 import app.ailiaili.core.designsystem.aliMaterial
 import app.ailiaili.core.designsystem.aliSpring
 import app.ailiaili.core.designsystem.biliPressScale
+import app.ailiaili.core.designsystem.stageIcon
 import app.ailiaili.core.model.DynamicEntry
 import app.ailiaili.core.model.VideoItem
 import app.ailiaili.core.model.formatCount
@@ -145,17 +137,17 @@ internal fun DynamicEntryCard(
                     val video = entry.video
                     if (video != null && video.aid > 0) {
                         val added = video.aid in LocalWatchLaterAids.current
-                        AliStageIconButton(Icons.Filled.WatchLater, if (added) "已在稍后再看" else "稍后再看",
+                        AliStageIconButton(stageIcon("clock", filled = added), if (added) "已在稍后再看" else "稍后再看",
                             { QuickActions.addWatchLater(video) }, selected = added, enabled = !added)
                     }
-                    AliStageIconButton(if (opened) Icons.Filled.CheckCircle else Icons.Filled.RadioButtonUnchecked,
+                    AliStageIconButton(stageIcon(if (opened) "circle-check" else "circle"),
                         if (opened) "标为未读" else "标为已读", onToggleRead, selected = opened)
                     val actions = buildList<Pair<String, () -> Unit>> {
                         if (onFocus != null) add("只看这位 UP 主" to onFocus)
                         add("查看动态详情" to { onPost(entry) })
                         add("打开 UP 主主页" to { onAuthor(VideoItem(ownerMid = entry.authorMid, author = entry.authorName)) })
                     }
-                    StageDropdown("动态选项", actions.map { it.first }, icon = Icons.Filled.MoreHoriz) { index ->
+                    StageDropdown("动态选项", actions.map { it.first }, icon = stageIcon("ellipsis")) { index ->
                         actions[index].second()
                     }
                 }
@@ -171,7 +163,7 @@ internal fun DynamicEntryCard(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 Icon(
-                    Icons.Filled.Share,
+                    stageIcon("forward"),
                     contentDescription = null,
                     modifier = Modifier.size(14.dp),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -234,10 +226,10 @@ internal fun DynamicEntryCard(
                         MetaRow(
                             items = listOfNotNull(
                                 formatCount(video.viewCount).takeIf { it.isNotBlank() }?.let {
-                                    MetaSpec(Icons.Filled.PlayArrow, it, MetricTone.Play)
+                                    MetaSpec(stageIcon("play", filled = true), it, MetricTone.Play)
                                 },
                                 formatCount(video.danmakuCount).takeIf { it.isNotBlank() }?.let {
-                                    MetaSpec(Icons.AutoMirrored.Filled.Comment, it, MetricTone.Danmaku)
+                                    MetaSpec(stageIcon("message-circle"), it, MetricTone.Danmaku)
                                 },
                             ),
                             maxItems = 2,
@@ -287,9 +279,9 @@ internal fun DynamicEntryCard(
             }
             MetaRow(
                 listOf(
-                    MetaSpec(Icons.Filled.ThumbUp, formatCount(post.likeCount).ifBlank { "点赞" }, if (post.liked) MetricTone.Like else MetricTone.Neutral),
-                    MetaSpec(Icons.AutoMirrored.Filled.Comment, formatCount(post.commentCount).ifBlank { "评论" }),
-                    MetaSpec(Icons.Filled.Share, formatCount(post.forwardCount).ifBlank { "转发" }),
+                    MetaSpec(stageIcon("thumbs-up", filled = post.liked), formatCount(post.likeCount).ifBlank { "点赞" }, if (post.liked) MetricTone.Like else MetricTone.Neutral),
+                    MetaSpec(stageIcon("message-circle"), formatCount(post.commentCount).ifBlank { "评论" }),
+                    MetaSpec(stageIcon("forward"), formatCount(post.forwardCount).ifBlank { "转发" }),
                 ),
                 maxItems = 3,
             )

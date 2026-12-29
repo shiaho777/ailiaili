@@ -11,8 +11,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -34,6 +32,7 @@ import app.ailiaili.core.designsystem.BiliPrimaryButton
 import app.ailiaili.core.designsystem.BiliTextButton
 import app.ailiaili.core.designsystem.LocalWindowSize
 import app.ailiaili.core.designsystem.stageHeight
+import app.ailiaili.core.designsystem.stageIcon
 import app.ailiaili.core.model.BangumiDetail
 import app.ailiaili.core.model.cdnThumb
 import coil3.compose.AsyncImage
@@ -47,7 +46,7 @@ internal fun SeasonHeader(detail: BangumiDetail, playLabel: String, onPlay: (() 
     val playAction: @Composable () -> Unit = {
         if (onPlay != null) {
             BiliPrimaryButton(onClick = onPlay, modifier = Modifier.padding(top = if (compact) 12.dp else 0.dp)) {
-                Icon(Icons.Filled.PlayArrow, null, Modifier.size(18.dp))
+                Icon(stageIcon("play", filled = true), null, Modifier.size(18.dp))
                 Spacer(Modifier.width(5.dp))
                 Text(playLabel, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }

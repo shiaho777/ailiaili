@@ -4,9 +4,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -65,13 +62,13 @@ internal fun SearchHeader(
             val tabs: @Composable RowScope.() -> Unit = {
                 StageSegments(kinds.map { it.searchLabel }, kinds.indexOf(kind), { selectKind(kinds[it]) },
                     modifier = if (wide) Modifier.width(366.dp) else Modifier.weight(1f))
-                if (saved != null) AliStageIconButton(Icons.Filled.PushPin,
+                if (saved != null) AliStageIconButton(stageIcon("pin", filled = saved),
                     if (saved) "取消固定搜索" else "固定当前搜索", togglePin, selected = saved)
             }
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    AliStageIconButton(Icons.AutoMirrored.Filled.ArrowBack, "返回", back)
+                    AliStageIconButton(stageIcon("arrow-left"), "返回", back)
                     BasicTextField(
                         value = editor.value,
                         onValueChange = editor::edit,
@@ -89,9 +86,9 @@ internal fun SearchHeader(
                                 .padding(start = 14.dp, end = 5.dp),
                                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                 if (showSearchIcon || draft.isEmpty()) Icon(when {
-                                    link -> Icons.Filled.Link
-                                    !recording -> Icons.Filled.HistoryToggleOff
-                                    else -> Icons.Filled.Search
+                                    link -> stageIcon("link")
+                                    !recording -> stageIcon("clock-fading")
+                                    else -> stageIcon("search")
                                 }, if (recording || link) null else "本次不记录搜索", Modifier.size(20.dp), tint = if (focused) colors.primary else colors.onSurfaceVariant)
                                 Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
                                     if (draft.isEmpty()) Text(when (kind) {
@@ -103,7 +100,7 @@ internal fun SearchHeader(
                                         overflow = TextOverflow.Ellipsis, color = colors.onSurfaceVariant)
                                     inner()
                                 }
-                                if (draft.isEmpty()) AliStageIconButton(Icons.Filled.ContentPaste, "粘贴", {
+                                if (draft.isEmpty()) AliStageIconButton(stageIcon("clipboard-paste"), "粘贴", {
                                     val text = clipboard.getText()?.text.orEmpty().trim()
                                     if (text.isBlank()) QuickActions.showToast("剪贴板里没有文本")
                                     else {
@@ -112,7 +109,7 @@ internal fun SearchHeader(
                                         keyboard?.show()
                                     }
                                 }) else {
-                                    AliStageIconButton(Icons.Filled.Close, "清空", {
+                                    AliStageIconButton(stageIcon("x"), "清空", {
                                         editor.fill("")
                                         requester.requestFocus()
                                         keyboard?.show()

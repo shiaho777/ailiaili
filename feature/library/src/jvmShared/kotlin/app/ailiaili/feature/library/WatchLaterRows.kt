@@ -2,8 +2,6 @@ package app.ailiaili.feature.library
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -21,7 +19,7 @@ internal fun LaterSearch(query: String, change: (String) -> Unit, order: LaterOr
             BiliSearchField(query, change, null, "搜索标题、UP 主或 BV 号", Modifier.weight(1f), accessibilityLabel = "搜索稍后再看")
             StageDropdown(
                 "排序 · ${order.label}", LaterOrder.entries.map { it.label }, order.ordinal,
-                Icons.Filled.Sort, showLabel = label, active = order != LaterOrder.Recent,
+                stageIcon("arrow-down-wide-narrow"), showLabel = label, active = order != LaterOrder.Recent,
             ) { select(LaterOrder.entries[it]) }
         }
     }
@@ -34,10 +32,10 @@ internal fun LaterActions(
     if (items.isEmpty()) return
     Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        LibraryChip(Icons.Filled.PlayArrow, if (filtered) "播放结果 · ${items.size}" else "播放全部 · ${items.size}", play)
+        LibraryChip(stageIcon("play", filled = true), if (filtered) "播放结果 · ${items.size}" else "播放全部 · ${items.size}", play)
         Spacer(Modifier.weight(1f))
         if (completed > 0) BiliTextButton(clean, enabled = !busy) {
-            Icon(Icons.Filled.DoneAll, null, Modifier.size(16.dp))
+            Icon(stageIcon("check-check"), null, Modifier.size(16.dp))
             Spacer(Modifier.width(4.dp))
             Text("整理已看完 · $completed")
         }
@@ -64,15 +62,15 @@ internal fun LaterRow(
             stackActions = compact, menuButtonLabel = if (checked == null) "更多操作 · ${item.title}" else null,
             extraMenuItems = if (checked != null) null else ({ close ->
                 BiliMenuItem(text = if (pinned) "取消置顶" else "置顶",
-                    leadingIcon = { Icon(Icons.Filled.PushPin, null) }, onClick = { close(); pin() })
-                BiliMenuItem(text = "从这里连播", leadingIcon = { Icon(Icons.Filled.PlayArrow, null) },
+                    leadingIcon = { Icon(stageIcon("pin", filled = pinned), null) }, onClick = { close(); pin() })
+                BiliMenuItem(text = "从这里连播", leadingIcon = { Icon(stageIcon("play", filled = true), null) },
                     onClick = { close(); fromHere() })
-                if (item.ownerMid > 0) BiliMenuItem(text = "查看 UP 主", leadingIcon = { Icon(Icons.Filled.Person, null) },
+                if (item.ownerMid > 0) BiliMenuItem(text = "查看 UP 主", leadingIcon = { Icon(stageIcon("user-round"), null) },
                     onClick = { close(); author() })
-                if (item.cid > 0) BiliMenuItem(text = "加入随身片单", leadingIcon = { Icon(Icons.Filled.Download, null) },
+                if (item.cid > 0) BiliMenuItem(text = "加入随身片单", leadingIcon = { Icon(stageIcon("download"), null) },
                     onClick = { close(); offline() })
                 BiliMenuItem(text = "移出稍后再看", destructive = true,
-                    leadingIcon = { Icon(Icons.Filled.RemoveCircleOutline, null, tint = colors.error) },
+                    leadingIcon = { Icon(stageIcon("circle-minus"), null, tint = colors.error) },
                     enabled = item.aid > 0, onClick = { close(); remove() })
             }),
             meta = {
@@ -86,7 +84,7 @@ internal fun LaterRow(
                     else -> ""
                 }
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                    if (pinned) Icon(Icons.Filled.PushPin, "已置顶", Modifier.size(14.dp), tint = colors.primary)
+                    if (pinned) Icon(stageIcon("pin", filled = true), "已置顶", Modifier.size(14.dp), tint = colors.primary)
                     if (item.author.isNotEmpty()) Text(item.author, color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodySmall,
                         maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
@@ -94,7 +92,7 @@ internal fun LaterRow(
                     color = if (item.stage() == WatchStage.Started) colors.primary else colors.onSurfaceVariant)
             },
             trailing = if (checked != null) null else ({
-                AliStageIconButton(if (manual) Icons.Filled.Check else Icons.Filled.Add,
+                AliStageIconButton(stageIcon(if (manual) "check" else "plus"),
                     if (manual) "取消手选 · ${item.title}" else "加入这次看 · ${item.title}", add, selected = manual)
             }),
         )
@@ -109,11 +107,11 @@ internal fun LaterSelection(
     FlowRow(Modifier.fillMaxWidth().padding(horizontal = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp), itemVerticalAlignment = Alignment.CenterVertically) {
         val count = selected.size
-        LibraryChip(Icons.Filled.DoneAll, if (total > 0 && count == total) "取消全选" else "全选", all, enabled = total > 0)
-        LibraryChip(Icons.Filled.PlayArrow, "播放 $count", play, enabled = count > 0)
-        AliStageIconButton(Icons.Filled.Download, "加入随身片单", offline, enabled = selected.any { it.cid > 0 })
-        AliStageIconButton(Icons.Filled.RemoveCircleOutline, "移出所选", remove, enabled = !busy && count > 0)
-        if (allowClear) AliStageIconButton(Icons.Filled.DeleteSweep, "清空稍后再看", clear)
+        LibraryChip(stageIcon("check-check"), if (total > 0 && count == total) "取消全选" else "全选", all, enabled = total > 0)
+        LibraryChip(stageIcon("play", filled = true), "播放 $count", play, enabled = count > 0)
+        AliStageIconButton(stageIcon("download"), "加入随身片单", offline, enabled = selected.any { it.cid > 0 })
+        AliStageIconButton(stageIcon("circle-minus"), "移出所选", remove, enabled = !busy && count > 0)
+        if (allowClear) AliStageIconButton(stageIcon("list-x"), "清空稍后再看", clear)
     }
 }
 

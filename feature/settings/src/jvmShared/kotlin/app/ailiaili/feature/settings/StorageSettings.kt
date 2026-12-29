@@ -3,8 +3,6 @@ package app.ailiaili.feature.settings
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.foundation.layout.*
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -81,8 +79,8 @@ internal fun SettingsPane.StorageSettings(openCache: () -> Unit, notifyChanged: 
         AppGraph.cache.setExtraRoot(path)
         update { it.copy(downloadDir = path) }
     }
-    SettingsCard("存储用量", Icons.Filled.Storage, anchor(SettingTarget.Cache), action = {
-        AliStageIconButton(Icons.Filled.Refresh, "重新计算用量", { refresh++ })
+    SettingsCard("存储用量", stageIcon("hard-drive"), anchor(SettingTarget.Cache), action = {
+        AliStageIconButton(stageIcon("refresh-cw"), "重新计算用量", { refresh++ })
     }) {
         val data = usage
         val colors = MaterialTheme.colorScheme
@@ -103,8 +101,8 @@ internal fun SettingsPane.StorageSettings(openCache: () -> Unit, notifyChanged: 
                 )
             }
             BiliSettingsRow("已下载的视频", supporting = "${data.count} 个视频 · ${storageSize(data.video)}",
-                icon = Icons.Filled.Download, onClick = openCache)
-            BiliSettingsRow("封面缓存", supporting = "磁盘 ${storageSize(data.covers)} · 内存 ${storageSize(data.memory)}", icon = Icons.Filled.Photo) {
+                icon = stageIcon("download"), onClick = openCache)
+            BiliSettingsRow("封面缓存", supporting = "磁盘 ${storageSize(data.covers)} · 内存 ${storageSize(data.memory)}", icon = stageIcon("image")) {
                 BiliTextButton(onClick = { confirm = true }, enabled = !clearing && (data.covers > 0L || data.memory > 0L)) {
                     Text(if (clearing) "清除中…" else "清除")
                 }
@@ -129,7 +127,7 @@ internal fun SettingsPane.StorageSettings(openCache: () -> Unit, notifyChanged: 
             }
         }
     }
-    SettingsCard("下载偏好", Icons.Filled.FileDownload) {
+    SettingsCard("下载偏好", stageIcon("file-down")) {
         ChoicePicker("默认下载画质", prefs.downloadQuality, listOf(0) + qualities,
             { if (it == 0) "跟随播放" else qnLabel(it) }, anchor(SettingTarget.Download), "添加任务时可以改选") { qn ->
             update { it.copy(downloadQuality = qn) }
@@ -141,7 +139,7 @@ internal fun SettingsPane.StorageSettings(openCache: () -> Unit, notifyChanged: 
             else -> "应用缓存，可另选目录导出副本"
         }, onClick = { scope.launch { chooseDirectory()?.let(::setLocation) } }) {
             if (prefs.downloadDir.isNotBlank()) BiliTextButton(onClick = { setLocation("") }) { Text("重置") }
-            Icon(Icons.Filled.FolderOpen, null, tint = MaterialTheme.colorScheme.primary)
+            Icon(stageIcon("folder-open"), null, tint = MaterialTheme.colorScheme.primary)
         }
         if (!desktop) {
             BiliSwitchRow("在后台继续下载", prefs.backgroundDownloads, { on ->
@@ -159,8 +157,8 @@ internal fun SettingsPane.StorageSettings(openCache: () -> Unit, notifyChanged: 
             anchor(SettingTarget.Extras))
         BiliSwitchRow("同时缓存弹幕", prefs.downloadDanmaku, { on -> update { it.copy(downloadDanmaku = on) } })
     }
-    SettingsCard("设置备份", Icons.Filled.Backup, anchor(SettingTarget.Backup)) {
-        BiliSettingsRow("导出设置", supporting = "保存为 JSON 文件，不含登录凭据", icon = Icons.Filled.Upload,
+    SettingsCard("设置备份", stageIcon("cloud-upload"), anchor(SettingTarget.Backup)) {
+        BiliSettingsRow("导出设置", supporting = "保存为 JSON 文件，不含登录凭据", icon = stageIcon("upload"),
             onClick = { scope.launch {
                 val limit = ImportKind.Backup.limit
                 val json = withContext(ioDispatcher) {
@@ -176,9 +174,9 @@ internal fun SettingsPane.StorageSettings(openCache: () -> Unit, notifyChanged: 
                 QuickActions.showToast(if (path != null) "设置已导出" else "未导出设置")
             } })
         BiliSettingsRow("导入设置", supporting = "选择 JSON 备份文件，预览后再导入",
-            icon = Icons.Filled.Download, onClick = { preview(false) })
+            icon = stageIcon("download"), onClick = { preview(false) })
         if (!desktop) BiliSettingsRow("恢复本机备份", supporting = "使用上次在本机导出的设置",
-            icon = Icons.Filled.Restore, onClick = { preview(true) })
+            icon = stageIcon("rotate-ccw-clock"), onClick = { preview(true) })
     }
     StageOverlay(pending) { (json, backup) ->
         val summary = listOf(SettingTarget.Start, SettingTarget.Quality, SettingTarget.Download, SettingTarget.Proxy)

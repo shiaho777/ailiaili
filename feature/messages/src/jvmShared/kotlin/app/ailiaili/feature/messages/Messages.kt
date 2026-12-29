@@ -1,6 +1,7 @@
 package app.ailiaili.feature.messages
 
 import app.ailiaili.core.designsystem.BrowseRow
+import app.ailiaili.core.designsystem.selectionSurface
 import app.ailiaili.core.designsystem.StageLazyColumn
 import app.ailiaili.core.designsystem.StageOverlay
 import app.ailiaili.core.designsystem.StageAction
@@ -26,12 +27,6 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.Email
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -100,6 +95,7 @@ import app.ailiaili.core.designsystem.aliControlFeedback
 import app.ailiaili.core.designsystem.aliMaterial
 import app.ailiaili.core.designsystem.aliSpring
 import app.ailiaili.core.designsystem.smoothWheelScroll
+import app.ailiaili.core.designsystem.stageIcon
 import app.ailiaili.core.model.MessageCounts
 import app.ailiaili.core.model.MsgItem
 import app.ailiaili.core.model.MsgSession
@@ -289,16 +285,16 @@ fun MessagesRoute(
                 AliStagePageHeader("消息", onBack = onBack, globalSearch = false) {
                     if (session.loggedIn) {
                         if (!wide && kind == null) {
-                            BiliHeaderAction(Icons.Filled.Edit, "发起私信", { composing = true }, showLabel = true)
+                            BiliHeaderAction(stageIcon("square-pen"), "发起私信", { composing = true }, showLabel = true)
                         }
-                        AliStageIconButton(Icons.Filled.Refresh, "刷新消息", refresh, enabled = !inbox.loading)
+                        AliStageIconButton(stageIcon("refresh-cw"), "刷新消息", refresh, enabled = !inbox.loading)
                     }
                 }
             },
         ) { padding ->
             if (!session.loggedIn) {
                 AliStageNotice(
-                    "登录后查看消息", "与 UP 主和好友私聊，查看回复、提及和点赞。", Icons.Filled.Email,
+                    "登录后查看消息", "与 UP 主和好友私聊，查看回复、提及和点赞。", stageIcon("mail"),
                     modifier = Modifier.padding(padding),
                     actionLabel = "登录哔哩哔哩", onAction = onLogin,
                 )
@@ -450,7 +446,7 @@ private fun SessionRow(
 ) {
     val unread = session.unread > 0
     val colors = MaterialTheme.colorScheme
-    val fill by animateColorAsState(if (selected) colors.secondaryContainer else colors.surface, aliSpring(AliSpring.Snappy))
+    val fill by animateColorAsState(if (selected) colors.selectionSurface else colors.surface, aliSpring(AliSpring.Snappy))
     val name = session.name.ifBlank { "UID ${session.talkerId}" }
     BrowseRow(
         modifier.fillMaxWidth().semantics {
@@ -585,11 +581,11 @@ fun ChatRoute(
                 subtitle = "UID $talkerId",
             ) {
                 if (vm.items.isNotEmpty()) AliStageIconButton(
-                    if (searching) Icons.Filled.Close else Icons.Filled.Search,
+                    stageIcon(if (searching) "x" else "search"),
                     if (searching) "关闭查找" else "查找聊天记录",
                     { searching = !searching }, selected = searching,
                 )
-                AliStageIconButton(Icons.Filled.Refresh, "刷新聊天", vm::reload, enabled = !vm.loading)
+                AliStageIconButton(stageIcon("refresh-cw"), "刷新聊天", vm::reload, enabled = !vm.loading)
                 val avatar = face.ifBlank { inbox.conversations.find { it.talkerId == talkerId }?.face.orEmpty() }
                 val interaction = remember { MutableInteractionSource() }
                 Box(Modifier.clip(CircleShape).aliControlFeedback(interaction)
@@ -616,7 +612,7 @@ fun ChatRoute(
                     AliStageNotice(
                         title = "还没有聊天记录",
                         message = "发条消息打个招呼。",
-                        icon = Icons.Filled.Email,
+                        icon = stageIcon("mail"),
                     )
                 } else {
                     key(vm) {

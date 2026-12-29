@@ -8,6 +8,7 @@ kotlin {
         namespace = "app.ailiaili.core.data"
         compileSdk = 37
         minSdk = 26
+        androidResources.enable = true
         compilerOptions {
             jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17)
         }

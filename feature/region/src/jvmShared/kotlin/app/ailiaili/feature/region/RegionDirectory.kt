@@ -1,41 +1,8 @@
 package app.ailiaili.feature.region
 
-import androidx.compose.material.icons.outlined.Movie
-import androidx.compose.material.icons.outlined.Theaters
-import androidx.compose.material.icons.outlined.MusicNote
-import androidx.compose.material.icons.automirrored.outlined.DirectionsRun
-import androidx.compose.material.icons.outlined.Animation
-import androidx.compose.material.icons.outlined.Palette
-import androidx.compose.material.icons.outlined.GraphicEq
-import androidx.compose.material.icons.outlined.SportsEsports
-import androidx.compose.material.icons.outlined.Newspaper
-import androidx.compose.material.icons.outlined.School
-import androidx.compose.material.icons.outlined.Psychology
-import androidx.compose.material.icons.outlined.Devices
-import androidx.compose.material.icons.outlined.DirectionsCar
-import androidx.compose.material.icons.outlined.Checkroom
-import androidx.compose.material.icons.outlined.Home
-import androidx.compose.material.icons.outlined.Landscape
-import androidx.compose.material.icons.outlined.FitnessCenter
-import androidx.compose.material.icons.outlined.SportsBasketball
-import androidx.compose.material.icons.outlined.Construction
-import androidx.compose.material.icons.outlined.Restaurant
-import androidx.compose.material.icons.outlined.LocalPlay
-import androidx.compose.material.icons.outlined.Flight
-import androidx.compose.material.icons.outlined.Agriculture
-import androidx.compose.material.icons.outlined.Pets
-import androidx.compose.material.icons.outlined.FamilyRestroom
-import androidx.compose.material.icons.outlined.FavoriteBorder
-import androidx.compose.material.icons.outlined.Forum
-import androidx.compose.material.icons.outlined.Videocam
-import androidx.compose.material.icons.outlined.Interests
-import androidx.compose.material.icons.outlined.Lightbulb
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
-import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -49,38 +16,38 @@ import androidx.compose.ui.unit.dp
 import app.ailiaili.core.designsystem.*
 import app.ailiaili.core.model.Partition
 
-private fun partitionIcon(tid: Int) = when (tid) {
-    1001 -> Icons.Outlined.Movie
-    1002 -> Icons.Outlined.Theaters
-    1003 -> Icons.Outlined.MusicNote
-    1004 -> Icons.AutoMirrored.Outlined.DirectionsRun
-    1005 -> Icons.Outlined.Animation
-    1006 -> Icons.Outlined.Palette
-    1007 -> Icons.Outlined.GraphicEq
-    1008 -> Icons.Outlined.SportsEsports
-    1009 -> Icons.Outlined.Newspaper
-    1010 -> Icons.Outlined.School
-    1011 -> Icons.Outlined.Psychology
-    1012 -> Icons.Outlined.Devices
-    1013 -> Icons.Outlined.DirectionsCar
-    1014 -> Icons.Outlined.Checkroom
-    1015 -> Icons.Outlined.Home
-    1016 -> Icons.Outlined.Landscape
-    1017 -> Icons.Outlined.FitnessCenter
-    1018 -> Icons.Outlined.SportsBasketball
-    1019 -> Icons.Outlined.Construction
-    1020 -> Icons.Outlined.Restaurant
-    1021 -> Icons.Outlined.LocalPlay
-    1022 -> Icons.Outlined.Flight
-    1023 -> Icons.Outlined.Agriculture
-    1024 -> Icons.Outlined.Pets
-    1025 -> Icons.Outlined.FamilyRestroom
-    1026 -> Icons.Outlined.FavoriteBorder
-    1027 -> Icons.Outlined.Forum
-    1029 -> Icons.Outlined.Videocam
-    1030 -> Icons.Outlined.Interests
-    1031 -> Icons.Outlined.Lightbulb
-    else -> Icons.Filled.GridView
+private fun partitionIconName(tid: Int) = when (tid) {
+    1001 -> "film"
+    1002 -> "theater"
+    1003 -> "eighth-notes"
+    1004 -> "person-arms-spread"
+    1005 -> "clapperboard"
+    1006 -> "palette"
+    1007 -> "audio-lines"
+    1008 -> "gamepad-2"
+    1009 -> "newspaper"
+    1010 -> "graduation-cap"
+    1011 -> "brain-circuit"
+    1012 -> "monitor-smartphone"
+    1013 -> "car"
+    1014 -> "shirt"
+    1015 -> "house"
+    1016 -> "mountain-snow"
+    1017 -> "dumbbell"
+    1018 -> "basketball"
+    1019 -> "hammer"
+    1020 -> "utensils"
+    1021 -> "ticket"
+    1022 -> "plane"
+    1023 -> "wheat"
+    1024 -> "paw-print"
+    1025 -> "baby"
+    1026 -> "heart"
+    1027 -> "messages-square"
+    1029 -> "video"
+    1030 -> "shapes"
+    1031 -> "lightbulb"
+    else -> "layout-grid"
 }
 
 private val aliases = mapOf(
@@ -191,20 +158,20 @@ private fun DirectoryHeading(label: String) {
 @Composable
 private fun DirectoryRow(part: Partition, active: Boolean, pinned: Boolean?, select: () -> Unit, toggle: () -> Unit) {
     val colors = MaterialTheme.colorScheme
-    val ink = if (active) colors.onSecondaryContainer else colors.onSurface
+    val ink = if (active) colors.onSelectionSurface else colors.onSurface
     StageOptionRow(
         label = part.name,
         modifier = Modifier.fillMaxWidth().testTag("region-${part.tid}"),
         selected = active,
         onClick = select,
         leading = {
-            Icon(if (part.tid == 0) Icons.Filled.Shuffle else partitionIcon(part.tid),
+            Icon(stageIcon(if (part.tid == 0) "shuffle" else partitionIconName(part.tid)),
                 null, Modifier.size(20.dp), tint = if (active || part.tid == 0) ink else colors.onSurfaceVariant)
         },
         trailing = pinned?.let { pinned ->
             {
                 AliStageIconButton(
-                    if (pinned) Icons.Filled.PushPin else Icons.Outlined.PushPin,
+                    stageIcon("pin", filled = pinned),
                     if (pinned) "取消置顶${part.name}" else "置顶${part.name}",
                     toggle, modifier = Modifier.size(42.dp), selected = pinned, iconSize = 18.dp,
                 )

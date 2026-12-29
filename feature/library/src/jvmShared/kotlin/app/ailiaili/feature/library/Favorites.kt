@@ -3,8 +3,6 @@ package app.ailiaili.feature.library
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -66,7 +64,7 @@ fun FavoritesRoute(
 ) {
     val session by AppGraph.repo.session.collectAsState()
     if (!session.loggedIn) {
-        LibrarySignIn("收藏夹", "登录后查看收藏夹和账号里的收藏视频。", Icons.Filled.Folder, onBack, onLogin)
+        LibrarySignIn("收藏夹", "登录后查看收藏夹和账号里的收藏视频。", stageIcon("folder"), onBack, onLogin)
         return
     }
     val directory = favoriteDirectory()
@@ -124,14 +122,14 @@ fun FavoritesRoute(
         }
         Column(Modifier.fillMaxSize().padding(bottom = shellBottomClearance())) {
             AliStagePageHeader("收藏夹", globalSearch = false) {
-                BiliHeaderAction(Icons.Filled.CreateNewFolder, "新建收藏夹", { create = true }, showLabel = LocalWindowForm.current.useRail)
-                AliStageIconButton(Icons.Filled.Refresh, "刷新收藏夹", refresh, enabled = !loading && !busy)
+                BiliHeaderAction(stageIcon("folder-plus"), "新建收藏夹", { create = true }, showLabel = LocalWindowForm.current.useRail)
+                AliStageIconButton(stageIcon("refresh-cw"), "刷新收藏夹", refresh, enabled = !loading && !busy)
             }
             if (directory.folders.isNotEmpty() && error != null) {
                 BiliTextButton(refresh, Modifier.padding(horizontal = 12.dp)) { Text("目录刷新失败，点此重试") }
             }
             if (directory.folders.isEmpty() && !loading && error == null) {
-                BiliEmptyState("还没有收藏夹", Modifier.fillMaxSize(), icon = Icons.Filled.Folder,
+                BiliEmptyState("还没有收藏夹", Modifier.fillMaxSize(), icon = stageIcon("folder"),
                     action = { BiliPrimaryButton({ create = true }) { Text("创建第一个收藏夹") } })
             } else LoadBox(loading && directory.folders.isEmpty(), error, directory.folders.isEmpty(), "没有收藏夹", refresh,
                 onRefresh = refresh, refreshing = loading && directory.folders.isNotEmpty(), refreshEnabled = !busy) {
@@ -205,19 +203,19 @@ internal fun FavoriteBrowser(
 @Composable
 private fun FolderChoice(folder: FavFolder, active: Boolean, pinned: Boolean, choose: () -> Unit) {
     val colors = MaterialTheme.colorScheme
-    val ink = if (active) colors.onSecondaryContainer else colors.onSurfaceVariant
+    val ink = if (active) colors.onSelectionSurface else colors.onSurfaceVariant
     StageOptionRow(
         label = folder.title.ifBlank { "收藏夹" },
         onClick = choose,
         selected = active,
         modifier = Modifier.fillMaxWidth(),
         leading = {
-            Icon(if (pinned) Icons.Filled.PushPin else if (active) Icons.Filled.FolderOpen else Icons.Filled.Folder,
+            Icon(if (pinned) stageIcon("pin", filled = true) else stageIcon(if (active) "folder-open" else "folder"),
                 if (pinned) "已置顶" else null, Modifier.size(20.dp), tint = ink)
         },
         trailing = {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                if (folder.privateFolder) Icon(Icons.Filled.Lock, "私密", Modifier.size(14.dp), tint = ink)
+                if (folder.privateFolder) Icon(stageIcon("lock"), "私密", Modifier.size(14.dp), tint = ink)
                 StageValue(folder.count.toString(), MaterialTheme.typography.labelMedium, color = ink)
             }
         },
@@ -240,7 +238,7 @@ private fun FolderStrip(
         if (index >= 0 && row.layoutInfo.visibleItemsInfo.none { it.index == index }) row.scrollToItem(index)
     }
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        AliStageIconButton(if (showSearch) Icons.Filled.Close else Icons.Filled.ManageSearch,
+        AliStageIconButton(stageIcon(if (showSearch) "x" else "text-search"),
             if (showSearch) "收起目录搜索" else "查找收藏夹", {
                 directory.query = ""
                 searching = !showSearch
@@ -251,7 +249,7 @@ private fun FolderStrip(
                 BiliFilterChip(folder.id == current, { searching = false; choose(folder) },
                     folder.title.ifBlank { "收藏夹" },
                     Modifier.widthIn(max = 190.dp),
-                    leadingIcon = if (folder.id in pins) ({ Icon(Icons.Filled.PushPin, "已置顶", Modifier.size(14.dp)) }) else null)
+                    leadingIcon = if (folder.id in pins) ({ Icon(stageIcon("pin", filled = true), "已置顶", Modifier.size(14.dp)) }) else null)
             }
         }
     }

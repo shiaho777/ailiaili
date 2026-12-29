@@ -14,10 +14,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.filled.ArrowForward
-import androidx.compose.material.icons.filled.Download
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -248,13 +244,13 @@ fun AvatarPreviewDialog(
             if (pages.size > 1) {
                 if (index > 0) {
                     AliStageIconButton(
-                        Icons.AutoMirrored.Filled.ArrowBack, "上一张", { turn(-1) },
+                        stageIcon("arrow-left"), "上一张", { turn(-1) },
                         modifier = Modifier.align(Alignment.CenterStart).padding(8.dp), onMedia = true,
                     )
                 }
                 if (index < pages.lastIndex) {
                     AliStageIconButton(
-                        Icons.AutoMirrored.Filled.ArrowForward, "下一张", { turn(1) },
+                        stageIcon("arrow-right"), "下一张", { turn(1) },
                         modifier = Modifier.align(Alignment.CenterEnd).padding(8.dp), onMedia = true,
                     )
                 }
@@ -279,7 +275,7 @@ fun AvatarPreviewDialog(
                     overflow = TextOverflow.Ellipsis,
                     style = MaterialTheme.typography.titleSmall,
                 )
-                AliStageIconButton(Icons.Filled.Download, "保存图片", onClick = {
+                AliStageIconButton(stageIcon("download"), "保存图片", onClick = {
                     scope.launch {
                         val message = saveImage(current, name)
                         onSaved(message)

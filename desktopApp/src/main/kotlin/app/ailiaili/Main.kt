@@ -158,7 +158,7 @@ fun main() {
                     )
                 }
             }
-            var backdrop by remember { mutableStateOf(java.awt.Color(0xFA, 0xFA, 0xFC)) }
+            var backdrop by remember { mutableStateOf(window.background) }
             fun paintBackdrop(color: java.awt.Color) {
                 window.background = color
                 window.contentPane.background = color

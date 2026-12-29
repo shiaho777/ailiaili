@@ -3,9 +3,6 @@ package app.ailiaili.feature.search
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Tv
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -34,6 +31,7 @@ import app.ailiaili.core.designsystem.LoadBox
 import app.ailiaili.core.designsystem.RegisterPageRefresh
 import app.ailiaili.core.designsystem.accountViewModel
 import app.ailiaili.core.designsystem.shellBottomClearance
+import app.ailiaili.core.designsystem.stageIcon
 import app.ailiaili.core.model.BangumiItem
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.isActive
@@ -97,7 +95,7 @@ fun FollowedSeasonsRoute(onBack: () -> Unit, onSeason: (BangumiItem) -> Unit, on
     val session by AppGraph.repo.session.collectAsState()
     if (!session.loggedIn) {
         Scaffold(topBar = { AliStagePageHeader("我的追番", onBack = onBack) }) { padding ->
-            AliStageNotice("登录后查看我的追番", "在这里继续浏览你关注的番剧和影视。", Icons.Filled.Tv,
+            AliStageNotice("登录后查看我的追番", "在这里继续浏览你关注的番剧和影视。", stageIcon("tv"),
                 Modifier.padding(padding), actionLabel = "登录哔哩哔哩", onAction = onLogin)
         }
         return
@@ -111,7 +109,7 @@ fun FollowedSeasonsRoute(onBack: () -> Unit, onSeason: (BangumiItem) -> Unit, on
         RegisterPageRefresh(vm::refresh)
         Scaffold(topBar = {
             AliStagePageHeader("我的追番", onBack = onBack) {
-                AliStageIconButton(Icons.Filled.Refresh, "刷新当前列表", vm::refresh, enabled = !vm.loading)
+                AliStageIconButton(stageIcon("refresh-cw"), "刷新当前列表", vm::refresh, enabled = !vm.loading)
             }
         }) { padding ->
             AliStageBody(Modifier.padding(padding).padding(bottom = shellBottomClearance()), maxWidth = 1050.dp) {

@@ -3,10 +3,6 @@ package app.ailiaili.feature.library
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ViewList
-import androidx.compose.material.icons.filled.*
-import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -30,7 +26,7 @@ fun FavVideosRoute(
 ) {
     val session by AppGraph.repo.session.collectAsState()
     if (!session.loggedIn) {
-        LibrarySignIn(title, "登录后查看这个收藏夹。", Icons.Filled.Folder, onBack, onLogin)
+        LibrarySignIn(title, "登录后查看这个收藏夹。", stageIcon("folder"), onBack, onLogin)
         return
     }
     val vm = pageViewModel("fav-$mediaId") { FavoriteVideosViewModel(mediaId) }
@@ -38,7 +34,7 @@ fun FavVideosRoute(
     if (visible) RegisterPageRefresh { vm.load(refresh = true) }
     Column(Modifier.fillMaxSize().padding(bottom = shellBottomClearance())) {
         AliStagePageHeader("收藏夹", onBack = onBack) {
-            AliStageIconButton(Icons.Filled.Refresh, "刷新", { vm.load(refresh = true) }, enabled = !vm.loading)
+            AliStageIconButton(stageIcon("refresh-cw"), "刷新", { vm.load(refresh = true) }, enabled = !vm.loading)
         }
         AliStageBody(Modifier.weight(1f).padding(horizontal = 12.dp)) {
             key(vm) {
@@ -139,21 +135,21 @@ internal fun FavoriteContent(
                 editing -> BiliTextButton({ finish() }) { Text("完成") }
                 shuffle != null -> {
                     BiliBusyIndicator(Modifier.size(18.dp))
-                    AliStageIconButton(Icons.Filled.Close, "取消准备播放", { shuffle = null })
+                    AliStageIconButton(stageIcon("x"), "取消准备播放", { shuffle = null })
                 }
                 else -> {
                     val playable = ready && vm.items.isNotEmpty()
-                    BiliHeaderAction(Icons.Filled.PlayArrow, if (vm.query.isBlank()) "播放全部" else "播放搜索结果",
+                    BiliHeaderAction(stageIcon("play", filled = true), if (vm.query.isBlank()) "播放全部" else "播放搜索结果",
                         { shuffle = false }, enabled = playable, showLabel = wide)
-                    if (wide) AliStageIconButton(Icons.Filled.Shuffle, "随机播放", { shuffle = true }, enabled = playable)
-                    AliStageIconButton(if (grid) Icons.AutoMirrored.Filled.ViewList else Icons.Filled.GridView,
+                    if (wide) AliStageIconButton(stageIcon("shuffle"), "随机播放", { shuffle = true }, enabled = playable)
+                    AliStageIconButton(stageIcon(if (grid) "list" else "layout-grid"),
                         if (grid) "切换列表" else "切换封面", toggleGrid)
-                    if (wide && onPin != null) AliStageIconButton(if (pinned) Icons.Filled.PushPin else Icons.Outlined.PushPin,
+                    if (wide && onPin != null) AliStageIconButton(stageIcon("pin", filled = pinned),
                         if (pinned) "取消置顶" else "置顶收藏夹", onPin, selected = pinned)
-                    if (wide) BiliHeaderAction(Icons.Filled.Checklist, "多选", { editing = true },
+                    if (wide) BiliHeaderAction(stageIcon("list-checks"), "多选", { editing = true },
                         enabled = ready && shown.isNotEmpty(), showLabel = true, tonal = false)
                     if (!wide || onDelete != null) Box {
-                        AliStageIconButton(Icons.Filled.MoreHoriz, "收藏夹操作", { menu = true })
+                        AliStageIconButton(stageIcon("ellipsis"), "收藏夹操作", { menu = true })
                         AliStageMenu(menu, { menu = false }) {
                             if (!wide) {
                                 BiliMenuItem(text = "多选", enabled = ready && shown.isNotEmpty(),
@@ -182,12 +178,12 @@ internal fun FavoriteContent(
             val length = selection.sumOf { it.durationSec.coerceAtLeast(0).toLong() }
             FlowRow(Modifier.fillMaxWidth().padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp), itemVerticalAlignment = Alignment.CenterVertically) {
-                LibraryChip(Icons.Filled.DoneAll, if (all) "取消全选" else "全选本页",
+                LibraryChip(stageIcon("check-check"), if (all) "取消全选" else "全选本页",
                     { picked = if (all) emptySet() else shown.mapTo(mutableSetOf()) { it.stableKey } })
                 Text("已选 ${selection.size}" + if (length > 0) " · ${formatClock(length * 1000)}" else "",
                     style = MaterialTheme.typography.labelMedium)
-                LibraryChip(Icons.Filled.PlayArrow, "播放所选", { onPlayAll(selection) }, enabled = selection.isNotEmpty())
-                if (onPin != null) LibraryChip(Icons.Filled.Delete, "移出", { removing = selection },
+                LibraryChip(stageIcon("play", filled = true), "播放所选", { onPlayAll(selection) }, enabled = selection.isNotEmpty())
+                if (onPin != null) LibraryChip(stageIcon("trash"), "移出", { removing = selection },
                     enabled = ready && selection.isNotEmpty() && selection.all { it.aid > 0 }, danger = true)
             }
         }

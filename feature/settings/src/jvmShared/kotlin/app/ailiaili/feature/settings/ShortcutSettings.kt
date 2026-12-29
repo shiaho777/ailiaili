@@ -6,8 +6,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Keyboard
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -38,6 +36,7 @@ import app.ailiaili.core.designsystem.StageOverlayWhen
 import app.ailiaili.core.designsystem.StageSegments
 import app.ailiaili.core.designsystem.StageSwap
 import app.ailiaili.core.designsystem.shortcutChord
+import app.ailiaili.core.designsystem.stageIcon
 import app.ailiaili.core.model.DesktopShortcut
 import app.ailiaili.core.model.isDesktopShortcutBinding
 import app.ailiaili.core.model.shortcutBinding
@@ -59,7 +58,7 @@ internal fun ShortcutSettings(
             action.title, bindings.shortcutBinding(action), bindings.shortcutLabel(action) ?: "未设置",
         ).any { it.contains(query.trim(), ignoreCase = true) }
     }
-    SettingsCard("窗口内快捷键", Icons.Filled.Keyboard, action = {
+    SettingsCard("窗口内快捷键", stageIcon("keyboard"), action = {
         BiliTextButton(onClick = { reset = true }, enabled = bindings.isNotEmpty()) { Text("全部还原") }
     }) {
         BiliSearchField(query, { query = it }, null, "搜索操作或按键", Modifier.fillMaxWidth().padding(12.dp),
