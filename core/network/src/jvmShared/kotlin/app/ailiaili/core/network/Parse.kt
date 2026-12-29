@@ -9,6 +9,8 @@ import app.ailiaili.core.model.CommentPicture
 import app.ailiaili.core.model.DynamicPost
 import app.ailiaili.core.model.Episode
 import app.ailiaili.core.model.PlayInfo
+import app.ailiaili.core.model.QualityChange
+import app.ailiaili.core.model.StreamSelection
 import app.ailiaili.core.model.Quality
 import app.ailiaili.core.model.VideoDetail
 import app.ailiaili.core.model.VideoItem
@@ -326,7 +328,7 @@ internal fun parseComment(e: JSONObject, upperMid: Long = 0, withReplies: Boolea
  * 解析 durl（音视频合流单流）响应。
  * 多段切片不能只播第一段，否则播到一半就没了，所以直接判为不可用。
  */
-internal fun decodeDurl(data: JSONObject, settings: AppSettings = AppSettings()): PlayInfo? {
+internal fun decodeDurl(data: JSONObject, settings: AppSettings = AppSettings(), qn: Int = 0): PlayInfo? {
     val segment = data.arr("durl")?.objects().orEmpty().singleOrNull() ?: return null
     val urls = buildList {
         add(segment.str("url"))
@@ -354,6 +356,7 @@ internal fun decodeDurl(data: JSONObject, settings: AppSettings = AppSettings())
         durationMs = data.lng("timelength"),
         qualities = qualities,
         actualQn = actual,
+        selection = if (qn > 0) StreamSelection(qn, if (actual == qn) null else QualityChange.Unknown) else null,
     )
 }
 

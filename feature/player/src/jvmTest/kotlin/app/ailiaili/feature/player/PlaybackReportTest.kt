@@ -6,6 +6,8 @@ import androidx.compose.ui.test.*
 import androidx.compose.ui.test.v2.runComposeUiTest
 import app.ailiaili.core.model.CacheEntry
 import app.ailiaili.core.model.PlayInfo
+import app.ailiaili.core.model.QualityChange
+import app.ailiaili.core.model.StreamSelection
 import kotlin.test.*
 
 @OptIn(ExperimentalTestApi::class)
@@ -26,6 +28,21 @@ class PlaybackReportTest {
         assertNull(PlaybackSnapshot("播放中", 60000, 180000, 59000, 1f).ahead)
         assertNull(PlaybackSnapshot("直播中", 60000, 0, null, 1f).remaining)
         assertEquals(0L, PlaybackSnapshot("已播完", 181000, 180000, 190000, 1f).ahead)
+    }
+
+    @Test
+    fun qualityFactsAvoidPrivateDataAndSpeculation() {
+        val lower = info.copy(actualQn = 64, selection = StreamSelection(80, QualityChange.Missing),
+            requestMs = 37, videoCodecs = "avc1.private/secret", audioCodecs = "https://private")
+        val facts = playbackFacts(lower, null, false, true, null).toMap()
+        assertEquals("1080P", facts["请求画质"])
+        assertEquals("720P", facts["实际画质"])
+        assertEquals("37 ms", facts["取流耗时"])
+        assertContains(facts.getValue("选流说明"), "未返回 1080P")
+        assertFalse(facts.toString().contains("会员"))
+        assertFalse(facts.toString().contains("private"))
+        val unknown = lower.copy(selection = StreamSelection(80, QualityChange.Unknown))
+        assertContains(playbackFacts(unknown, null, false, false, null).toString(), "原因未知")
     }
 
     @Test

@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
@@ -60,6 +61,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.PointerType
@@ -67,6 +69,7 @@ import androidx.compose.ui.input.pointer.isPrimaryPressed
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -81,6 +84,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import app.ailiaili.core.data.AppGraph
+import app.ailiaili.core.data.isDesktopHost
 import app.ailiaili.core.data.TimeNote
 import app.ailiaili.core.designsystem.AliColors
 import app.ailiaili.core.designsystem.AliSpring
@@ -528,10 +532,16 @@ internal fun PlayerTransport(
     onToggleFullscreen: () -> Unit,
     /** A-B 循环区间（毫秒）；null 不画。 */
     abRange: Pair<Long, Long>? = null,
+    onLoopChange: ((Pair<Long, Long>) -> Unit)? = null,
     modifier: Modifier = Modifier,
     controlHover: Modifier = Modifier,
 ) {
     val duration = progress.duration
+    val haptic = LocalHapticFeedback.current
+    val chapterTouch = if (isDesktopHost()) Modifier else Modifier.chapterHaptics(chapters, duration) {
+        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+    }
+    var loopEdit by remember(progress, abRange, duration) { mutableStateOf<LoopEdit?>(null) }
     var hover by remember(progress, compact) { mutableFloatStateOf(-1f) }
     val reportScrubbing by rememberUpdatedState(onScrubbing)
     DisposableEffect(compact, progress) {
@@ -567,7 +577,16 @@ internal fun PlayerTransport(
                 if (origin != null) SeekReturnPin(origin, remember { MutableInteractionSource() }, onReturn)
             }
             if (duration > 0 && (notes.isNotEmpty() || chapters.isNotEmpty() || marks.isNotEmpty() || abRange != null)) {
-                TimelineMarks(chapters, marks, abRange, duration, notes)
+                if (abRange != null && onLoopChange != null) {
+                    key(mediaKey) {
+                        LoopEditor(abRange, duration, loopEdit, { edit ->
+                            if (edit == null || loopEdit == null) reportScrubbing(edit != null || progress.dragging)
+                            hover = -1f
+                            loopEdit = edit
+                        }, onLoopChange)
+                    }
+                }
+                TimelineMarks(chapters, marks, loopEdit?.range ?: abRange, duration, notes)
             }
             key(progress, mediaKey) {
                 AliStageSeekBar(
@@ -581,6 +600,7 @@ internal fun PlayerTransport(
                             contentDescription = "播放进度"
                             stateDescription = "${formatClock(playhead)} / ${formatClock(duration)}"
                         }
+                        .then(chapterTouch)
                         .timelineMouse(mediaKey, duration > 0, { hover = it }, ::scrub, ::finishScrub),
                     enabled = duration > 0,
                     scrubbing = progress.dragging,
@@ -590,28 +610,34 @@ internal fun PlayerTransport(
         }
     }
     @Composable
-    fun Preview() {
-        val preview = if (progress.dragging) progress.drag else hover
+    fun ColumnScope.Preview() {
+        val edit = loopEdit
+        val preview = when {
+            progress.dragging -> progress.drag
+            edit != null && duration > 0 -> edit.position.toFloat() / duration
+            else -> hover
+        }
         var lastPreview by remember(mediaKey) { mutableFloatStateOf(0f) }
         if (preview >= 0f) SideEffect { lastPreview = preview }
         val fraction = if (preview >= 0f) preview else lastPreview
         StageReveal(
             visible = !live && preview >= 0f && duration > 0,
-            modifier = Modifier.layout { measurable, constraints ->
+            modifier = Modifier.weight(1f, fill = false).layout { measurable, constraints ->
                 val child = measurable.measure(constraints.copy(minWidth = 0))
                 val inset = TimelineInset.roundToPx()
-                val center = inset + fraction * (constraints.maxWidth - inset * 2)
+                val center = inset + fraction * (constraints.maxWidth - inset * 2).coerceAtLeast(0)
                 layout(constraints.maxWidth, child.height) {
-                    child.place((center - child.width / 2).roundToInt().coerceIn(0, constraints.maxWidth - child.width), 0)
+                    child.place((center - child.width / 2).roundToInt().coerceIn(0, (constraints.maxWidth - child.width).coerceAtLeast(0)), 0)
                 }
             },
         ) {
-            val ms = (fraction * duration).toLong()
+            val ms = edit?.position ?: (fraction * duration).toLong()
             val seconds = (ms / 1000).toInt()
             val chapter = chapters.lastOrNull { seconds >= it.fromSec && (it.toSec <= it.fromSec || seconds < it.toSec) }
             val note = notes.minByOrNull { abs(it.playback.positionMs - ms) }?.takeIf { abs(it.playback.positionMs - ms) <= 1500 }
             val label = note?.text?.ifBlank { "我的笔记" } ?: chapter?.title
-            SeekPreview(shot?.frameAt(seconds), formatClock(ms), label)
+            val clock = if (edit == null) formatClock(ms) else edit.label + "  " + formatClock(ms)
+            SeekPreview(shot?.frameAt(seconds), clock, label)
         }
     }
     Column(
@@ -862,7 +888,7 @@ private fun SeekPreview(frame: ShotFrame?, clock: String, chapter: String?) {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(3.dp),
     ) {
-        if (frame != null) ShotStill(frame)
+        if (frame != null) Box(Modifier.weight(1f, fill = false)) { ShotStill(frame) }
         AliVideoText(clock, style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"))
         if (!chapter.isNullOrBlank()) AliVideoText(chapter, style = MaterialTheme.typography.labelSmall)
     }
@@ -902,27 +928,38 @@ private fun ShotStill(frame: ShotFrame) {
         image = loaded
     }
     val src = image ?: return
-    if (src.width <= 0 || src.height <= 0) return
-    val columns = frame.columns.coerceAtLeast(1)
-    val rows = frame.rows.coerceAtLeast(1)
-    val cellW = if (frame.cellWidth > 0) frame.cellWidth else src.width / columns
-    val cellH = if (frame.cellHeight > 0) frame.cellHeight else src.height / rows
-    val left = (frame.column * cellW).coerceIn(0, src.width - 1)
-    val top = (frame.row * cellH).coerceIn(0, src.height - 1)
-    val cropW = cellW.coerceAtMost(src.width - left).coerceAtLeast(1)
-    val cropH = cellH.coerceAtMost(src.height - top).coerceAtLeast(1)
+    val crop = remember(frame, src) { frame.crop(src.width, src.height) } ?: return
     Canvas(
-        Modifier
-            .size(width = 160.dp, height = 90.dp)
-            .clip(MaterialTheme.shapes.small),
+        Modifier.size(width = 160.dp, height = 90.dp).clip(MaterialTheme.shapes.small),
     ) {
+        val bounds = IntSize(size.width.roundToInt(), size.height.roundToInt())
+        val fitted = crop.size.fitInside(bounds)
+        if (fitted.width == 0 || fitted.height == 0) return@Canvas
         drawImage(
             src,
-            srcOffset = IntOffset(left, top),
-            srcSize = IntSize(cropW, cropH),
-            dstSize = IntSize(size.width.roundToInt(), size.height.roundToInt()),
+            srcOffset = crop.offset,
+            srcSize = crop.size,
+            dstOffset = IntOffset((bounds.width - fitted.width) / 2, (bounds.height - fitted.height) / 2),
+            dstSize = fitted,
         )
     }
+}
+
+internal data class ShotCrop(val offset: IntOffset, val size: IntSize)
+
+internal fun ShotFrame.crop(width: Int, height: Int): ShotCrop? {
+    val w = cellWidth.takeIf { it > 0 } ?: (width / columns.coerceAtLeast(1))
+    val h = cellHeight.takeIf { it > 0 } ?: (height / rows.coerceAtLeast(1))
+    val x = column.toLong() * w
+    val y = row.toLong() * h
+    if (w <= 0 || h <= 0 || x !in 0L until width.toLong() || y !in 0L until height.toLong()) return null
+    return ShotCrop(IntOffset(x.toInt(), y.toInt()), IntSize(minOf(w, width - x.toInt()), minOf(h, height - y.toInt())))
+}
+
+internal fun IntSize.fitInside(bounds: IntSize): IntSize {
+    if (bounds.width <= 0 || bounds.height <= 0 || width <= 0 || height <= 0) return IntSize.Zero
+    val scale = minOf(bounds.width.toFloat() / width, bounds.height.toFloat() / height)
+    return IntSize((width * scale).roundToInt().coerceAtLeast(1), (height * scale).roundToInt().coerceAtLeast(1))
 }
 
 private fun loadShot(url: String): ImageBitmap? = runCatching {

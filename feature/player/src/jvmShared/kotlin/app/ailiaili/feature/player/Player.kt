@@ -86,6 +86,7 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
@@ -414,7 +415,9 @@ fun PlayerRoute(
     var chaptersOpen by remember { mutableStateOf(false) }
     var feedback by remember(startedTag) { mutableStateOf<PlaybackCue?>(null) }
     var feedbackTick by remember { mutableIntStateOf(0) }
-    fun showFeedback(cue: PlaybackCue) {
+    var feedbackSeconds by remember { mutableIntStateOf(gestureSeekSeconds) }
+    fun showFeedback(cue: PlaybackCue, seconds: Int = gestureSeekSeconds) {
+        feedbackSeconds = seconds
         feedback = cue
         feedbackTick++
     }
@@ -427,6 +430,7 @@ fun PlayerRoute(
             if (local != null) value = withContext(ioDispatcher) { readCachedPlayback(local) }
         }
     }
+    val timelineChapters by rememberUpdatedState(if (local == null) chapters else cachedPlayback.chapters)
     val subtitleChoices = if (local == null) extras.tracks else cachedPlayback.subtitles.map { it.track }
     val selectedCachedSubtitle = cachedPlayback.subtitles.firstOrNull { it.track.lan == settings.subtitleLan }
         ?: cachedPlayback.subtitles.firstOrNull { it.track.lan.startsWith("zh") }
@@ -502,7 +506,9 @@ fun PlayerRoute(
     // seek 落点确认期间 VLC 会短暂停住；这段时间不要误判成网络缓冲弹「正在缓冲」。
     var seekGraceUntil by remember { mutableLongStateOf(0L) }
     var singleStreamSeek by remember { mutableStateOf<SeekRequest?>(null) }
-    fun seekTo(ms: Long) {
+    val tapSeek = remember(engine, startedTag, gestureSeekSeconds) { TapSeekSequence(scope, gestureSeekSeconds) }
+    fun seekTo(ms: Long, fromTap: Boolean = false) {
+        if (!fromTap) tapSeek.cancel()
         seekNotice = null
         val target = if (isDesktopHost()) playbackSeekTarget(ms, engine.duration) else ms
         seekGraceUntil = epochMs() + 1_800
@@ -1103,6 +1109,7 @@ fun PlayerRoute(
         epId: Long = currentEpId,
         requestAudioOnly: Boolean = listening,
         changingQuality: Boolean = false,
+        refetch: Boolean = false,
         requestedQuality: Int = AppGraph.repo.settings.value.defaultQn,
         opening: OpeningStream? = null,
     ) {
@@ -1169,6 +1176,7 @@ fun PlayerRoute(
             val refresh = AppGraph.repo.openingRefresh(StreamTarget(targetBvid, cid, epId), got)
             engine.play(got, startAt, audioOnly = audioOnly, refresh = refresh)
             kotlinx.coroutines.currentCoroutineContext().ensureActive()
+            if (refetch) engine.diagnostics.refetched()
             if (keepPaused) engine.pause()
             listening = audioOnly
             if (targetBvid != startedBvid || cid != startedCid) AppGraph.playbackMemory.begin(targetBvid, cid, owner)
@@ -1211,6 +1219,7 @@ fun PlayerRoute(
             seek = req.positionMs,
             durationSec = page?.durationSec ?: detail?.durationSec ?: 0,
             forceDash = req.forceDash,
+            refetch = true,
         )
     }
 
@@ -1593,27 +1602,39 @@ fun PlayerRoute(
         var last = engine.currentPosition
         var still = 0
         var reported = false
+        var waiting = 0
         while (info != null && error == null) {
             delay(500)
             if (desktop && !scrubbing && !listening && engine.isBuffering && !engine.isSeekPending && engine.currentPosition == 0L) {
                 buffering = true
                 last = 0
                 still = 0
+                waiting = 0
                 continue
             }
             if (scrubbing || !engine.isPlaying || epochMs() < seekGraceUntil) {
-                last = engine.currentPosition
+                val position = engine.currentPosition
+                waiting = if (!scrubbing && position > 0 && position == last && engine.isBuffering &&
+                    !engine.isSeekPending && engine.waitingToPlay && epochMs() >= seekGraceUntil &&
+                    (listening || engine.diagnostics.firstFrameMs != null)
+                ) waiting + 1 else 0
+                if (waiting == 2) engine.diagnostics.stoppedAdvancing(true, engine.bufferedPositionMs, position)
+                last = position
                 still = 0
                 buffering = false
                 reported = false
                 continue
             }
+            waiting = 0
             val now = engine.currentPosition
             if (now > 0 && now == last) {
                 still++
                 if (still >= 2) {
                     buffering = true
                     if (!reported) {
+                        if (!engine.isSeekPending && engine.waitingToPlay) {
+                            engine.diagnostics.stoppedAdvancing(engine.isBuffering, engine.bufferedPositionMs, now)
+                        }
                         val url = if (listening) info?.audioUrl else info?.videoUrl
                         CdnPicker.reportStall(url.orEmpty())
                         reported = true
@@ -2202,6 +2223,9 @@ fun PlayerRoute(
                                         val down = awaitFirstDown()
                                         val origin = down.position
                                         val media = engine.mediaTag
+                                        val touch = !desktop && liveRoom == null && down.type == PointerType.Touch
+                                        if (touch) tapSeek.press(tapSide(origin.x, size.width), down.uptimeMillis, media)
+                                        var crossings: ChapterCrossings? = null
                                         var drag: PlayerSurfaceDrag? = null
                                         var holding = false
                                         var seekOutside = false
@@ -2216,6 +2240,7 @@ fun PlayerRoute(
                                                 if (drag == null && engine.mediaTag == media) {
                                                     tapJob?.cancel()
                                                     lastTap = -1L
+                                                    tapSeek.cancel()
                                                     holding = true
                                                     showHint(holdSpeedHint(applyHoldSpeed()))
                                                 }
@@ -2252,13 +2277,18 @@ fun PlayerRoute(
                                                     hold?.cancel()
                                                     tapJob?.cancel()
                                                     lastTap = -1L
+                                                    tapSeek.cancel()
                                                     drag = when {
                                                         kotlin.math.abs(dx) > kotlin.math.abs(dy) -> PlayerSurfaceDrag.Seek
                                                         origin.x < size.width / 2f && brightnessOk -> PlayerSurfaceDrag.Brightness
                                                         else -> PlayerSurfaceDrag.Volume
                                                     }
+                                                    if (touch && drag == PlayerSurfaceDrag.Seek && timelineChapters.isNotEmpty()) {
+                                                        crossings = ChapterCrossings(timelineChapters)
+                                                    }
                                                     seekDrag = dx - stepX
                                                     startPos = engine.currentPosition
+                                                    pendingSeek = startPos
                                                 }
                                                 if (liveRoom != null) continue
                                                 val activeDrag = drag ?: continue
@@ -2269,7 +2299,11 @@ fun PlayerRoute(
                                                         seekOutside = outside
                                                         val duration = engine.duration.coerceAtLeast(1L)
                                                         val delta = (seekDrag / size.width.coerceAtLeast(1) * 90_000f).toLong()
-                                                        pendingSeek = (startPos + delta).coerceIn(0L, duration)
+                                                        val next = (startPos + delta).coerceIn(0L, duration)
+                                                        if (!outside && crossings?.crossed(pendingSeek, next, change.uptimeMillis) == true) {
+                                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                        }
+                                                        pendingSeek = next
                                                         showHint(if (outside) "松手取消定位" else "滑到 ${clock(pendingSeek)}")
                                                     }
                                                     PlayerSurfaceDrag.Brightness -> {
@@ -2285,6 +2319,7 @@ fun PlayerRoute(
                                             }
                                         } finally {
                                             hold?.cancel()
+                                            if (release == null) tapSeek.cancel()
                                             if (holding) speed = baseSpeed
                                             if (holding || drag != null && release == null) clearGestureHint()
                                         }
@@ -2303,20 +2338,24 @@ fun PlayerRoute(
                                             up.uptimeMillis - lastTap in 1..tapWindow &&
                                             (up.position - lastPosition).getDistance() <= 48.dp.toPx()
                                         tapJob?.cancel()
-                                        if (paired) {
+                                        val side = tapSide(up.position.x, size.width)
+                                        val seconds = if (touch) tapSeek.release(
+                                            side, up.uptimeMillis, media, paired, engine.currentPosition, engine.duration,
+                                        ) { target ->
+                                            if (media == engine.mediaTag && !controlsLocked) seekTo(target, fromTap = true)
+                                        } else null
+                                        if (seconds != null) {
                                             lastTap = -1L
-                                            val x = up.position.x
+                                            showFeedback(if (side < 0) PlaybackCue.Rewind else PlaybackCue.Forward, seconds)
+                                        } else if (paired) {
+                                            lastTap = -1L
                                             when {
                                                 desktop -> toggleFullscreen()
-                                                x < size.width / 3f -> {
-                                                    seekTo((engine.currentPosition - gestureSeekSeconds * 1000L).coerceAtLeast(0L))
-                                                    showFeedback(PlaybackCue.Rewind)
+                                                side == 0 -> togglePlayback()
+                                                else -> {
+                                                    seekTo((engine.currentPosition + side * gestureSeekSeconds * 1000L).coerceAtLeast(0L))
+                                                    showFeedback(if (side < 0) PlaybackCue.Rewind else PlaybackCue.Forward)
                                                 }
-                                                x > size.width * 2f / 3f -> {
-                                                    seekTo(engine.currentPosition + gestureSeekSeconds * 1000L)
-                                                    showFeedback(PlaybackCue.Forward)
-                                                }
-                                                else -> togglePlayback()
                                             }
                                         } else if (liveRoom != null) {
                                             chrome = !chrome
@@ -2341,6 +2380,7 @@ fun PlayerRoute(
                                         }
                                     }
                                 } finally {
+                                    tapSeek.cancel()
                                     tapJob?.cancel()
                                     clearGestureHint()
                                 }
@@ -2365,7 +2405,7 @@ fun PlayerRoute(
             val waiting = if (info == null) local == null && livePlayInfo == null else buffering
             if (cue != null) {
                 androidx.compose.runtime.key(feedbackTick) {
-                    PlayerFeedback(cue, gestureSeekSeconds, visible = error == null && !ended) { feedback = null }
+                    PlayerFeedback(cue, feedbackSeconds, visible = error == null && !ended) { feedback = null }
                 }
             }
             StageReveal(showLoading && cue == null && waiting && error == null && !ended && !listening, Modifier.align(Alignment.Center)) {
@@ -2485,7 +2525,10 @@ fun PlayerRoute(
                     live = liveRoom != null,
                     playing = playing,
                     ended = ended && liveRoom == null,
-                    onScrubbing = { scrubbing = it },
+                    onScrubbing = {
+                        if (it) tapSeek.cancel()
+                        scrubbing = it
+                    },
                     onSeek = { userSeek(it) },
                     returnOrigin = seekReturn?.takeIf {
                         it.tag == startedTag && !ended && !menusOpen && !scrubbing && error == null
@@ -2507,11 +2550,15 @@ fun PlayerRoute(
                         )
                     },
                     marks = if (settings.sponsorBlock) activeMarks else emptyList(),
-                    chapters = if (local == null) chapters else cachedPlayback.chapters,
+                    chapters = timelineChapters,
                     chaptersOpen = chaptersOpen,
                     onChaptersOpen = { chaptersOpen = it },
                     shot = extras.shot,
                     abRange = if (abA >= 0 && abB > abA + 1_000) abA to abB else null,
+                    onLoopChange = if (desktop) { range ->
+                        abA = range.first
+                        abB = range.second
+                    } else null,
                     fullscreen = fullscreen,
                     compact = compactChrome,
                     mediaKey = startedTag,
@@ -2857,7 +2904,7 @@ fun PlayerRoute(
                                             abOpen = false
                                             val pos = engine.currentPosition
                                             if (pos <= abA + 1_000) {
-                                                toast = "B 点要在 A 点之后至少 1 秒"
+                                                toast = "B 点要比 A 点晚超过 1 秒"
                                             } else {
                                                 abB = pos
                                                 toast = "A-B 循环已开启"

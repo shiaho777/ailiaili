@@ -55,6 +55,10 @@ import kotlin.math.cbrt
 import kotlin.math.roundToInt
 
 actual class PlayerEngine actual constructor(private val preview: Boolean) {
+    @Volatile private var metrics = PlaybackDiagnostics()
+    actual val diagnostics: PlaybackDiagnostics get() = metrics
+    actual val waitingToPlay: Boolean get() = !paused && !finished
+
     private val listeners = CopyOnWriteArraySet<PlaybackListener>()
     private var backups: List<String> = emptyList()
     @Volatile private var audioUrl: String? = null
@@ -421,6 +425,7 @@ actual class PlayerEngine actual constructor(private val preview: Boolean) {
 
     actual suspend fun play(info: PlayInfo, positionMs: Long, audioOnly: Boolean, refresh: OpeningRefresh?) = withPlaybackLock {
         if (dead) return@withPlaybackLock
+        metrics = PlaybackDiagnostics()
         live = false
         if (loadedTag != info.videoUrl) softwareRecovery = false
         backups = info.backupUrls
@@ -473,6 +478,7 @@ actual class PlayerEngine actual constructor(private val preview: Boolean) {
             live = false
             backups = backups.drop(1)
             videoUrl = next
+            metrics.recovery = PlaybackRecovery.Backup
             start(next, audioUrl, positionMs, expectedDuration = clock.durationMs)
             true
         }
@@ -480,6 +486,7 @@ actual class PlayerEngine actual constructor(private val preview: Boolean) {
 
     actual suspend fun playLive(url: String) = withPlaybackLock {
         if (dead) return@withPlaybackLock
+        metrics = PlaybackDiagnostics()
         live = true
         softwareRecovery = false
         audioOnly = false
@@ -491,6 +498,7 @@ actual class PlayerEngine actual constructor(private val preview: Boolean) {
 
     actual suspend fun playFiles(videoPath: String, audioPath: String?, positionMs: Long) = withPlaybackLock {
         if (dead) return@withPlaybackLock
+        metrics = PlaybackDiagnostics()
         live = false
         audioOnly = false
         backups = emptyList()
@@ -586,6 +594,7 @@ actual class PlayerEngine actual constructor(private val preview: Boolean) {
         if (firstFrameDelivered.get()) return
         val watch = videoWatch ?: return
         if (pump.frameGeneration != watch.initialFrame && firstFrameDelivered.compareAndSet(false, true)) {
+            metrics.rendered()
             notify { it.onFirstFrame() }
         }
     }
@@ -660,6 +669,7 @@ actual class PlayerEngine actual constructor(private val preview: Boolean) {
             url, slave, prebufferFraction, prime, opening?.videoStandby, opening?.audioStandby, retrySlowConnection, refresh,
         ) ?: (url to slave)
         usingReplayCache = input != url || audio != slave
+        if (input != url && metrics.firstPacketMs == null) cache?.opening(url)?.let { metrics.opening = it }
         val options = buildList {
             add(if (live) ":http-referrer=https://live.bilibili.com/" else ":http-referrer=https://www.bilibili.com/")
             add(":http-user-agent=${app.ailiaili.core.model.effectiveUserAgent()}")
@@ -897,9 +907,11 @@ actual class PlayerEngine actual constructor(private val preview: Boolean) {
         val nearEnd = duration > 0 && isCrediblePlaybackEnd(position, duration)
         val stall = watch.observe(now, position, pump.frameGeneration, paused, isSeekPending, clock.playing && !clock.buffering && !nearEnd)
         if (stall != null && watch === videoWatch && !paused && !isSeekPending) {
+            metrics.stall = PlaybackStall.Video
             videoWatch = null
             if (stall == VideoStall.StalledResume || stall == VideoStall.NoFrames && hardwareDecoding && !softwareRecovery) {
                 if (stall == VideoStall.NoFrames) softwareRecovery = true
+                metrics.recovery = if (stall == VideoStall.NoFrames) PlaybackRecovery.SoftwareDecoder else PlaybackRecovery.Reopen
                 runCatching { rebuildAt(position, SeekStage.Rebuilt) }
                     .onSuccess { return@synchronized }
             }
@@ -923,14 +935,17 @@ actual class PlayerEngine actual constructor(private val preview: Boolean) {
         val reading = AudioReading(now, position, pump.frameGeneration, stats.decodedAudio(), stats.audioBuffersPlayed(), stats.audioBuffersLost())
         when (audioRecovery.observe(reading, canReselect = lastAudioTrack != null)) {
             AudioRepair.ReselectTrack -> {
+                metrics.recovery = PlaybackRecovery.AudioTrack
                 suspendAudioObservation()
                 lastAudioTrack?.let { track ->
                     audio.setTrack(-1)
                     audio.setTrack(track)
                 }
             }
-            AudioRepair.RebuildInput -> runCatching { rebuildAt(position, SeekStage.Rebuilt) }
-                .onFailure { notify { it.onError() } }
+            AudioRepair.RebuildInput -> runCatching {
+                metrics.recovery = PlaybackRecovery.Reopen
+                rebuildAt(position, SeekStage.Rebuilt)
+            }.onFailure { notify { it.onError() } }
             null -> Unit
         }
     }

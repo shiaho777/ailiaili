@@ -519,6 +519,7 @@ class BiliClient(
             ps["dm_cover_img_str"] = dmCoverImgStr
             ps["dm_img_inter"] = """{"ds":[],"wh":[0,0,0],"of":[0,0,0]}"""
         }
+        fun fallback(result: PlayInfo?) = result?.copy(selection = result.selection?.copy(singleFallback = true))
         val resp = try {
             reads.get(
                 "https://api.bilibili.com/x/player/wbi/playurl", ps, sign = true, transportRetry = false,
@@ -527,9 +528,9 @@ class BiliClient(
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (failure: Exception) {
-            return@api single ?: throw failure
+            return@api fallback(single) ?: throw failure
         }
-        if (resp.code != 0) return@api single
+        if (resp.code != 0) return@api fallback(single)
             ?: error(friendly(resp.code, resp.message ?: "获取播放地址失败"))
         val data = resp.data
         val dash = data?.obj("dash")
@@ -537,7 +538,7 @@ class BiliClient(
             val parsed = decodeDash(dash, data.lng("timelength"), qn, settings)
             if (parsed != null && (single == null || parsed.actualQn >= single.actualQn)) return@api parsed
         }
-        single ?: parseDurl(bvid, cid, qn, settings) ?: error(resp.message ?: "没有可播放的地址，可能是大会员或付费专属")
+        fallback(single ?: parseDurl(bvid, cid, qn, settings)) ?: error(resp.message ?: "没有可播放的地址，可能是大会员或付费专属")
     }
 
     /**
@@ -580,7 +581,7 @@ class BiliClient(
             decodeDash(dash, data.lng("timelength"), qn, settings)?.let { return@api it }
         }
         // PGC 低清晰度可能只给 durl；单段才可用，多段切片拒绝后由上层回退。
-        decodeDurl(data, settings) ?: error(resp.message ?: "没有可播放的地址，可能是大会员或付费专属")
+        decodeDurl(data, settings, qn) ?: error(resp.message ?: "没有可播放的地址，可能是大会员或付费专属")
     }
 
     /** 弹幕按 6 分钟一段。segmentIndex 从 1 开始。304 表示这一段是空的。 */
@@ -2335,7 +2336,7 @@ class BiliClient(
             sign = true,
             transportRetry = false,
         ).data ?: return null
-        return decodeDurl(data, settings)
+        return decodeDurl(data, settings, qn)
     }
 
     private suspend fun fillNames(sessions: List<MsgSession>, referer: String): List<MsgSession> {

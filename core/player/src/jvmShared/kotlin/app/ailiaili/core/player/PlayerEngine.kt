@@ -38,6 +38,8 @@ expect class PlayerEngine(preview: Boolean = false) {
      * 换片、故障切换、直播、本地文件都会变。上层用它核对"引擎在播的还是不是
      * 我记录的那条媒体"，避免换片瞬间把旧片进度写到新片名下。未加载时为空串。
      */
+    val diagnostics: PlaybackDiagnostics
+    val waitingToPlay: Boolean
     val mediaTag: String
 
     fun play()

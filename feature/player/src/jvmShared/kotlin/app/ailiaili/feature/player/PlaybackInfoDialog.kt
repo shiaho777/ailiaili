@@ -20,9 +20,13 @@ import app.ailiaili.core.designsystem.BiliHorizontalDivider
 import app.ailiaili.core.designsystem.stageIcon
 import app.ailiaili.core.model.CacheEntry
 import app.ailiaili.core.model.PlayInfo
+import app.ailiaili.core.model.QualityChange
 import app.ailiaili.core.model.audioQnLabel
 import app.ailiaili.core.model.formatClock
 import app.ailiaili.core.model.qnLabel
+import app.ailiaili.core.player.PlaybackDiagnostics
+import app.ailiaili.core.player.PlaybackRecovery
+import app.ailiaili.core.player.PlaybackStall
 import app.ailiaili.core.player.PlayerEngine
 import kotlinx.coroutines.delay
 
@@ -32,6 +36,7 @@ internal data class PlaybackSnapshot(
     val duration: Long,
     val buffered: Long?,
     val speed: Float,
+    val diagnostics: List<Pair<String, String>> = emptyList(),
 ) {
     val elapsed = position.coerceIn(0L, duration.takeIf { it > 0 } ?: Long.MAX_VALUE)
     val ahead = buffered?.takeIf { duration > 0 && it >= elapsed }?.coerceAtMost(duration)?.minus(elapsed)
@@ -39,7 +44,10 @@ internal data class PlaybackSnapshot(
     val remaining = if (duration > 0) formatClock(remainingTime(elapsed, duration, speed)) else null
 }
 
+private val codecFormat = Regex("""(?:avc[13]|hvc1|hev1|av01|vp09|mp4a|ec-3)(?:[.][a-zA-Z0-9]{1,12}){0,10}""", RegexOption.IGNORE_CASE)
+
 private fun codecLabel(code: String): String {
+    if (!codecFormat.matches(code)) return "未知"
     val name = when (code.substringBefore('.').lowercase()) {
         "avc1", "avc3" -> "H.264"
         "hev1", "hvc1" -> "H.265 / HEVC"
@@ -50,6 +58,50 @@ private fun codecLabel(code: String): String {
         else -> null
     }
     return if (name == null) code else "$name  ·  $code"
+}
+
+private fun selectionReason(info: PlayInfo): String? {
+    val choice = info.selection ?: return null
+    val reasons = buildList {
+        when (choice.change) {
+            QualityChange.Missing -> add("本次未返回 " + qnLabel(choice.requestedQn))
+            QualityChange.Filtered -> add("设备兼容性筛选排除了请求档位的可用流")
+            QualityChange.Unknown -> add("画质变化原因未知")
+            null -> Unit
+        }
+        if (choice.restoredCandidates) add("全部候选被筛除，已保留原始列表尝试播放")
+        choice.filteredCodec?.let {
+            val skipped = codecLabel(it).substringBefore("  ·")
+            val chosen = codecLabel(info.videoCodecs).substringBefore("  ·")
+            add("设备筛掉了 $skipped，使用 $chosen")
+        }
+        if (choice.avoidedPcdn) add("已按屏蔽 PCDN 设置改选同档流")
+        if (choice.singleFallback) add("回退到单文件流")
+    }
+    return reasons.takeIf { it.isNotEmpty() }?.joinToString("，")
+}
+
+internal fun playbackMetrics(metrics: PlaybackDiagnostics, local: Boolean) = buildList {
+    if (!local) add("媒体首包" to (metrics.firstPacketMs?.let { "$it ms" } ?: "未采集"))
+    add("播放首帧" to (metrics.firstFrameMs?.let { "$it ms" } ?: "未采集"))
+    if (metrics.alternateStart) add("起播线路" to "备用连接")
+    metrics.stall?.let {
+        add("最近停顿" to when (it) {
+            PlaybackStall.WaitingForData -> "缓冲耗尽，等待媒体数据"
+            PlaybackStall.Buffering -> "播放器正在缓冲，原因未知"
+            PlaybackStall.Video -> "画面未更新"
+            PlaybackStall.Unknown -> "进度未推进，原因未知"
+        })
+    }
+    metrics.recovery?.let {
+        add("最近恢复操作" to when (it) {
+            PlaybackRecovery.Backup -> "切换备用线路"
+            PlaybackRecovery.Refetch -> "重新取流"
+            PlaybackRecovery.SoftwareDecoder -> "切换软件解码"
+            PlaybackRecovery.Reopen -> "重新打开媒体"
+            PlaybackRecovery.AudioTrack -> "重新选择音轨"
+        })
+    }
 }
 
 internal fun playbackFacts(info: PlayInfo?, local: CacheEntry?, live: Boolean, desktop: Boolean, liveQuality: String?) =
@@ -64,11 +116,14 @@ internal fun playbackFacts(info: PlayInfo?, local: CacheEntry?, live: Boolean, d
             liveQuality?.takeIf { it.isNotBlank() }?.let { add("直播画质" to it) }
             return@buildList
         }
+        if (local == null) info?.selection?.requestedQn?.takeIf { it > 0 }?.let { add("请求画质" to qnLabel(it)) }
         (local?.qn ?: info?.actualQn)?.takeIf { it > 0 }?.let { add("实际画质" to qnLabel(it)) }
         if (local != null) {
             add("文件格式" to if (local.audioPath != null) "视频与音轨分开" else "单文件")
             if (local.storedBytes > 0) add("占用空间" to "%.1f MiB".format(java.util.Locale.ROOT, local.storedBytes / 1048576.0))
         } else if (info != null) {
+            selectionReason(info)?.let { add("选流说明" to it) }
+            info.requestMs?.let { add("取流耗时" to "$it ms") }
             if (info.width > 0 && info.height > 0) add("分辨率" to "${info.width} × ${info.height}")
             if (info.videoCodecs.isNotBlank()) add("视频编码" to codecLabel(info.videoCodecs))
             if (info.audioCodecs.isNotBlank()) add("音频编码" to codecLabel(info.audioCodecs))
@@ -102,6 +157,7 @@ internal fun PlaybackInfoDialog(
         duration = engine.duration.takeIf { it > 0 } ?: local?.durationMs ?: info?.durationMs ?: 0L,
         buffered = if (local == null) engine.bufferedPositionMs else null,
         speed = engine.playbackSpeed,
+        diagnostics = if (live) emptyList() else playbackMetrics(engine.diagnostics, local != null),
     )
     val initial = remember(engine, info, local, live) { read() }
     val snapshot by produceState(initial, engine, info, local, live) {
@@ -110,7 +166,7 @@ internal fun PlaybackInfoDialog(
             delay(500)
         }
     }
-    PlaybackReport(snapshot, facts, live, onCopy, onDismiss)
+    PlaybackReport(snapshot, facts + snapshot.diagnostics, live, onCopy, onDismiss)
 }
 
 @Composable

@@ -491,6 +491,17 @@ fun audioQnLabel(id: Int): String = when (id) {
     else -> if (id > 0) "音质 $id" else "音质"
 }
 
+enum class QualityChange { Missing, Filtered, Unknown }
+
+data class StreamSelection(
+    val requestedQn: Int,
+    val change: QualityChange? = null,
+    val filteredCodec: String? = null,
+    val restoredCandidates: Boolean = false,
+    val avoidedPcdn: Boolean = false,
+    val singleFallback: Boolean = false,
+)
+
 data class PlayInfo(
     val videoUrl: String,
     val audioUrl: String?,
@@ -509,6 +520,8 @@ data class PlayInfo(
     val audioCodecs: String = "",
     val videoStandby: String? = null,
     val retrySlowConnection: Boolean = false,
+    val selection: StreamSelection? = null,
+    val requestMs: Long? = null,
 ) {
     val audioStandby: String? get() = audioQualities.firstOrNull { it.url == audioUrl }?.standby
 

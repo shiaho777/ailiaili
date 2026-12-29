@@ -95,7 +95,7 @@ internal fun BoxScope.PlayerFeedback(
                     stageIcon(if (cue == PlaybackCue.Rewind) "rewind" else "fast-forward"),
                     Modifier.size(28.dp),
                 )
-                AliVideoText("$seekSeconds 秒")
+                AliVideoText((if (cue == PlaybackCue.Rewind) "-" else "+") + "$seekSeconds 秒")
             }
         }
     }

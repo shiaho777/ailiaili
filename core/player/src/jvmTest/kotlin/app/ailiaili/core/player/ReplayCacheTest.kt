@@ -25,6 +25,25 @@ import kotlin.test.assertTrue
 
 class ReplayCacheTest {
     @Test
+    fun playbackReportsOnlyObservedStallSignalsAndKeepsTheFirstFrameTime() {
+        val metrics = PlaybackDiagnostics()
+        assertEquals(null, metrics.stall)
+        metrics.stoppedAdvancing(false, 0, 8000)
+        assertEquals(PlaybackStall.Unknown, metrics.stall)
+        metrics.stoppedAdvancing(true, null, 8000)
+        assertEquals(PlaybackStall.Buffering, metrics.stall)
+        metrics.stoppedAdvancing(true, 8500, 8000)
+        assertEquals(PlaybackStall.Buffering, metrics.stall)
+        metrics.stoppedAdvancing(true, 8000, 8000)
+        assertEquals(PlaybackStall.WaitingForData, metrics.stall)
+        metrics.rendered()
+        val first = checkNotNull(metrics.firstFrameMs)
+        metrics.rendered()
+        assertEquals(first, metrics.firstFrameMs)
+        assertEquals(null, PlaybackDiagnostics().firstFrameMs)
+    }
+
+    @Test
     fun openingMeasurementFinishesBeforeWaitingForThePlayerAndPreservesEveryByte() {
         val bytes = ByteArray(192 * 1024) { it.toByte() }
         val pool = Executors.newSingleThreadExecutor()
@@ -76,6 +95,9 @@ class ReplayCacheTest {
                         assertContentEquals(data.copyOfRange(0, 4096), input.readNBytes(4096))
                         resume.countDown()
                         assertContentEquals(data.copyOfRange(4096, data.size), input.readBytes())
+                        val packet = checkNotNull(cache.opening(originUrl(origin))?.packet)
+                        assertTrue(packet.elapsedMs >= 0)
+                        assertEquals(false, packet.alternate)
                     }
                 } finally {
                     resume.countDown()

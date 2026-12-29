@@ -2,6 +2,7 @@ package app.ailiaili.core.network
 
 import app.ailiaili.core.model.AppSettings
 import app.ailiaili.core.model.CdnMode
+import app.ailiaili.core.model.QualityChange
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -26,7 +27,24 @@ class PlaybackDecodeTest {
         assertEquals(80, info.actualQn)
         assertEquals("$host/avc", info.videoUrl)
         assertEquals(listOf(80, 64), info.qualities.map { it.qn })
-        assertEquals("$host/hevc", decodeDash(dash, 1000, 80, AppSettings()) { it.toSet() }?.videoUrl)
+        assertEquals("hev1", info.selection?.filteredCodec)
+        assertNull(info.selection?.change)
+        val restored = assertNotNull(decodeDash(dash, 1000, 80, AppSettings()) { it.toSet() })
+        assertEquals("$host/hevc", restored.videoUrl)
+        assertEquals(true, restored.selection?.restoredCandidates)
+        assertNull(restored.selection?.filteredCodec)
+        val reduced = assertNotNull(decodeDash(dash, 1000, 80, AppSettings()) { it.take(2).toSet() })
+        assertEquals(64, reduced.actualQn)
+        assertEquals(QualityChange.Filtered, reduced.selection?.change)
+    }
+
+    @Test
+    fun missingQualityAndUnknownReasonStayDistinct() {
+        val lower = """{"id":64,"codecs":"avc1","base_url":"$host/720"}"""
+        assertEquals(QualityChange.Missing, decode(lower).selection?.change)
+        assertEquals(QualityChange.Unknown, decode("""{"id":80},$lower""").selection?.change)
+        val single = decodeDurl(JSONObject("""{"quality":64,"durl":[{"url":"$host/file"}]}"""), qn = 80)
+        assertEquals(QualityChange.Unknown, single?.selection?.change)
     }
 
     @Test
@@ -86,7 +104,10 @@ class PlaybackDecodeTest {
         assertEquals(80, info.actualQn)
         assertEquals(emptyList(), info.backupUrls)
         assertNull(info.videoStandby)
-        assertEquals(pinned, decodeDash(dash, 20000, 80, settings.copy(blockPcdn = false))?.videoUrl)
+        assertEquals(true, info.selection?.avoidedPcdn)
+        val unrestricted = decodeDash(dash, 20000, 80, settings.copy(blockPcdn = false))
+        assertEquals(pinned, unrestricted?.videoUrl)
+        assertEquals(false, unrestricted?.selection?.avoidedPcdn)
         val onlyHevc = decodeDash(dash, 20000, 80, settings) { setOf(it[1]) }
         assertEquals(pinned, onlyHevc?.videoUrl)
     }

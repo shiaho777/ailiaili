@@ -140,6 +140,9 @@ internal class ReplayCache private constructor(private val server: HttpServer, p
     }
 
     @Synchronized
+    fun opening(source: String): MediaOpening? = tracks[source]?.opening
+
+    @Synchronized
     fun prepareSeek(source: String?, positionMs: Long) {
         tracks[source]?.prepareSeek(positionMs, starters)
     }
@@ -215,6 +218,7 @@ private class ReplayTrack(
     private val readers: ExecutorService,
     private val audio: Boolean,
 ) : AutoCloseable {
+    val opening = MediaOpening()
     val path = "/${UUID.randomUUID()}"
     private val lock = Any()
     private val stored = TreeMap<Long, Long>()
@@ -336,6 +340,9 @@ private class ReplayTrack(
                 } else false
             }
             if (accepted) {
+                if (pending.offset == 0L && opening.packet == null) {
+                    opening.packet = FirstPacket(elapsed, call !== pending.primary)
+                }
                 if (call === pending.primary) {
                     pending.secondary.get()?.cancel()
                 } else {
@@ -465,6 +472,7 @@ private class ReplayTrack(
     }
 
     private fun proxyOrigin(exchange: HttpExchange, method: String, range: String?, prepared: InitialRead? = null) {
+        val started = if (prepared == null && opening.packet == null) System.nanoTime() else 0L
         val upstream = prepared?.upstream ?: open(MediaRequest(origin, method, range))
         try {
             val status = if (prepared != null && range == null) 200 else upstream.replayStatus(range)
@@ -492,7 +500,7 @@ private class ReplayTrack(
                 return
             }
             exchange.sendResponseHeaders(status, if (size > 0) size else 0)
-            copyUpstream(upstream.input, exchange.responseBody, payload.takeIf { cacheable }, prepared?.buffer)
+            copyUpstream(upstream.input, exchange.responseBody, payload.takeIf { cacheable }, prepared?.buffer, started)
         } catch (error: Exception) {
             upstream.request.cancel()
             throw error
@@ -616,12 +624,15 @@ private class ReplayTrack(
     private fun buffer(input: InputStream, interval: ContentRange): TrackBuffer =
         TrackBuffer(input, interval.last - interval.first + 1, aheadBytes(interval)).start(readers)
 
-    private fun copyUpstream(input: InputStream, output: OutputStream, interval: ContentRange?, prepared: TrackBuffer? = null) {
+    private fun copyUpstream(input: InputStream, output: OutputStream, interval: ContentRange?, prepared: TrackBuffer? = null, started: Long = 0L) {
         if (interval == null && prepared == null) {
             input.copyTo(output, 32 * 1024)
             return
         }
         (prepared ?: buffer(input, checkNotNull(interval))).use { buffer ->
+            if (started != 0L && opening.packet == null) {
+                opening.packet = FirstPacket((System.nanoTime() - started) / 1_000_000)
+            }
             buffer.transfer(output, interval?.let(::aheadBytes) ?: 0) { bytes, count, read ->
                 val position = (interval?.first ?: return@transfer) + read
                 store(bytes, count, position)

@@ -6,6 +6,8 @@ import app.ailiaili.core.model.AudioQuality
 import app.ailiaili.core.model.LivePlayInfo
 import app.ailiaili.core.model.LiveQuality
 import app.ailiaili.core.model.PlayInfo
+import app.ailiaili.core.model.QualityChange
+import app.ailiaili.core.model.StreamSelection
 import app.ailiaili.core.model.audioQnLabel
 import app.ailiaili.core.model.Quality
 import app.ailiaili.core.model.clampPlayableQn
@@ -22,8 +24,10 @@ internal fun decodeDash(
     settings: AppSettings,
     unsupported: (List<StreamProbe>) -> Set<StreamProbe> = ::unsupportedStreams,
 ): PlayInfo? {
+    var returnedRequested = false
     val streams = dash.arr("video")?.objects().orEmpty().mapNotNull { track ->
         val id = track.int("id")
+        if (id == qn) returnedRequested = true
         val urls = urlsOf(track)
         if (id <= 0 || urls.isEmpty()) return@mapNotNull null
         VideoStream(
@@ -33,7 +37,8 @@ internal fun decodeDash(
     }
     if (streams.isEmpty()) return null
     val excluded = unsupported(streams.map { it.probe })
-    val playable = streams.filterNot { it.probe in excluded }.ifEmpty { streams }
+    val compatible = streams.filterNot { it.probe in excluded }
+    val playable = compatible.ifEmpty { streams }
     val available = playable.map { it.probe.qn }.distinct().sortedDescending()
     val target = clampPlayableQn(qn, available)
     val atQuality = playable.filter { it.probe.qn == target }
@@ -58,6 +63,20 @@ internal fun decodeDash(
         durationMs = durationMs,
         qualities = available.map { Quality(it, qnLabel(it)) },
         actualQn = target,
+        selection = StreamSelection(
+            requestedQn = qn,
+            change = when {
+                qn <= 0 || qn == target -> null
+                !returnedRequested -> QualityChange.Missing
+                streams.any { it.probe.qn == qn } && qn !in available -> QualityChange.Filtered
+                else -> QualityChange.Unknown
+            },
+            filteredCodec = if (compatible.isEmpty()) null else excluded.firstOrNull {
+                it.qn == target && codecRank(it.codecs) > codecRank(bestCodec.probe.codecs)
+            }?.codecs,
+            restoredCandidates = compatible.isEmpty(),
+            avoidedPcdn = chosen !== bestCodec,
+        ),
         width = chosen.probe.width,
         height = chosen.probe.height,
         audioQn = selected?.id ?: 0,

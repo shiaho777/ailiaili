@@ -229,12 +229,17 @@ class BiliRepositoryImpl(
     override suspend fun related(bvid: String) = relatedCache.get(bvid) { client.related(bvid) }
     override suspend fun tags(bvid: String) = tagsCache.get(bvid) { client.tags(bvid) }
     override suspend fun pages(bvid: String) = pagesCache.get(bvid) { client.pages(bvid) }
+    private inline fun timedPlay(request: () -> Result<PlayInfo>): Result<PlayInfo> {
+        val start = System.nanoTime()
+        return request().map { it.copy(requestMs = (System.nanoTime() - start) / 1_000_000) }
+    }
+
     override suspend fun play(bvid: String, cid: Long, forceDash: Boolean) =
-        client.playUrl(bvid, cid, settingsStore.current, forceDash)
+        timedPlay { client.playUrl(bvid, cid, settingsStore.current, forceDash) }
     override suspend fun playAt(bvid: String, cid: Long, qn: Int, forceDash: Boolean) =
-        client.playUrl(bvid, cid, settingsStore.current, forceDash, qnOverride = qn)
+        timedPlay { client.playUrl(bvid, cid, settingsStore.current, forceDash, qnOverride = qn) }
     override suspend fun pgcPlay(epId: Long, aid: Long, cid: Long, qn: Int) =
-        client.pgcPlayUrl(epId, aid, cid, settingsStore.current, qnOverride = qn.takeIf { it > 0 })
+        timedPlay { client.pgcPlayUrl(epId, aid, cid, settingsStore.current, qnOverride = qn.takeIf { it > 0 }) }
     override suspend fun danmakuSegment(cid: Long, segmentIndex: Int) = client.danmakuSegment(cid, segmentIndex)
     override suspend fun sendDanmaku(aid: Long, cid: Long, text: String, progressMs: Long, mode: Int, color: Int) =
         client.sendDanmaku(aid, cid, text, progressMs, mode, color)

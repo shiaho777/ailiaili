@@ -14,6 +14,9 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.Player
+import androidx.media3.datasource.DataSource
+import androidx.media3.datasource.DataSpec
+import androidx.media3.datasource.TransferListener
 import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.datasource.FileDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
@@ -37,6 +40,10 @@ import app.ailiaili.core.model.USER_AGENT
 import kotlin.coroutines.resume
 
 actual class PlayerEngine actual constructor(private val preview: Boolean) {
+    @Volatile private var metrics = PlaybackDiagnostics()
+    actual val diagnostics: PlaybackDiagnostics get() = metrics
+    actual val waitingToPlay: Boolean get() = player.playWhenReady
+
     private val loadControl = SwitchableLoadControl(
         BufferPolicy.androidDurations(app.ailiaili.core.model.NETWORK_CACHING_DEFAULT_MS, live = false),
     )
@@ -81,6 +88,7 @@ actual class PlayerEngine actual constructor(private val preview: Boolean) {
         }
 
         override fun onRenderedFirstFrame() {
+            metrics.rendered()
             listeners.toList().forEach { it.onFirstFrame() }
         }
 
@@ -217,6 +225,7 @@ actual class PlayerEngine actual constructor(private val preview: Boolean) {
     }
 
     actual suspend fun play(info: PlayInfo, positionMs: Long, audioOnly: Boolean, refresh: OpeningRefresh?) {
+        metrics = PlaybackDiagnostics()
         backups = info.backupUrls
         val audio = info.audioUrl
         audioUrl = audio
@@ -240,11 +249,13 @@ actual class PlayerEngine actual constructor(private val preview: Boolean) {
         val next = backups.firstOrNull() ?: return false
         backups = backups.drop(1)
         videoUrl = next
+        metrics.recovery = PlaybackRecovery.Backup
         attach(next, positionMs)
         return true
     }
 
     actual suspend fun playLive(url: String) {
+        metrics = PlaybackDiagnostics()
         live = true
         loadedTag = url
         applyBufferPolicy()
@@ -272,6 +283,7 @@ actual class PlayerEngine actual constructor(private val preview: Boolean) {
     }
 
     actual suspend fun playFiles(videoPath: String, audioPath: String?, positionMs: Long) {
+        metrics = PlaybackDiagnostics()
         loadedTag = videoPath
         live = false
         applyBufferPolicy()
@@ -344,10 +356,18 @@ actual class PlayerEngine actual constructor(private val preview: Boolean) {
         }
     }
 
+    private fun primarySource(item: MediaItem): MediaSource {
+        val opening = metrics.opening
+        if (preview || opening.packet != null) return progressive.createMediaSource(item)
+        return ProgressiveMediaSource.Factory(DataSource.Factory {
+            http.createDataSource().apply { addTransferListener(OpeningListener(opening)) }
+        }).createMediaSource(item)
+    }
+
     private fun attach(videoUrl: String, positionMs: Long) {
         live = false
         applyBufferPolicy()
-        val video = progressive.createMediaSource(mediaItem(android.net.Uri.parse(videoUrl)))
+        val video = primarySource(mediaItem(android.net.Uri.parse(videoUrl)))
         val audio = audioUrl
         val source = if (audio.isNullOrBlank()) {
             video
@@ -363,11 +383,31 @@ actual class PlayerEngine actual constructor(private val preview: Boolean) {
     private fun attachSingle(url: String, positionMs: Long) {
         live = false
         applyBufferPolicy()
-        player.setMediaSource(progressive.createMediaSource(mediaItem(android.net.Uri.parse(url))))
+        player.setMediaSource(primarySource(mediaItem(android.net.Uri.parse(url))))
         player.prepare()
         if (positionMs > 0) player.seekTo(positionMs)
         startPlayback()
     }
+}
+
+private class OpeningListener(private val opening: MediaOpening) : TransferListener {
+    private var started = 0L
+    private var done = false
+
+    override fun onTransferInitializing(source: DataSource, dataSpec: DataSpec, isNetwork: Boolean) {
+        done = opening.packet != null
+        if (!done) started = System.nanoTime()
+    }
+
+    override fun onTransferStart(source: DataSource, dataSpec: DataSpec, isNetwork: Boolean) = Unit
+
+    override fun onBytesTransferred(source: DataSource, dataSpec: DataSpec, isNetwork: Boolean, bytesTransferred: Int) {
+        if (done || bytesTransferred <= 0) return
+        done = true
+        opening.packet = FirstPacket((System.nanoTime() - started) / 1_000_000)
+    }
+
+    override fun onTransferEnd(source: DataSource, dataSpec: DataSpec, isNetwork: Boolean) = Unit
 }
 
 private class SwitchableLoadControl(initial: AndroidBufferSpec) : LoadControl {
