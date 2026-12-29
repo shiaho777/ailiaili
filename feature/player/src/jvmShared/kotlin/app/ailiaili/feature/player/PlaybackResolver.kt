@@ -43,6 +43,40 @@ internal class PlaybackResolver(
         }
         return Result.success(PlaybackSelection(detail, position))
     }
+
+    suspend fun completeOpening(initial: VideoDetail, result: Result<VideoDetail>): VideoDetail? {
+        val loaded = result.getOrNull() ?: run {
+            val parts = loadPages(initial.bvid).getOrNull().orEmpty()
+            currentCoroutineContext().ensureActive()
+            if (parts.none { it.cid == initial.cid }) return null
+            initial.copy(pages = parts)
+        }
+        return loaded.forPlayingPart(initial)
+    }
+}
+
+internal fun VideoItem.openingDetail(durationMs: Long): VideoDetail =
+    copy(durationSec = (durationMs / 1000L).coerceIn(1, Int.MAX_VALUE.toLong()).toInt())
+        .fallbackDetail(cid, null, emptyList())
+
+internal fun VideoDetail.forPlayingPart(current: VideoDetail): VideoDetail? {
+    if (bvid != current.bvid || aid != current.aid) return null
+    val parts = pages.filter { it.cid > 0 }
+    if (parts.isEmpty()) return takeIf { cid == current.cid }
+    if (parts.none { it.cid == current.cid }) return null
+    return copy(cid = current.cid, pages = parts)
+}
+
+internal fun VideoDetail.keepPlaybackUpdates(initial: VideoDetail, current: VideoDetail): VideoDetail {
+    if (current == initial) return this
+    val updated = withVideoStats(current)
+    return updated.copy(
+        desc = current.desc.ifBlank { desc },
+        likeCount = if (current.likeCount != initial.likeCount) current.likeCount else updated.likeCount,
+        coinCount = if (current.coinCount != initial.coinCount) current.coinCount else updated.coinCount,
+        favoriteCount = if (current.favoriteCount != initial.favoriteCount) current.favoriteCount else updated.favoriteCount,
+        coined = coined || current.coined,
+    )
 }
 
 private fun VideoItem.fallbackDetail(cid: Long, page: VideoPage?, pages: List<VideoPage>): VideoDetail {

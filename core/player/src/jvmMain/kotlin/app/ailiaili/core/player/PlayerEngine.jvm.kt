@@ -3,7 +3,11 @@ package app.ailiaili.core.player
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.awt.ComposeWindow
+import androidx.compose.ui.awt.LocalAwtWindow
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
@@ -19,6 +23,7 @@ import app.ailiaili.core.model.playbackDispatcher
 import app.ailiaili.core.network.CdnPicker
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.jetbrains.skia.FilterMipmap
@@ -36,6 +41,7 @@ import uk.co.caprica.vlcj.player.embedded.videosurface.callback.BufferFormatCall
 import uk.co.caprica.vlcj.player.embedded.videosurface.callback.RenderCallback
 import uk.co.caprica.vlcj.player.embedded.videosurface.callback.format.RV32BufferFormat
 import java.awt.EventQueue
+import java.awt.Frame
 import java.io.File
 import java.nio.ByteBuffer
 import java.nio.file.Path
@@ -569,6 +575,13 @@ actual class PlayerEngine actual constructor(private val preview: Boolean) {
 
     internal fun withFrame(draw: (org.jetbrains.skia.Image) -> Unit) = pump.withFrame(draw)
 
+    internal suspend fun redrawLateOpening(redraw: OpeningRedraw) {
+        if (preview || dead || firstFrameDelivered.get()) return
+        pump.frames.first { it > 0 }
+        val watch = videoWatch ?: return
+        redraw.ifDelayed { !dead && videoWatch === watch && !firstFrameDelivered.get() }
+    }
+
     internal fun frameDrawn() {
         if (firstFrameDelivered.get()) return
         val watch = videoWatch ?: return
@@ -931,7 +944,21 @@ actual fun rememberPlayerEngine(configure: PlayerEngine.() -> Unit): PlayerEngin
     androidx.compose.runtime.remember { PlayerEngine().apply(configure) }
 
 @Composable
+@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
+actual fun rememberPlaybackRedraw(): OpeningRedraw? {
+    if (!isMac) return null
+    val window = LocalAwtWindow.current as? ComposeWindow ?: return null
+    return remember(window) {
+        OpeningRedraw {
+            if (window.isShowing && window.extendedState and Frame.ICONIFIED == 0) window.renderImmediately()
+        }
+    }
+}
+
+@Composable
 actual fun VideoSurface(engine: PlayerEngine, modifier: Modifier, scale: PlayerScale) {
+    val redraw = rememberPlaybackRedraw()
+    if (redraw != null) LaunchedEffect(engine, redraw) { engine.redrawLateOpening(redraw) }
     Box(
         modifier
             .clipToBounds()

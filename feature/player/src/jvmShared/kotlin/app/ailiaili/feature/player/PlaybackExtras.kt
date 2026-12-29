@@ -35,12 +35,16 @@ internal fun rememberPlaybackExtras(
     bvid: String?,
     cid: Long,
     language: String,
+    loadTimeline: Boolean,
     onFailure: (String) -> Unit,
 ): PlaybackExtras {
     val extras = remember(repo, bvid, cid) { PlaybackExtras() }
     LaunchedEffect(extras) {
         if (bvid.isNullOrBlank() || cid <= 0) return@LaunchedEffect
-        launch { repo.subtitles(bvid, cid).onSuccess { extras.tracks = it } }
+        repo.subtitles(bvid, cid).onSuccess { extras.tracks = it }
+    }
+    LaunchedEffect(extras, loadTimeline) {
+        if (!loadTimeline || bvid.isNullOrBlank() || cid <= 0) return@LaunchedEffect
         launch { repo.chapters(bvid, cid).onSuccess { extras.chapters = it } }
         launch { repo.videoShot(bvid, cid).onSuccess { extras.shot = it } }
     }

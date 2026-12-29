@@ -45,15 +45,21 @@ class PlaybackExtrasTest {
         }
         val part = mutableStateOf(1L)
         val language = mutableStateOf("")
+        val timeline = mutableStateOf(false)
         val quality = mutableStateOf(80)
         lateinit var current: PlaybackExtras
         setContent {
             check(quality.value > 0)
-            current = rememberPlaybackExtras(repo, "BV1", part.value, language.value) { error(it) }
+            current = rememberPlaybackExtras(repo, "BV1", part.value, language.value, timeline.value) { error(it) }
             rememberSponsorSegments(repo, "BV1", true)
         }
         runOnIdle {
             assertEquals("zh-1", current.cues.single().text)
+            assertEquals(setOf("tracks-1", "zh-1", "sponsor"), requests.toSet())
+            timeline.value = true
+        }
+        runOnIdle {
+            assertEquals(5, requests.size)
             quality.value = 32
         }
         runOnIdle {

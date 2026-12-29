@@ -107,7 +107,6 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.InputMode
@@ -124,7 +123,6 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.PointerInputChange
-import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.boundsInWindow
@@ -392,7 +390,7 @@ fun PlayerRoute(
     var topControlFocused by remember { mutableStateOf(false) }
     var bottomControlFocused by remember { mutableStateOf(false) }
     val keyboardMode = LocalInputModeManager.current.inputMode == InputMode.Keyboard
-    var pointerAtTop by remember { mutableStateOf(false) }
+    val mouse = remember { PlayerMouse() }
     val pointerClock = remember { TimeSource.Monotonic.markNow() }
     var lastPointerMotion by remember { mutableLongStateOf(0L) }
     var touchingStage by remember { mutableStateOf(false) }
@@ -446,7 +444,7 @@ fun PlayerRoute(
     var skippedStarts by skippedState
     var baseSpeed by remember { mutableFloatStateOf(settings.playbackSpeed.coerceIn(0.25f, 4f)) }
     val extras = rememberPlaybackExtras(
-        AppGraph.repo, detail?.bvid, page?.cid?.takeIf { it > 0 } ?: detail?.cid ?: 0L, settings.subtitleLan,
+        AppGraph.repo, detail?.bvid, page?.cid?.takeIf { it > 0 } ?: detail?.cid ?: 0L, settings.subtitleLan, loadTimeline = transportReady,
     ) { toast = it }
     val rawSegments = rememberSponsorSegments(AppGraph.repo, detail?.bvid, settings.sponsorBlock)
     val chapters = extras.chapters
@@ -485,24 +483,24 @@ fun PlayerRoute(
     var favored by remember(laterAid, personal) { mutableStateOf(false) }
     val inLater = laterAid in app.ailiaili.core.designsystem.LocalWatchLaterAids.current
     var changingLater by remember(laterAid, laterSession.accountKey) { mutableStateOf(false) }
-    LaunchedEffect(laterAid, laterSession.accountKey) {
-        if (laterAid > 0 && laterSession.loggedIn) AppGraph.repo.inWatchLater(laterAid)
+    LaunchedEffect(laterAid, laterSession.accountKey, transportReady) {
+        if (transportReady && laterAid > 0 && laterSession.loggedIn) AppGraph.repo.inWatchLater(laterAid)
     }
     var favBusy by remember(laterAid, personal) { mutableStateOf(false) }
     var favOpen by remember(laterAid, personal) { mutableStateOf(false) }
     var supportError by remember(laterAid, personal) { mutableStateOf<String?>(null) }
-    LaunchedEffect(ownerId) {
-        if (ownerId > 0) AppGraph.repo.relationStat(ownerId).onSuccess { fans = it.second }
+    LaunchedEffect(ownerId, transportReady) {
+        if (transportReady && ownerId > 0) AppGraph.repo.relationStat(ownerId).onSuccess { fans = it.second }
     }
-    LaunchedEffect(ownerId, personal) {
-        if (ownerId > 0 && laterSession.loggedIn && ownerId != laterSession.dedeUserId?.toLongOrNull()) {
+    LaunchedEffect(ownerId, personal, transportReady) {
+        if (transportReady && ownerId > 0 && laterSession.loggedIn && ownerId != laterSession.dedeUserId?.toLongOrNull()) {
             followBusy = true
             AppGraph.repo.relation(ownerId).onSuccess { followed = it }
             followBusy = false
         }
     }
-    LaunchedEffect(laterAid, personal) {
-        if (laterAid <= 0 || !laterSession.loggedIn) return@LaunchedEffect
+    LaunchedEffect(laterAid, personal, transportReady) {
+        if (!transportReady || laterAid <= 0 || !laterSession.loggedIn) return@LaunchedEffect
         launch {
             supportBusy = true
             AppGraph.repo.hasLiked(laterAid).onSuccess { liked = it }
@@ -1541,7 +1539,7 @@ fun PlayerRoute(
                 }
                 !bvid.isNullOrBlank() -> {
                     toast = null
-                    val initial = prepared?.takeVideo()?.await()?.takeIf {
+                    val initial = prepared?.takeVideo()?.forPlayback(seed, AppGraph.repo)?.takeIf {
                         val current = prepared.account == AppGraph.repo.session.value.accountKey
                         if (!current) it.opening?.request?.cancel()
                         current
@@ -1561,6 +1559,25 @@ fun PlayerRoute(
                         return@coroutineScope
                     }
                     applyDetail(selected.detail, seek = selected.startMs, opening = opening)
+                    val remaining = initial?.remaining ?: return@coroutineScope
+                    val initialPage = page
+                    fun stillPlaying() = page === initialPage && detail?.bvid == selected.detail.bvid &&
+                        prepared.account == AppGraph.repo.session.value.accountKey
+                    val result = remaining.await().detail
+                    if (!stillPlaying()) return@coroutineScope
+                    val loaded = resolver.completeOpening(selected.detail, result) ?: return@coroutineScope
+                    if (!stillPlaying()) return@coroutineScope
+                    detail = loaded.keepPlaybackUpdates(selected.detail, detail ?: return@coroutineScope)
+                    page = loaded.pages.firstOrNull { it.cid == loaded.cid } ?: initialPage
+                    if (loaded.coined) coined = true
+                    startedResume = startedResume?.let { current ->
+                        if (current.video.bvid == loaded.bvid && current.video.cid == loaded.cid) {
+                            current.copy(
+                                video = current.video.copy(title = loaded.title, cover = loaded.pic, author = loaded.owner, ownerMid = loaded.ownerMid),
+                                partLabel = page?.part?.takeIf { loaded.pages.size > 1 }.orEmpty(),
+                            )
+                        } else current
+                    }
                 }
                 else -> awaitPlayer()
             }
@@ -1640,7 +1657,7 @@ fun PlayerRoute(
     val menusOpen = qualityOpen || speedOpen || audioOpen || volumeMenuOpen ||
         dmBarOpen || subtitleOpen || sleepOpen || abOpen || chaptersOpen || playbackOptionsOpen ||
         jumpOrigin != null || transcriptOpen || editingNote != null || playbackInfoOpen || scaleOpen || danmakuSettingsOpen || cacheOpen || (queuePanelOpen && !form.splitPlayer)
-    val usingControls = touchingStage || scrubbing || volumeDragging || holdingNotice || menusOpen ||
+    val usingControls = mouse.holdingBack || touchingStage || scrubbing || volumeDragging || holdingNotice || menusOpen ||
         (keyboardMode && (topControlFocused || bottomControlFocused))
     PlayerChromeAutoHide(
         active = chrome && playing && !controlsLocked && !usingControls,
@@ -1696,7 +1713,7 @@ fun PlayerRoute(
 
     val title = local?.title ?: liveTitle.ifBlank { detail?.title?.ifBlank { null } ?: seed.title.ifBlank { "播放" } }
     val cover = local?.cover ?: detail?.pic?.ifBlank { null } ?: seed.cover
-    val showPoster = cover.isNotBlank() && info == null && local == null && liveRoom == null
+    val showPoster = showLoading && cover.isNotBlank() && info == null && local == null && liveRoom == null
     val videoKey = detail?.bvid ?: bvid
     val summaryScroll = key(videoKey) { rememberScrollState() }
     val introScroll = key(videoKey) { rememberScrollState() }
@@ -1726,7 +1743,7 @@ fun PlayerRoute(
     val overlayPanel = !desktop && expandedStage && !form.splitPlayer && stagePanel != null
     val showChrome = !overlayPanel && !dockComposer && !controlsLocked && (chrome || !playing) && !inPip
     val showCorners = showChrome && (!playing || topControlFocused && keyboardMode ||
-        !menusOpen && !scrubbing && (!desktop || pointerAtTop || keyboardMode))
+        !menusOpen && !scrubbing && (!desktop || mouse.atTop || keyboardMode))
     LaunchedEffect(listening) {
         while (listening) {
             listenBuffering = engine.isBuffering
@@ -2100,31 +2117,10 @@ fun PlayerRoute(
                     )
                     .then(
                         if (!desktop || controlsLocked || inPip) Modifier
-                        else Modifier.pointerInput(Unit) {
-                            var lastMouse = Offset.Unspecified
-                            try {
-                                awaitPointerEventScope {
-                                    while (true) {
-                                        val event = awaitPointerEvent(PointerEventPass.Initial)
-                                        when (event.type) {
-                                            PointerEventType.Exit -> pointerAtTop = false
-                                            PointerEventType.Enter, PointerEventType.Move, PointerEventType.Release -> {
-                                                val mouse = event.changes.firstOrNull { it.type == PointerType.Mouse && !it.pressed }
-                                                if (mouse != null && (mouse.position != lastMouse || event.type == PointerEventType.Release)) {
-                                                    lastMouse = mouse.position
-                                                    val y = mouse.position.y
-                                                    pointerAtTop = y <= minOf(80.dp.toPx(), size.height * .35f)
-                                                    lastPointerMotion = pointerClock.elapsedNow().inWholeMilliseconds
-                                                    chrome = true
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-                            } finally {
-                                pointerAtTop = false
-                            }
-                        },
+                        else mouse.track {
+                            lastPointerMotion = pointerClock.elapsedNow().inWholeMilliseconds
+                            chrome = true
+                        }
                     ),
             ) {
             val surface = if (pipOk && !inPip) Modifier.fillMaxSize().onGloballyPositioned {
@@ -2403,26 +2399,30 @@ fun PlayerRoute(
                     )
                 }
             }
-            PlayerChromeEdge(
+            val topInsets = if (fullscreen) Modifier.displayCutoutPadding().navigationBarsPadding().statusBarsPadding() else Modifier
+            PlayerTopEdge(
                 visible = showCorners,
-                top = true,
+                mouse = mouse.takeIf { desktop },
+                allowBack = !menusOpen && !scrubbing && !dockComposer,
+                insets = topInsets,
+                onBack = {
+                    when {
+                        queuePanelOpen -> queuePanelOpen = false
+                        stagePanel != null -> stagePanel = null
+                        fullscreen -> fullscreen = false
+                        theater -> toggleTheater()
+                        else -> leavePlayer()
+                    }
+                },
                 feathered = landscape,
                 shadeHeight = if (landscape) minOf(88.dp, stageHeight * .42f) else 0.dp,
                 hideImmediately = controlsLocked || inPip,
                 modifier = Modifier.align(Alignment.TopStart)
                     .onFocusChanged { topControlFocused = it.hasFocus }.focusGroup(),
-            ) {
+            ) { inlineBack ->
                 PlayerTopControls(
-                    onBack = {
-                        when {
-                            queuePanelOpen -> queuePanelOpen = false
-                            stagePanel != null -> stagePanel = null
-                            fullscreen -> fullscreen = false
-                            theater -> toggleTheater()
-                            else -> leavePlayer()
-                        }
-                    },
-                    modifier = if (fullscreen) Modifier.displayCutoutPadding().navigationBarsPadding().statusBarsPadding() else Modifier,
+                    onBack = inlineBack,
+                    modifier = topInsets,
                     playbackHistory = playbackHistory,
                     landscape = if (!landscape) null else ({
                         PlayerLandscapeHeader(title, rememberPlayerBattery(), Modifier.weight(1f)) {

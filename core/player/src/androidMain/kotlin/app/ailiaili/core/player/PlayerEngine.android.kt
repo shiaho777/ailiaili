@@ -429,6 +429,9 @@ private class SwitchableLoadControl(initial: AndroidBufferSpec) : LoadControl {
 }
 
 @Composable
+actual fun rememberPlaybackRedraw(): OpeningRedraw? = null
+
+@Composable
 actual fun rememberPlayerEngine(configure: PlayerEngine.() -> Unit): PlayerEngine =
     rememberSaveable(
         saver = Saver<PlayerEngine, Boolean>(

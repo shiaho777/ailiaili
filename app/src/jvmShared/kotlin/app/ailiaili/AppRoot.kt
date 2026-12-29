@@ -133,6 +133,7 @@ import app.ailiaili.feature.player.PlayerHistoryButtons
 import app.ailiaili.feature.player.PlayerHistoryControls
 import app.ailiaili.feature.player.PlaybackLaunch
 import app.ailiaili.feature.player.PlayerRoute
+import app.ailiaili.feature.player.rememberPlaybackLaunch
 import app.ailiaili.feature.region.RegionRoute
 import app.ailiaili.feature.search.SearchEntry
 import app.ailiaili.feature.search.SearchRoute
@@ -188,9 +189,7 @@ fun AppRoot(openDownloads: Boolean = false, onDownloadsOpened: () -> Unit = {}) 
 private fun AppShell(session: Session, openDownloads: Boolean, onDownloadsOpened: () -> Unit) {
     val vm = rememberShellViewModel()
     val scope = rememberCoroutineScope()
-    val playbackLaunch = remember(session.accountKey) {
-        if (isDesktopHost()) PlaybackLaunch(AppGraph.repo, scope) else null
-    }
+    val playbackLaunch = if (isDesktopHost()) rememberPlaybackLaunch(AppGraph.repo, scope, session.accountKey) else null
     val push: (Dest) -> Unit = remember(vm, playbackLaunch) {
         { dest ->
             if (dest is Dest.Play) playbackLaunch?.start(dest.bvid, dest.cid, dest.epId, dest.startPage)

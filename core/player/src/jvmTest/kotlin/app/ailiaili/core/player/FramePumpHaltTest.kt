@@ -1,6 +1,10 @@
 package app.ailiaili.core.player
 
 import java.nio.ByteBuffer
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -8,6 +12,22 @@ import kotlin.test.assertTrue
 import kotlin.test.assertFailsWith
 
 class FramePumpHaltTest {
+    @Test
+    fun redrawOnlyWhileTheSameOpeningIsStillWaiting() = runBlocking {
+        var rendered = 0
+        val redraw = OpeningRedraw { rendered++ }
+        var active = true
+        val ready = launch(start = CoroutineStart.UNDISPATCHED) { redraw.ifDelayed { active } }
+        active = false
+        ready.join()
+        val disposed = launch(start = CoroutineStart.UNDISPATCHED) { redraw.ifDelayed { true } }
+        disposed.cancelAndJoin()
+        redraw.ifDelayed { false }
+        assertEquals(0, rendered)
+        redraw.ifDelayed { true }
+        assertEquals(1, rendered)
+    }
+
     @Test
     fun publisherDoesNotWaitForDrawOrCloseItsImage() {
         val pump = FramePump()

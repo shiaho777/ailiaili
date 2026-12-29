@@ -1,5 +1,7 @@
 package app.ailiaili.feature.player
 
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import app.ailiaili.core.data.BiliRepository
 import app.ailiaili.core.model.AppSettings
 import app.ailiaili.core.model.CdnMode
@@ -10,8 +12,10 @@ import app.ailiaili.core.model.ioDispatcher
 import app.ailiaili.core.model.playbackDispatcher
 import app.ailiaili.core.model.shouldPreferDurl
 import app.ailiaili.core.network.CdnPicker
+import app.ailiaili.core.player.OpeningRedraw
 import app.ailiaili.core.player.OpeningRefresh
 import app.ailiaili.core.player.PlayerEngine
+import app.ailiaili.core.player.rememberPlaybackRedraw
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -26,11 +30,39 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.plus
+import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
-internal class PreparedVideo(val detail: Result<VideoDetail>, val opening: OpeningStream?)
+internal class PreparedVideo(
+    val detail: Result<VideoDetail>,
+    val opening: OpeningStream?,
+    val remaining: Deferred<PreparedVideo>? = null,
+)
+
+internal class VideoPreparation(
+    private val full: Deferred<PreparedVideo>,
+    private val opening: OpeningStream?,
+) {
+    suspend fun await(): PreparedVideo = full.await()
+
+    suspend fun forPlayback(seed: VideoItem, repo: BiliRepository): PreparedVideo {
+        val stream = opening ?: return full.await()
+        if (full.isCompleted || seed.aid <= 0 || seed.title.isBlank() ||
+            stream.target != StreamTarget(seed.bvid, seed.cid, 0)
+        ) return full.await()
+        val info = select {
+            full.onAwait { null }
+            stream.request.onAwait { it.getOrNull() }
+        }
+        if (info == null || info.videoUrl.isBlank() || info.durationMs <= 0 || full.isCompleted ||
+            stream.account != repo.session.value.accountKey || stream.quality != repo.settings.value.defaultQn
+        ) return full.await()
+        val preview = seed.openingDetail(info.durationMs)
+        return PreparedVideo(Result.success(preview), stream, full)
+    }
+}
 
 internal class OpeningHint(
     val stream: OpeningStream,
@@ -56,10 +88,10 @@ internal fun BiliRepository.prepareVideo(
     page: Int?,
     hint: OpeningHint? = null,
     prefetch: suspend (PlayInfo, OpeningRefresh?) -> Unit,
-): Deferred<PreparedVideo> {
+): VideoPreparation {
     val account = session.value.accountKey
     val immediate = prepareOpening(owner, target, page, hint?.stream, prefetch)
-    return owner.async {
+    val full = owner.async {
         val detail = if (hint == null) openingDetail(target.bvid) else try {
             hint.detail.await().takeIf { it.isSuccess } ?: openingDetail(target.bvid)
         } finally {
@@ -74,6 +106,7 @@ internal fun BiliRepository.prepareVideo(
         } else immediate
         PreparedVideo(detail, opening)
     }
+    return VideoPreparation(full, immediate)
 }
 
 internal class OpeningHints(
@@ -91,11 +124,10 @@ internal class OpeningHints(
     private var batch: Job? = null
     private var nextStart: Long? = null
 
+    private fun AppSettings.canPrepareOpening() = cdnMode != CdnMode.Manual && !shouldPreferDurl(defaultQn)
+
     private fun candidate(item: VideoItem): StreamTarget? {
-        val settings = repo.settings.value
-        if (item.isLive || item.cid <= 0 || item.bvid.isBlank() || settings.cdnMode != CdnMode.Auto ||
-            shouldPreferDurl(settings.defaultQn)
-        ) return null
+        if (item.isLive || item.cid <= 0 || item.bvid.isBlank() || !repo.settings.value.canPrepareOpening()) return null
         return StreamTarget(item.bvid, item.cid, 0)
     }
 
@@ -111,6 +143,17 @@ internal class OpeningHints(
             settings.cdnMode == latest.cdnMode && settings.defaultQn == latest.defaultQn && settings.blockPcdn == latest.blockPcdn &&
             settings.noLogin1080 == latest.noLogin1080 && settings.desktopHardwareDecoding == latest.desktopHardwareDecoding &&
             settings.httpProxy == latest.httpProxy && settings.customUserAgent == latest.customUserAgent
+    }
+
+    private fun CoroutineScope.warmConnections(info: PlayInfo, settings: AppSettings) {
+        val urls = when (settings.cdnMode) {
+            CdnMode.Server -> listOfNotNull(info.videoUrl, info.audioUrl)
+            CdnMode.Auto -> listOfNotNull(info.videoUrl, info.audioUrl, info.videoStandby, info.audioStandby)
+            CdnMode.Manual -> return
+        }
+        for (url in urls.distinct()) {
+            launch(playbackDispatcher) { runCatching { CdnPicker.warmConnection(url) } }
+        }
     }
 
     private fun prune(stop: Boolean = false) {
@@ -137,9 +180,7 @@ internal class OpeningHints(
                     val spacing = 500_000_000L
                     nextStart?.let { delay((it - now() + 999_999) / 1_000_000) }
                     ensureActive()
-                    if (current?.matches(target) == true || repo.settings.value.cdnMode != CdnMode.Auto ||
-                        shouldPreferDurl(repo.settings.value.defaultQn)
-                    ) {
+                    if (current?.matches(target) == true || !repo.settings.value.canPrepareOpening()) {
                         slots.release()
                         continue
                     }
@@ -158,9 +199,7 @@ internal class OpeningHints(
                             if (info == null || !hint.matches(target)) {
                                 if (visible.remove(target, entry)) hint.cancel()
                             } else if (visible[target] === entry) {
-                                for (url in listOfNotNull(info.videoUrl, info.audioUrl, info.videoStandby)) {
-                                    launch(playbackDispatcher) { runCatching { CdnPicker.warmConnection(url) } }
-                                }
+                                warmConnections(info, hint.settings)
                                 entry.ready = hint.detail.await().isSuccess
                             }
                         } finally {
@@ -193,7 +232,11 @@ internal class OpeningHints(
         current = hint
         try {
             withTimeoutOrNull(4_000) {
-                if (hint.stream.request.await().isSuccess) awaitCancellation()
+                val info = hint.stream.request.await().getOrNull() ?: return@withTimeoutOrNull
+                if (current === hint && hint.matches(target)) {
+                    warmConnections(info, hint.settings)
+                    awaitCancellation()
+                }
             }
         } finally {
             if (current === hint) {
@@ -217,7 +260,17 @@ internal class OpeningHints(
     }
 }
 
-class PlaybackLaunch(private val repo: BiliRepository, private val scope: CoroutineScope) {
+@Composable
+fun rememberPlaybackLaunch(repo: BiliRepository, scope: CoroutineScope, account: String?): PlaybackLaunch {
+    val redraw = rememberPlaybackRedraw()
+    return remember(repo, scope, account, redraw) { PlaybackLaunch(repo, scope, redraw) }
+}
+
+class PlaybackLaunch(
+    private val repo: BiliRepository,
+    private val scope: CoroutineScope,
+    private val redraw: OpeningRedraw? = null,
+) {
     internal class Pending(
         val target: StreamTarget,
         val page: Int?,
@@ -225,7 +278,7 @@ class PlaybackLaunch(private val repo: BiliRepository, private val scope: Corout
         val engine: PlayerEngine,
         private val owner: Job,
         private var preparation: Deferred<Result<Unit>>?,
-        private var video: Deferred<PreparedVideo>?,
+        private var video: VideoPreparation?,
     ) {
         val confirmed = CompletableDeferred<Unit>()
         val claimed = CompletableDeferred<Unit>()
@@ -283,6 +336,9 @@ class PlaybackLaunch(private val repo: BiliRepository, private val scope: Corout
             try {
                 if (confirmed) request.confirmed.complete(Unit)
                 else withTimeoutOrNull(550) { request.confirmed.await() } ?: return@launch
+                if (redraw != null) launch(start = CoroutineStart.UNDISPATCHED) {
+                    redraw.ifDelayed { pending === request && !request.claimed.isCompleted }
+                }
                 withTimeoutOrNull(5000) { request.claimed.await() }
             } finally {
                 if (pending === request) pending = null

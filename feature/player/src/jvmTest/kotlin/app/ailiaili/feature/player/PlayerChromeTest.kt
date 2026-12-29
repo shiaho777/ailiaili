@@ -1,6 +1,7 @@
 package app.ailiaili.feature.player
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
@@ -12,6 +13,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.testTag
@@ -19,9 +21,11 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performMouseInput
 import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.unit.dp
 import app.ailiaili.core.designsystem.AliStageIconButton
@@ -58,6 +62,87 @@ class PlayerChromeTest {
         active = true
         mainClock.advanceTimeBy(1300)
         assertEquals(2, hides)
+    }
+
+    @Test
+    fun backReturnsAtTheSameCoordinatesAndStaysClickableWhileHovered() = runComposeUiTest {
+        mainClock.autoAdvance = false
+        val mouse = PlayerMouse()
+        var visible by mutableStateOf(false)
+        var clicks = 0
+        setContent {
+            MaterialTheme {
+                val holdingBack = mouse.holdingBack
+                PlayerChromeAutoHide(visible && !holdingBack, true, { 2000L }) { visible = false }
+                Box(Modifier.size(360.dp, 220.dp)) {
+                    Box(Modifier.size(320.dp, 180.dp).testTag("stage").then(mouse.track { visible = true })) {
+                        PlayerTopEdge(visible && mouse.atTop, hideImmediately = false, mouse, { clicks++ }) { inlineBack ->
+                            PlayerTopControls(inlineBack) {}
+                        }
+                    }
+                }
+            }
+        }
+        val stage = onNodeWithTag("stage")
+        val back = onNodeWithContentDescription("返回")
+        val corner = Offset(34f, 30f)
+        repeat(3) {
+            stage.performMouseInput { moveTo(corner) }
+            mainClock.advanceTimeBy(260)
+            back.assertIsDisplayed()
+            stage.performMouseInput { moveTo(Offset(width + 10f, 30f)) }
+            mainClock.advanceTimeBy(1600)
+            back.assertDoesNotExist()
+        }
+        stage.performMouseInput { moveTo(corner) }
+        mainClock.advanceTimeBy(260)
+        mainClock.advanceTimeBy(1800)
+        back.assertIsDisplayed().performMouseInput { click() }
+        runOnIdle { assertEquals(1, clicks) }
+        stage.performMouseInput { moveTo(center) }
+        mainClock.advanceTimeBy(1600)
+        back.assertDoesNotExist()
+        runOnIdle { assertFalse(visible) }
+    }
+
+    @Test
+    fun backAcceptsTheFirstPressBeforeRecompositionAndLeavesTheVideoClickable() = runComposeUiTest {
+        mainClock.autoAdvance = false
+        val mouse = PlayerMouse()
+        var backs = 0
+        var pauses = 0
+        var locked by mutableStateOf(false)
+        setContent {
+            MaterialTheme {
+                Box(Modifier.size(320.dp, 180.dp).testTag("stage").then(mouse.track {})) {
+                    Box(Modifier.matchParentSize().clickable { pauses++ })
+                    PlayerTopEdge(mouse.atTop && !locked, locked, mouse, { backs++ }) {
+                        PlayerTopControls(it) {}
+                    }
+                }
+            }
+        }
+        val stage = onNodeWithTag("stage")
+        repeat(3) {
+            stage.performMouseInput { moveTo(center) }
+            mainClock.advanceTimeBy(400)
+            stage.performMouseInput { moveTo(Offset(34f, 30f)); click(Offset(34f, 30f)) }
+            mainClock.advanceTimeBy(300)
+        }
+        runOnIdle {
+            assertEquals(3, backs)
+            assertEquals(0, pauses)
+        }
+        stage.performMouseInput { moveTo(center); click() }
+        mainClock.advanceTimeBy(300)
+        runOnIdle { locked = true }
+        mainClock.advanceTimeBy(300)
+        stage.performMouseInput { moveTo(Offset(34f, 30f)); click(Offset(34f, 30f)) }
+        mainClock.advanceTimeBy(300)
+        runOnIdle {
+            assertEquals(3, backs)
+            assertEquals(2, pauses)
+        }
     }
 
     @Test

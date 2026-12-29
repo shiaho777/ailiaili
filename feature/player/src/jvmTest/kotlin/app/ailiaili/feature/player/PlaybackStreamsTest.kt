@@ -14,6 +14,7 @@ import app.ailiaili.core.model.VideoPage
 import java.lang.reflect.Proxy
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.NonCancellable
@@ -36,6 +37,45 @@ class PlaybackStreamsTest {
     private fun stream(cid: Long, qn: Int, dash: Boolean = true) = PlayInfo(
         "video-$cid", if (dash) "audio" else null, emptyList(), 5000, listOf(Quality(qn, "quality-$qn")), qn,
     )
+
+    @Test
+    fun defaultRouteReusesServerAddressAndSkipsManualAndLowQualityHints() = runBlocking {
+        val seed = VideoItem("BV1", aid = 8, cid = 1, title = "selected")
+        val address = stream(1, 80).copy(backupUrls = listOf("backup"))
+        val ready = CompletableDeferred<Unit>()
+        var calls = 0
+        val repo = object : BiliRepository by unsupported {
+            override val settings = MutableStateFlow(AppSettings())
+            override val session = MutableStateFlow(Session())
+            override suspend fun video(bvid: String, refresh: Boolean) = Result.success(seed.openingDetail(5000))
+            override suspend fun playAt(bvid: String, cid: Long, qn: Int, forceDash: Boolean): Result<PlayInfo> {
+                calls++
+                ready.complete(Unit)
+                return Result.success(address)
+            }
+        }
+        val hints = OpeningHints(repo, this)
+        val batch = launch { hints.stage(listOf(seed)) }
+        kotlinx.coroutines.withTimeout(3000) { ready.await() }
+        val hint = checkNotNull(hints.take(target, null))
+        batch.join()
+        val media = mutableListOf<PlayInfo>()
+        val pressed = repo.prepareVideo(this, target, null, hint) { info, refresh ->
+            assertNull(refresh)
+            media += info
+        }
+        assertEquals(address, checkNotNull(pressed.await().opening).request.await().getOrThrow())
+        assertEquals(listOf(address), media)
+        for (config in listOf(AppSettings(cdnMode = CdnMode.Manual), AppSettings(defaultQn = 64))) {
+            repo.settings.value = config
+            kotlinx.coroutines.withTimeout(1000) {
+                hints.stage(listOf(seed))
+                hints.anticipate(seed)
+            }
+            assertNull(hints.take(target, null))
+        }
+        assertEquals(1, calls)
+    }
 
     @Test
     fun visibleCardsHandOffDirectClicksAndDropUnselectedRequests() = runBlocking {
@@ -282,6 +322,97 @@ class PlaybackStreamsTest {
         streams.play(target, 1, 80, false, { fail() }, guest) { played += it.videoUrl }
         yield()
         assertEquals(listOf("1-80-null", "2-80-null", "1-64-null", "1-80-7"), played)
+    }
+
+    @Test
+    fun knownPartStartsWithTheStreamAndAcceptsOnlyItsOwnLateMetadata() = runBlocking {
+        val release = CompletableDeferred<Unit>()
+        val seed = VideoItem("BV1", aid = 8, cid = 1, title = "selected", durationSec = 200)
+        val detail = seed.openingDetail(200000).copy(
+            title = "full", cid = 2,
+            pages = listOf(VideoPage(2, 1, "other", 195), VideoPage(1, 2, "selected", 5)),
+        )
+        var calls = 0
+        val repo = object : BiliRepository by unsupported {
+            override val settings = MutableStateFlow(AppSettings(defaultQn = 80))
+            override val session = MutableStateFlow(Session())
+            override suspend fun video(bvid: String, refresh: Boolean): Result<VideoDetail> {
+                release.await()
+                return Result.success(detail)
+            }
+            override suspend fun playAt(bvid: String, cid: Long, qn: Int, forceDash: Boolean): Result<PlayInfo> {
+                calls++
+                return Result.success(stream(cid, qn))
+            }
+        }
+        val pending = repo.prepareVideo(this, target, null) { _, _ -> }
+        val first = kotlinx.coroutines.withTimeout(2000) { pending.forPlayback(seed, repo) }
+        val early = first.detail.getOrThrow()
+        assertEquals(5, early.durationSec)
+        assertEquals(1, early.cid)
+        assertFalse(early.hasFullStats)
+        val streams = PlaybackStreams(repo, this)
+        var started = false
+        streams.play(target, seed.aid, 80, false, { fail() }, first.opening) { started = true }
+        assertTrue(started)
+        release.complete(Unit)
+        val late = checkNotNull(first.remaining).await().detail.getOrThrow()
+        val matched = checkNotNull(late.forPlayingPart(early))
+        assertEquals(1, matched.cid)
+        assertEquals("full", matched.title)
+        assertEquals(2, matched.pages.size)
+        val updated = matched.keepPlaybackUpdates(early, early.copy(likeCount = 1, desc = "more", coined = true))
+        assertEquals(1, updated.likeCount)
+        assertEquals("more", updated.desc)
+        assertTrue(updated.coined)
+        assertNull(late.forPlayingPart(early.copy(cid = 3)))
+        assertNull(late.forPlayingPart(early.copy(bvid = "BV2")))
+        assertNull(late.forPlayingPart(early.copy(aid = 10)))
+        assertEquals(1, calls)
+    }
+
+    @Test
+    fun failedLateDetailsCanStillRecoverTheSelectedPart() = runBlocking {
+        val early = VideoItem("BV1", aid = 8, cid = 2, title = "clip").openingDetail(5000)
+        val failure = Result.failure<VideoDetail>(IllegalStateException())
+        var parts = listOf(VideoPage(1, 1, "other", 10), VideoPage(2, 2, "selected", 5))
+        val resolver = PlaybackResolver({ fail() }, { Result.success(parts) })
+        val recovered = checkNotNull(resolver.completeOpening(early, failure))
+        assertEquals(2, recovered.cid)
+        assertEquals(parts, recovered.pages)
+        parts = parts.take(1)
+        assertNull(resolver.completeOpening(early, failure))
+    }
+
+    @Test
+    fun failedOrMismatchedOpeningsWaitForTheResolvedPart() = runBlocking {
+        val seed = VideoItem("BV1", aid = 8, cid = 1, title = "selected")
+        val repo = object : BiliRepository by unsupported {
+            override val settings = MutableStateFlow(AppSettings(defaultQn = 80))
+            override val session = MutableStateFlow(Session())
+        }
+        val detail = seed.openingDetail(5000)
+        for (reason in listOf("failure", "account", "part", "quality", "no duration", "no aid")) {
+            val result = when (reason) {
+                "failure" -> Result.failure(IllegalStateException())
+                "no duration" -> Result.success(stream(1, 80).copy(durationMs = 0))
+                else -> Result.success(stream(1, 80))
+            }
+            val opening = OpeningStream(
+                if (reason == "part") target.copy(cid = 2) else target,
+                if (reason == "quality") 64 else 80,
+                if (reason == "account") "other" else null,
+                CompletableDeferred(result),
+            )
+            val full = CompletableDeferred<PreparedVideo>()
+            val pending = VideoPreparation(full, opening)
+            val selection = async(start = CoroutineStart.UNDISPATCHED) {
+                pending.forPlayback(if (reason == "no aid") seed.copy(aid = 0) else seed, repo)
+            }
+            assertFalse(selection.isCompleted, reason)
+            full.complete(PreparedVideo(Result.success(detail), opening))
+            assertNull(selection.await().remaining)
+        }
     }
 
     @Test

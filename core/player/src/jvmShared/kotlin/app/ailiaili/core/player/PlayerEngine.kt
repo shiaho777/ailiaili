@@ -6,6 +6,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import app.ailiaili.core.model.PlayInfo
 import app.ailiaili.core.model.PlayerScale
+import kotlinx.coroutines.delay
 
 interface PlaybackListener {
     fun onError() {}
@@ -94,6 +95,17 @@ fun ReleasePlayerOnDispose(engine: PlayerEngine) {
 
 @Composable
 expect fun rememberPlayerEngine(configure: PlayerEngine.() -> Unit): PlayerEngine
+
+class OpeningRedraw internal constructor(private val render: () -> Unit) {
+    suspend fun ifDelayed(pending: () -> Boolean) {
+        if (!pending()) return
+        delay(16)
+        if (pending()) render()
+    }
+}
+
+@Composable
+expect fun rememberPlaybackRedraw(): OpeningRedraw?
 
 @Composable
 expect fun VideoSurface(engine: PlayerEngine, modifier: Modifier = Modifier, scale: PlayerScale = PlayerScale.Fit)

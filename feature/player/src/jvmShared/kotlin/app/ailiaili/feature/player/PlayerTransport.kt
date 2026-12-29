@@ -11,8 +11,10 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -66,6 +68,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.dropShadow
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -362,20 +365,100 @@ internal fun Modifier.playerTopContrast(icon: ImageVector, iconSize: Dp = 20.dp,
     }
 }
 
+internal class PlayerMouse {
+    private val back = MutableInteractionSource()
+    val backModifier = Modifier.hoverable(back)
+    var atTop by mutableStateOf(false)
+        private set
+    val holdingBack: Boolean
+        @Composable get() = back.collectIsHoveredAsState().value && atTop
+
+    fun track(onMotion: () -> Unit): Modifier = Modifier.pointerInput(this) {
+        var last = Offset.Unspecified
+        try {
+            awaitPointerEventScope {
+                while (true) {
+                    val event = awaitPointerEvent(PointerEventPass.Initial)
+                    when (event.type) {
+                        PointerEventType.Exit -> {
+                            last = Offset.Unspecified
+                            atTop = false
+                        }
+                        PointerEventType.Enter, PointerEventType.Move, PointerEventType.Press, PointerEventType.Release -> {
+                            val mouse = event.changes.firstOrNull {
+                                it.type == PointerType.Mouse && (!it.pressed || event.type == PointerEventType.Press)
+                            } ?: continue
+                            if (event.type == PointerEventType.Move && mouse.position == last) continue
+                            last = mouse.position
+                            atTop = last.y <= minOf(80.dp.toPx(), maxOf(60.dp.toPx(), size.height * .35f))
+                            onMotion()
+                        }
+                    }
+                }
+            }
+        } finally {
+            atTop = false
+        }
+    }
+}
+
+private val topHorizontal = 10.dp
+private val topVertical = 6.dp
+private val backSize = 48.dp
+
+@Composable
+internal fun PlayerTopEdge(
+    visible: Boolean,
+    hideImmediately: Boolean,
+    mouse: PlayerMouse?,
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier,
+    allowBack: Boolean = true,
+    insets: Modifier = Modifier,
+    feathered: Boolean = false,
+    shadeHeight: Dp = 0.dp,
+    content: @Composable ((() -> Unit)?) -> Unit,
+) {
+    Box(modifier) {
+        PlayerChromeEdge(visible, top = true, shadeHeight, feathered, hideImmediately) {
+            content(if (mouse == null) onBack else null)
+        }
+        if (mouse != null && !hideImmediately && (visible || allowBack)) {
+            DesktopBackButton(mouse, visible, onBack, insets)
+        }
+    }
+}
+
+@Composable
+private fun DesktopBackButton(mouse: PlayerMouse, visible: Boolean, onBack: () -> Unit, modifier: Modifier) {
+    val back = Icons.AutoMirrored.Filled.ArrowBack
+    Box(
+        modifier.padding(start = topHorizontal, top = topVertical)
+            .size(backSize)
+            .focusProperties { canFocus = visible }
+            .then(if (visible) Modifier else Modifier.clearAndSetSemantics {})
+            .graphicsLayer { alpha = if (visible) 1f else 0f },
+    ) {
+        AliStageIconButton(back, "返回", onBack, mouse.backModifier.playerTopContrast(back), overVideo = true)
+    }
+}
+
 @Composable
 internal fun PlayerTopControls(
-    onBack: () -> Unit,
+    onBack: (() -> Unit)?,
     modifier: Modifier = Modifier,
     playbackHistory: PlayerHistoryControls? = null,
     landscape: (@Composable RowScope.() -> Unit)? = null,
     trailing: @Composable RowScope.() -> Unit,
 ) {
     Row(
-        modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp),
+        modifier.fillMaxWidth().padding(horizontal = topHorizontal, vertical = topVertical),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        val back = Icons.AutoMirrored.Filled.ArrowBack
-        AliStageIconButton(back, "返回", onBack, Modifier.playerTopContrast(back), overVideo = true)
+        if (onBack == null) Spacer(Modifier.size(backSize)) else {
+            val back = Icons.AutoMirrored.Filled.ArrowBack
+            AliStageIconButton(back, "返回", onBack, Modifier.playerTopContrast(back), overVideo = true)
+        }
         if (playbackHistory != null && (playbackHistory.canGoBack || playbackHistory.canGoForward)) {
             PlayerHistoryButtons(playbackHistory, overVideo = true)
         }
