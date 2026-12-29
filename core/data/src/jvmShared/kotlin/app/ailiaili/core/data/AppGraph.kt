@@ -3,8 +3,10 @@ package app.ailiaili.core.data
 import app.ailiaili.core.network.BiliClient
 import app.ailiaili.core.network.HttpEngine
 import app.ailiaili.core.network.SharedHttp
+import kotlinx.coroutines.flow.MutableStateFlow
 
 object AppGraph {
+    val unmeteredNetwork = MutableStateFlow(isDesktopHost())
     private val libraries = mutableMapOf<String?, PersonalLibrary>()
 
     @Synchronized

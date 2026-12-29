@@ -75,7 +75,13 @@ internal class OpeningHint(
     }
 }
 
-private suspend fun BiliRepository.openingDetail(bvid: String): Result<VideoDetail> = try {
+internal fun AppSettings.sameOpeningAs(latest: AppSettings): Boolean =
+    cdnMode == latest.cdnMode && cdnManualId == latest.cdnManualId && defaultQn == latest.defaultQn &&
+        blockPcdn == latest.blockPcdn && noLogin1080 == latest.noLogin1080 &&
+        desktopHardwareDecoding == latest.desktopHardwareDecoding && desktopHighQualityAudio == latest.desktopHighQualityAudio &&
+        httpProxy == latest.httpProxy && customUserAgent == latest.customUserAgent
+
+internal suspend fun BiliRepository.openingDetail(bvid: String): Result<VideoDetail> = try {
     video(bvid)
 } catch (failure: Exception) {
     currentCoroutineContext().ensureActive()
@@ -140,9 +146,7 @@ internal class OpeningHints(
     private fun OpeningHint.matches(target: StreamTarget): Boolean {
         val latest = repo.settings.value
         return stream.target == target && stream.account == repo.session.value.accountKey && !stream.request.isCancelled &&
-            settings.cdnMode == latest.cdnMode && settings.defaultQn == latest.defaultQn && settings.blockPcdn == latest.blockPcdn &&
-            settings.noLogin1080 == latest.noLogin1080 && settings.desktopHardwareDecoding == latest.desktopHardwareDecoding &&
-            settings.httpProxy == latest.httpProxy && settings.customUserAgent == latest.customUserAgent
+            settings.sameOpeningAs(latest)
     }
 
     private fun CoroutineScope.warmConnections(info: PlayInfo, settings: AppSettings) {

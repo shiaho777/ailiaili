@@ -26,6 +26,8 @@ internal fun monitorDownloadNetwork(context: Context) {
                 !current.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED) -> DownloadNetwork.Metered
             else -> DownloadNetwork.Available
         }
+        AppGraph.unmeteredNetwork.value = state == DownloadNetwork.Available &&
+            current?.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED) == true
         AppGraph.downloads.setNetwork(state)
     }
     AppGraph.downloads.setNetwork(DownloadNetwork.Offline)
@@ -33,6 +35,7 @@ internal fun monitorDownloadNetwork(context: Context) {
         override fun onAvailable(network: Network) = synchronized(lock) {
             defaultNetwork = network
             capabilities = null
+            AppGraph.unmeteredNetwork.value = false
         }
 
         override fun onLost(network: Network) = synchronized(lock) {

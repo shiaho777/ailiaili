@@ -144,6 +144,7 @@ Run the command in the download folder, replacing the example filename with your
 - Fit, crop, or stretch the picture in the full player, and lock the fullscreen controls to avoid accidental input.
 - Open **More playback options → Playback information** to see progress, remaining time at the current speed, codecs and buffered time when available. The copy button captures a summary without stream URLs or local paths.
 - At the end of a video, select Replay in the center or use the playback button on the timeline to start over. When another video is queued, the countdown shows its title. You can play it immediately, cancel autoplay or replay the current video.
+- During the five-second autoplay countdown, the player can look up the stream URL for the next part or a regular video in your queue. Android only does this on unmetered networks. Media starts loading when the countdown ends or you choose to play now.
 
 </details>
 
@@ -163,6 +164,7 @@ Run the command in the download folder, replacing the example filename with your
 
 - Expand a series description or reverse the episode order. Jump by range in series with more than 30 episodes. The play button shows the local resume time or the next episode.
 - For landscape videos in wide windows, the title and actions sit below the picture. Browse recommendations, comments or collections on the right. Open a collection at the current episode and use the position button to find it again. The queue opens beside the video on wide screens or as a bottom sheet on narrow screens.
+- Open a creator’s collection to see progress saved on this device for the current account. Select the resume button to return to the last episode you watched. If you finished it, the player suggests the next episode. Opening the list leaves the current video playing.
 - The description groups labeled links by destination and keeps the original text available. Copy a single link or the full description, check the destination before opening an external site, or select a chapter or timestamp to seek.
 - Sort related videos by views or publication date. Use search to filter by title, creator, BV ID and duration. Open the row menu to visit the creator, copy a link or add a video to Watch Later.
 - Select Data under a video title to see views and six interaction counts, both as totals and per 1,000 views. Select a count to copy the raw number or Copy Data for the full summary. Refreshing keeps your current part and playback position.
@@ -332,6 +334,7 @@ No. Play the cached copy, retry export in the download queue or choose another f
 <summary>How does seeking on desktop affect the cache and audio sync?</summary>
 
 The desktop player caches parts of on-demand streams for backward seeks and releases them when you leave the player.
+The cache also covers recent sections near the end of long videos. Each audio or video track can use up to 512 MiB. The player keeps the file header and replaces the least recently used sections first. Seeking farther back may download missing data again.
 
 On desktop, resuming after a series of paused seeks realigns separate audio and video tracks at the last selected time. The player can retry a missing or stalled audio track. On macOS, the low end of the volume slider compensates for extra attenuation. At 0% playback is muted.
 

@@ -886,7 +886,7 @@ fun PlayerRoute(
                 val planned = playQueue.getOrNull(curQueueIndex)?.plannedStartMs != null
                 val nextPart = if (!planned && partIndex >= 0) current.pages.getOrNull(partIndex + 1) else null
                 val queueItem = playQueue.getOrNull(curQueueIndex + 1)
-                val episodeIndex = current.episodes.indexOfFirst { it.bvid == current.bvid }
+                val episodeIndex = current.episodes.collectionIndex(current.bvid, page?.cid ?: current.cid)
                 val nextEpisode = if (episodeIndex >= 0) current.episodes.getOrNull(episodeIndex + 1) else null
                 val relatedItems = relatedQueue.orEmpty()
                 val recommendedIndex = if (currentSettings.autoPlayRelated) {
@@ -1216,14 +1216,20 @@ fun PlayerRoute(
 
     var selectionJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
 
-    fun openPart(next: VideoPage) {
-        val current = detail ?: return
-        if (playingCid() == next.cid || current.pages.none { it.cid == next.cid }) return
+    fun openPart(next: VideoPage, hint: OpeningHint? = null) {
+        val current = detail
+        if (current == null || playingCid() == next.cid || current.pages.none { it.cid == next.cid }) {
+            hint?.cancel()
+            return
+        }
         selectionJob?.cancel()
         rememberProgress(engine.currentPosition, finished = ended)
         page = next
         detail = current.copy(cid = next.cid)
-        start(current.bvid, next.cid, durationSec = next.durationSec.takeIf { it > 0 } ?: current.durationSec)
+        val opening = hint?.let {
+            AppGraph.repo.prepareOpening(scope, StreamTarget(current.bvid, next.cid, currentEpId), null, it.stream)
+        }
+        start(current.bvid, next.cid, durationSec = next.durationSec.takeIf { it > 0 } ?: current.durationSec, opening = opening)
     }
 
     fun applyDetail(d: VideoDetail, epId: Long = seedEpId, seek: Long? = null, opening: OpeningStream? = null) {
@@ -1266,12 +1272,18 @@ fun PlayerRoute(
         }
     }
 
-    fun selectVideo(video: VideoItem, episodeId: Long, index: Int?, startMs: Long?, onFailure: () -> Unit) {
+    fun selectVideo(
+        video: VideoItem, episodeId: Long, index: Int?, startMs: Long?, hint: OpeningHint? = null, onFailure: () -> Unit,
+    ) {
         nextPlayback = null
         selectionJob?.cancel()
         selectionJob = scope.launch {
-            val opening = AppGraph.repo.prepareOpening(this, StreamTarget(video.bvid, video.cid, episodeId), null)
-            val selected = resolver.resolve(video, startMs = startMs, loadPartsOnFailure = false).getOrElse {
+            val target = StreamTarget(video.bvid, video.cid, episodeId)
+            val prepared = hint?.let { AppGraph.repo.prepareVideo(this, target, null, it) { _, _ -> }.await() }
+            val opening = prepared?.opening ?: AppGraph.repo.prepareOpening(this, target, null)
+            val selected = resolver.resolve(
+                video, startMs = startMs, loadPartsOnFailure = false, preparedDetail = prepared?.detail,
+            ).getOrElse {
                 opening?.request?.cancel()
                 onFailure()
                 return@launch
@@ -1279,6 +1291,7 @@ fun PlayerRoute(
             if (index != null) curQueueIndex = index
             applyDetail(selected.detail, epId = episodeId, seek = selected.startMs, opening = opening)
         }
+        if (hint != null) selectionJob?.invokeOnCompletion { hint.cancel() }
     }
 
     fun openEpisode(ep: app.ailiaili.core.model.Episode) {
@@ -1292,7 +1305,7 @@ fun PlayerRoute(
         }
     }
 
-    fun openQueueItem(item: app.ailiaili.core.model.QueueItem, index: Int? = null) {
+    fun openQueueItem(item: app.ailiaili.core.model.QueueItem, index: Int? = null, hint: OpeningHint? = null) {
         if (localPlaylist.isNotEmpty()) {
             if (index == null || index !in localPlaylist.indices || index == curQueueIndex) return
             nextPlayback = null
@@ -1316,7 +1329,7 @@ fun PlayerRoute(
             bvid = item.bvid, cid = item.cid, title = item.title, cover = item.cover,
             author = item.author, ownerMid = item.ownerMid, durationSec = item.durationSec,
         )
-        selectVideo(video, item.epId, index, item.plannedStartMs) { toast = "这一条暂时打不开" }
+        selectVideo(video, item.epId, index, item.plannedStartMs, hint) { toast = "这一条暂时打不开" }
     }
 
     LaunchedEffect(supplemental?.bvid, settings.showRelated, settings.autoPlayNext, settings.autoPlayRelated, relatedRetry) {
@@ -1336,6 +1349,21 @@ fun PlayerRoute(
         if (detail?.bvid == current) relatedLoading = false
     }
 
+    val countdown = remember(nextPlayback) {
+        val next = nextPlayback
+        val current = detail
+        if (next == null || current == null || currentEpId > 0 || liveRoom != null || local != null) null
+        else CountdownOpening(AppGraph.repo, next, current)
+    }
+    if (countdown != null) {
+        val unmetered by AppGraph.unmeteredNetwork.collectAsState()
+        val eligible = countdown.eligible(unmetered, laterSession.accountKey, settings)
+        DisposableEffect(countdown, eligible) {
+            if (eligible) countdown.begin(scope, AppGraph.unmeteredNetwork.value)
+            onDispose { countdown.cancel() }
+        }
+    }
+
     LaunchedEffect(nextPlayback, advanceNow, settings.autoPlayNext, settings.autoPlayRelated) {
         val next = nextPlayback ?: return@LaunchedEffect
         if (!settings.autoPlayNext || next is NextPlayback.Related && !settings.autoPlayRelated) {
@@ -1348,10 +1376,12 @@ fun PlayerRoute(
                 delay(1_000)
             }
         }
+        if (nextPlayback != next || !AppGraph.repo.settings.value.autoPlayNext) return@LaunchedEffect
+        val hint = countdown?.take(AppGraph.unmeteredNetwork.value)
         nextPlayback = null
         when (next) {
-            is NextPlayback.Part -> openPart(next.part)
-            is NextPlayback.Queue -> openQueueItem(next.item, next.index)
+            is NextPlayback.Part -> openPart(next.part, hint)
+            is NextPlayback.Queue -> openQueueItem(next.item, next.index, hint)
             is NextPlayback.Collection -> openEpisode(next.episode)
             is NextPlayback.Related -> {
                 relatedIndex = next.index
@@ -1387,13 +1417,13 @@ fun PlayerRoute(
             if (pages.size > 1) {
                 val curCid = page?.cid ?: d.cid
                 val idx = pages.indexOfFirst { it.cid == curCid }
-                if (idx >= 0) pages.getOrNull(idx + delta)?.let(::openPart)
+                if (idx >= 0) pages.getOrNull(idx + delta)?.let { openPart(it) }
                 return@setMediaKeyNav
             }
             val eps = d.episodes
             if (eps.size > 1) {
-                val idx = eps.indexOfFirst { it.bvid == d.bvid }
-                eps.getOrNull(idx + delta)?.let { openEpisode(it) }
+                val idx = eps.collectionIndex(d.bvid, page?.cid ?: d.cid)
+                if (idx >= 0) eps.getOrNull(idx + delta)?.let { openEpisode(it) }
             }
         }
         onDispose { engine.setMediaKeyNav(null) }
@@ -1680,8 +1710,12 @@ fun PlayerRoute(
     val videoKey = detail?.bvid ?: bvid
     val summaryScroll = key(videoKey) { rememberScrollState() }
     val introScroll = key(videoKey) { rememberScrollState() }
-    val episodeIndex = remember(detail?.episodes, videoKey) {
-        detail?.episodes?.indexOfFirst { it.bvid == videoKey } ?: -1
+    val episodeIndex = remember(detail?.episodes, videoKey, playingCid()) {
+        detail?.episodes?.collectionIndex(videoKey, playingCid()) ?: -1
+    }
+    val entryMark = remember(videoKey, playingCid(), laterSession.accountKey) {
+        if (videoKey == null || playingCid() <= 0 || detail?.let { it.hasFullStats && it.episodes.size < 2 } == true) null
+        else AppGraph.playbackMemory.mark(videoKey, playingCid(), laterSession.accountKey)
     }
     val episodeList = key(videoKey, episodeIndex) { rememberLazyListState(episodeIndex.coerceAtLeast(0)) }
     val parts = detail?.pages.orEmpty()
@@ -3129,8 +3163,14 @@ fun PlayerRoute(
                                     modifier = Modifier.fillMaxSize(),
                                 )
                             } else {
+                                val progress = remember(episodes, episodeIndex, entryMark, laterSession.accountKey) {
+                                    CollectionProgress(episodes, episodeIndex) { episode ->
+                                        if (episode.bvid == videoKey && episode.cid == playingCid()) entryMark
+                                        else AppGraph.playbackMemory.mark(episode.bvid, episode.cid, laterSession.accountKey)
+                                    }
+                                }
                                 CollectionEpisodes(
-                                    detail?.seasonTitle.orEmpty(), episodes, episodeIndex, episodeList, {
+                                    detail?.seasonTitle.orEmpty(), episodes, episodeIndex, episodeList, progress, {
                                         if (expandedStage) stagePanel = null
                                         openEpisode(it)
                                     }, Modifier.fillMaxSize(),

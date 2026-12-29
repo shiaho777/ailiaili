@@ -84,6 +84,7 @@ internal fun CollectionEpisodes(
     episodes: List<Episode>,
     current: Int,
     state: LazyListState,
+    progress: CollectionProgress,
     onSelect: (Episode) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -106,10 +107,16 @@ internal fun CollectionEpisodes(
                 Text("共 ${episodes.size} 集", style = MaterialTheme.typography.labelMedium, color = colors.onSurfaceVariant)
             }
         }
+        progress.suggestion?.let { suggestion ->
+            BiliTextButton(onClick = { onSelect(episodes[suggestion.index]) }, modifier = Modifier.fillMaxWidth()) {
+                Text(suggestion.label, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+        }
         StageLazyColumn(Modifier.weight(1f).smoothWheelScroll(state, LocalWheelSpeed.current), state = state) {
             itemsIndexed(episodes, key = { index, episode -> "${episode.bvid}:${episode.cid}:$index" }) { index, episode ->
                 Column {
                     val playing = index == current
+                    val label = if (playing) "正在播放" else progress.label(index)
                     if (episode.section.isNotBlank() && episode.section != episodes.getOrNull(index - 1)?.section) {
                         BiliSectionTitle(episode.section, Modifier.padding(horizontal = 16.dp))
                     }
@@ -127,9 +134,13 @@ internal fun CollectionEpisodes(
                                 color = if (playing) colors.primary else colors.onSurfaceVariant,
                             )
                         },
-                        meta = if (playing) {
-                            { Text("正在播放", style = MaterialTheme.typography.labelMedium, color = colors.primary, fontWeight = FontWeight.Bold) }
-                        } else null,
+                        meta = if (label == null) null else {
+                            {
+                                Text(label, style = MaterialTheme.typography.labelMedium,
+                                    color = if (playing) colors.primary else colors.onSurfaceVariant,
+                                    fontWeight = if (playing) FontWeight.Bold else FontWeight.Normal)
+                            }
+                        },
                     )
                 }
             }

@@ -17,12 +17,59 @@ import androidx.compose.ui.test.*
 import androidx.compose.ui.test.v2.runComposeUiTest
 import androidx.compose.ui.unit.dp
 import app.ailiaili.core.model.DesktopShortcut
+import app.ailiaili.core.data.PlaybackMark
+import app.ailiaili.core.model.Episode
 import app.ailiaili.core.model.VideoPage
 import app.ailiaili.core.model.normalizeDesktopShortcuts
 import kotlin.test.*
 
 @OptIn(ExperimentalTestApi::class)
 class PlayerNavigationTest {
+    @Test
+    fun collectionUsesExactPartsAndOnlyFallsBackToUniqueVideos() {
+        val episodes = listOf(Episode("A", 1, "one"), Episode("B", 2, "two"), Episode("A", 3, "three"))
+        assertEquals(2, episodes.collectionIndex("A", 3))
+        assertEquals(-1, episodes.collectionIndex("A", 9))
+        assertEquals(1, episodes.collectionIndex("B", 9))
+        assertEquals(-1, episodes.collectionIndex("C", 1))
+        val finished = PlaybackMark(90_000, 3, 100_000)
+        val marks = mapOf(1L to finished, 2L to finished.copy(updatedAt = 2))
+        fun progress(items: List<Episode> = episodes, current: Int = 0) =
+            CollectionProgress(items, current) { marks[it.cid] }
+        assertEquals(CollectionSuggestion(2, "接着看第 3 集"), progress().suggestion)
+        assertNull(progress(current = 2).suggestion)
+        assertNull(progress(episodes.reversed()).suggestion)
+        assertNull(CollectionProgress(episodes, 0) { null }.suggestion)
+        val legacy = CollectionProgress(episodes, 0) { PlaybackMark(25_000, it.cid) }
+        assertNull(legacy.suggestion)
+        assertEquals("上次看到 0:25", legacy.label(2))
+    }
+
+    @Test
+    fun collectionResumeDoesNotChangePlaybackUntilPressed() = runComposeUiTest {
+        val episodes = listOf(Episode("A", 1, "one"), Episode("B", 2, "two"), Episode("B", 3, "three"))
+        val progress = CollectionProgress(episodes, 0) {
+            when (it.cid) {
+                2L -> PlaybackMark(99_000, 1, 100_000)
+                3L -> PlaybackMark(514_000, 2, 900_000)
+                else -> null
+            }
+        }
+        var selection: Episode? = null
+        setContent {
+            MaterialTheme {
+                CollectionEpisodes("教程", episodes, 0, rememberLazyListState(), progress,
+                    { selection = it }, Modifier.size(320.dp, 440.dp))
+            }
+        }
+        onNodeWithText("正在播放").assertIsDisplayed()
+        onNodeWithText("已看完").assertIsDisplayed()
+        onNodeWithText("上次看到 8:34").assertIsDisplayed()
+        assertNull(selection)
+        onNodeWithText("继续第 3 集 · 8:34").assertIsDisplayed().performClick()
+        assertEquals(episodes[2], selection)
+    }
+
     @Test
     fun resolvesTimeFromFrozenOriginAndRejectsOutOfBoundsInput() {
         fun target(input: String) = jumpTarget(input, 90500, 5400000)

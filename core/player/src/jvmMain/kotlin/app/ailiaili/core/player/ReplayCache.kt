@@ -206,6 +206,8 @@ private fun MediaResponse.replayStatus(range: String?): Int {
 
 private class InitialRead(val upstream: MediaResponse, val buffer: TrackBuffer)
 
+private const val HeaderBytes = 256L * 1024
+
 private class ReplayTrack(
     @Volatile private var origin: String,
     private val maxStoredOffset: Long,
@@ -216,6 +218,9 @@ private class ReplayTrack(
     val path = "/${UUID.randomUUID()}"
     private val lock = Any()
     private val stored = TreeMap<Long, Long>()
+    private val slots = LinkedHashMap<Long, Long>(16, 0.75f, true)
+    private val blockSize = (maxStoredOffset - HeaderBytes).coerceIn(0, HeaderBytes)
+    private var allocated = HeaderBytes
     private val file = Files.createTempFile("ailiaili-replay-", ".bin").let { temporary ->
         try {
             FileChannel.open(temporary, StandardOpenOption.READ, StandardOpenOption.WRITE, StandardOpenOption.DELETE_ON_CLOSE)
@@ -255,7 +260,7 @@ private class ReplayTrack(
         val offset = synchronized(lock) {
             if (!writable) return
             val length = sourceInfo?.length ?: return
-            val available = minOf(stored[0L] ?: 0L, 256L * 1024).toInt()
+            val available = minOf(stored[0L] ?: 0L, HeaderBytes).toInt()
             if (index == null && available > checkedHeader) {
                 val header = ByteBuffer.allocate(available)
                 if (file.read(header, 0) != available) return
@@ -519,18 +524,24 @@ private class ReplayTrack(
         var cursor = request.first
         var gaps = 0
         while (cursor < end) {
-            val (cachedEnd, next) = synchronized(lock) {
+            var next = end
+            val read = synchronized(lock) {
                 if (!writable) throw IOException("Replay track retired")
-                minOf(stored.floorEntry(cursor)?.value ?: 0L, end) to minOf(stored.higherKey(cursor) ?: end, end)
-            }
-            if (cachedEnd > cursor) {
-                while (cursor < cachedEnd) {
-                    val count = minOf(bytes.size.toLong(), cachedEnd - cursor).toInt()
-                    val read = file.read(ByteBuffer.wrap(bytes, 0, count), cursor)
-                    if (read <= 0) throw IOException("Replay cache ended early")
-                    output.write(bytes, 0, read)
-                    cursor += read
+                val cachedEnd = minOf(stored.floorEntry(cursor)?.value ?: 0L, end)
+                if (cachedEnd > cursor) {
+                    val offset = fileOffset(cursor, false)
+                    val count = minOf(bytes.size.toLong(), cachedEnd - cursor, contiguous(cursor)).toInt()
+                    file.read(ByteBuffer.wrap(bytes, 0, count), offset).also {
+                        if (it <= 0) throw IOException("Replay cache ended early")
+                    }
+                } else {
+                    next = minOf(stored.higherKey(cursor) ?: end, end)
+                    0
                 }
+            }
+            if (read > 0) {
+                output.write(bytes, 0, read)
+                cursor += read
             } else {
                 val until = if (++gaps >= 8) end else next
                 output.flush()
@@ -613,42 +624,82 @@ private class ReplayTrack(
         (prepared ?: buffer(input, checkNotNull(interval))).use { buffer ->
             buffer.transfer(output, interval?.let(::aheadBytes) ?: 0) { bytes, count, read ->
                 val position = (interval?.first ?: return@transfer) + read
-                if (position < maxStoredOffset) {
-                    store(bytes, minOf(count.toLong(), maxStoredOffset - position).toInt(), position)
-                }
+                store(bytes, count, position)
             }
         }
+    }
+
+    private fun contiguous(position: Long): Long = when {
+        sourceInfo!!.length <= maxStoredOffset -> maxStoredOffset - position
+        position < HeaderBytes -> minOf(HeaderBytes, maxStoredOffset) - position
+        blockSize == 0L -> 0L
+        else -> blockSize - (position - HeaderBytes) % blockSize
+    }
+
+    private fun fileOffset(position: Long, writing: Boolean): Long {
+        if (position < HeaderBytes || sourceInfo!!.length <= maxStoredOffset) return position
+        val within = (position - HeaderBytes) % blockSize
+        val base = position - within
+        slots[base]?.let { return it + within }
+        if (!writing) throw IOException("Replay slot missing")
+        val slot = if (allocated <= maxStoredOffset - blockSize) {
+            allocated.also { allocated += blockSize }
+        } else {
+            val oldest = slots.entries.first()
+            val start = oldest.key
+            val end = start + blockSize
+            val left = stored.lowerEntry(start)
+            val right = stored.lowerEntry(end)
+            stored.subMap(start, true, end, false).clear()
+            if (left != null && left.value > start) stored[left.key] = start
+            if (right != null && right.value > end) stored[end] = right.value
+            slots.remove(start)
+            oldest.value
+        }
+        slots[base] = slot
+        return slot + within
     }
 
     private fun store(bytes: ByteArray, count: Int, position: Long) = synchronized(lock) {
         if (!writable) return@synchronized
         try {
             val buffer = ByteBuffer.wrap(bytes, 0, count)
-            var current = position
-            while (buffer.hasRemaining()) {
-                val written = file.write(buffer, current)
-                if (written == 0) throw IOException("Replay cache write stalled")
-                current += written
+            while (buffer.position() < count) {
+                val start = position + buffer.position()
+                val length = minOf((count - buffer.position()).toLong(), contiguous(start)).toInt()
+                if (length <= 0) break
+                buffer.limit(buffer.position() + length)
+                var offset = fileOffset(start, true)
+                while (buffer.hasRemaining()) {
+                    val written = file.write(buffer, offset)
+                    if (written == 0) throw IOException("Replay cache write stalled")
+                    offset += written
+                }
+                record(start, start + length)
             }
-            val previous = stored.floorEntry(position)
-            val start = if (previous != null && previous.value >= position) previous.key else position
-            var end = maxOf(current, stored[start] ?: current)
-            var next = stored.higherEntry(start)
-            while (next != null && next.key <= end) {
-                end = maxOf(next.value, end)
-                stored.remove(next.key)
-                next = stored.higherEntry(start)
-            }
-            stored[start] = end
         } catch (_: IOException) {
             writable = false
             stored.clear()
         }
     }
 
+    private fun record(position: Long, current: Long) {
+        val previous = stored.floorEntry(position)
+        val start = if (previous != null && previous.value >= position) previous.key else position
+        var end = maxOf(current, stored[start] ?: current)
+        var next = stored.higherEntry(start)
+        while (next != null && next.key <= end) {
+            end = maxOf(next.value, end)
+            stored.remove(next.key)
+            next = stored.higherEntry(start)
+        }
+        stored[start] = end
+    }
+
     override fun close() {
         val requests = synchronized(lock) {
             closed = true
+            slots.clear()
             writable = false
             stored.clear()
             runCatching { file.close() }

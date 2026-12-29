@@ -703,6 +703,72 @@ class ReplayCacheTest {
         }
     }
 
+    @Test
+    fun rollingRangesKeepTheHeaderAndRecentBlocksAndRefillOnlyMissingBytes() {
+        val block = 256 * 1024
+        val requests = CopyOnWriteArrayList<String>()
+        fun bytes(start: Int, end: Int) = ByteArray(end - start) { ((start + it) % 251).toByte() }
+        val source = server { range ->
+            requests += requireNotNull(range)
+            val (first, last) = range.removePrefix("bytes=").split('-').map { it.toInt() }
+            Triple(206, "bytes $first-$last/1073741824", bytes(first, last + 1))
+        }
+        try {
+            ReplayCache.open(maxStoredOffset = 3L * block).use { cache ->
+                val url = cache.wrap(originUrl(source))
+                fun read(start: Int, end: Int) {
+                    assertContentEquals(bytes(start, end), get(url, "bytes=$start-" + (end - 1)).third)
+                }
+                read(0, 3 * block)
+                read(2 * block, 2 * block + 10)
+                val distant = 768 * 1024 * 1024
+                read(distant, distant + 65536)
+                requests.clear()
+                read(distant, distant + 65536)
+                read(0, block)
+                read(2 * block, 3 * block)
+                assertTrue(requests.isEmpty())
+                read(block - 10, 2 * block + 10)
+                assertEquals(listOf("bytes=262144-524287"), requests.toList())
+                requests.clear()
+                read(3 * block - 10, 3 * block + 10)
+                read(3 * block - 10, 3 * block + 10)
+                assertEquals(listOf("bytes=786432-786441"), requests.toList())
+            }
+        } finally {
+            source.stop(0)
+        }
+    }
+
+    @Test
+    fun concurrentReadersNeverSeeBytesFromRecycledSlots() {
+        val block = 256 * 1024
+        fun bytes(start: Int, end: Int) = ByteArray(end - start) { ((start + it) % 251).toByte() }
+        val source = server { range ->
+            val (first, last) = requireNotNull(range).removePrefix("bytes=").split('-').map { it.toInt() }
+            Triple(206, "bytes $first-$last/1073741824", bytes(first, last + 1))
+        }
+        val workers = Executors.newFixedThreadPool(3)
+        try {
+            ReplayCache.open(maxStoredOffset = 2L * block).use { cache ->
+                val url = cache.wrap(originUrl(source))
+                val jobs = (1..3).map { i ->
+                    workers.submit {
+                        repeat(6) { n ->
+                            val start = (1 + (n + i) % 3) * block - 183
+                            val end = start + block
+                            assertContentEquals(bytes(start, end), get(url, "bytes=$start-" + (end - 1)).third)
+                        }
+                    }
+                }
+                jobs.forEach { it.get(10, TimeUnit.SECONDS) }
+            }
+        } finally {
+            workers.shutdownNow()
+            source.stop(0)
+        }
+    }
+
     private fun server(reply: (String?) -> Triple<Int, String?, ByteArray>): HttpServer =
         HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
             createContext("/media") { exchange ->

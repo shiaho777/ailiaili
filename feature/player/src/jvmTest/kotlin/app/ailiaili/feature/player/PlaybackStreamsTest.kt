@@ -10,6 +10,7 @@ import app.ailiaili.core.model.PlayInfo
 import app.ailiaili.core.model.Quality
 import app.ailiaili.core.model.VideoDetail
 import app.ailiaili.core.model.VideoItem
+import app.ailiaili.core.model.QueueItem
 import app.ailiaili.core.model.VideoPage
 import java.lang.reflect.Proxy
 import kotlinx.coroutines.CompletableDeferred
@@ -37,6 +38,90 @@ class PlaybackStreamsTest {
     private fun stream(cid: Long, qn: Int, dash: Boolean = true) = PlayInfo(
         "video-$cid", if (dash) "audio" else null, emptyList(), 5000, listOf(Quality(qn, "quality-$qn")), qn,
     )
+
+    @Test
+    fun countdownTransfersOneInFlightQueueRequestWithoutChangingThePlannedStart() = runBlocking {
+        val started = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        val video = VideoItem("BV2", cid = 2)
+        val detail = video.openingDetail(90_000)
+        var calls = 0
+        var details = 0
+        val repo = object : BiliRepository by unsupported {
+            override val settings = MutableStateFlow(AppSettings())
+            override val session = MutableStateFlow(Session())
+            override suspend fun video(bvid: String, refresh: Boolean): Result<VideoDetail> {
+                details++
+                return Result.success(detail)
+            }
+            override suspend fun playAt(bvid: String, cid: Long, qn: Int, forceDash: Boolean): Result<PlayInfo> {
+                calls++
+                started.complete(Unit)
+                release.await()
+                return Result.success(stream(cid, qn))
+            }
+        }
+        val next = NextPlayback.Queue(1, QueueItem(video.bvid, video.cid, plannedStartMs = 12_000))
+        val countdown = CountdownOpening(repo, next, VideoItem("BV1", cid = 1).openingDetail(5000))
+        countdown.begin(this, true)
+        countdown.begin(this, true)
+        kotlinx.coroutines.withTimeout(3000) { started.await() }
+        val hint = checkNotNull(countdown.take(true))
+        assertNull(countdown.take(true))
+        countdown.cancel()
+        val prepared = repo.prepareVideo(this, StreamTarget(video.bvid, video.cid, 0), null, hint) { _, _ -> }.await()
+        val resolver = PlaybackResolver({ error("duplicate detail") }, { error("duplicate pages") })
+        val selection = resolver.resolve(video, startMs = next.item.plannedStartMs, preparedDetail = prepared.detail)
+        assertEquals(12_000L, selection.getOrThrow().startMs)
+        release.complete(Unit)
+        assertEquals("video-2", checkNotNull(prepared.opening).request.await().getOrThrow().videoUrl)
+        assertEquals(1, calls)
+        assertEquals(1, details)
+    }
+
+    @Test
+    fun countdownSkipsIneligibleTargetsAndCancelsOnRouteAccountOrNetworkChanges() = runBlocking {
+        val current = VideoItem("BV1", cid = 1).openingDetail(5000)
+        val part = NextPlayback.Part(VideoPage(2, 2, "second", 30))
+        val started = kotlinx.coroutines.channels.Channel<Unit>(kotlinx.coroutines.channels.Channel.UNLIMITED)
+        val stopped = kotlinx.coroutines.channels.Channel<Unit>(kotlinx.coroutines.channels.Channel.UNLIMITED)
+        val repo = object : BiliRepository by unsupported {
+            override val settings = MutableStateFlow(AppSettings())
+            override val session = MutableStateFlow(Session())
+            override suspend fun playAt(bvid: String, cid: Long, qn: Int, forceDash: Boolean): Result<PlayInfo> {
+                try {
+                    started.trySend(Unit)
+                    kotlinx.coroutines.awaitCancellation()
+                } finally {
+                    stopped.trySend(Unit)
+                }
+            }
+        }
+        for (next in listOf(NextPlayback.Queue(1, QueueItem("BV2")), NextPlayback.Queue(1, QueueItem("BV2", 2, epId = 5)),
+                NextPlayback.Related(1, VideoItem("BV3", cid = 3)), part)) {
+            val countdown = CountdownOpening(repo, next, current)
+            countdown.begin(this, next != part)
+            assertNull(countdown.take(true))
+        }
+        kotlinx.coroutines.withTimeout(5000) {
+            for (change in 0..5) {
+                repo.settings.value = AppSettings()
+                repo.session.value = Session()
+                val countdown = CountdownOpening(repo, part, current)
+                countdown.begin(this, true)
+                started.receive()
+                when (change) {
+                    0 -> countdown.cancel()
+                    1 -> repo.settings.value = AppSettings(defaultQn = 64)
+                    2 -> repo.settings.value = AppSettings(cdnMode = CdnMode.Auto)
+                    3 -> repo.session.value = Session(sessData = "guest", dedeUserId = "2")
+                    4 -> repo.settings.value = AppSettings(autoPlayNext = false)
+                }
+                assertNull(countdown.take(change != 5))
+                stopped.receive()
+            }
+        }
+    }
 
     @Test
     fun defaultRouteReusesServerAddressAndSkipsManualAndLowQualityHints() = runBlocking {
